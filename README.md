@@ -22,7 +22,7 @@ Many test rounds went into PxC, written with the help of Claude Code. Coming fro
 
 ## New in 1.3.5
 
-- ★ **Fill Selection, rebuilt:** Change only the selected part of the picture. Improved since 1.3.3. Now for Ideogram 4.6, MiniMax H3 Image, Qwen Image 2.1, Flux 2, Flux 3 and Fibo 2.0. [How it works](docs/usage-tips.md#fill-selection)
+- ★ **Fill Selection, rebuilt:** Change only the selected part of the picture. Improved since 1.3.3. Now for Ideogram 4.6, MiniMax H3 Image, Qwen Image 2.1, Flux 2, Flux 3 and Fibo 2.0. A reference image works with all of them except Fibo 2.0. [How it works](docs/usage-tips.md#fill-selection)
   - "Add something new" with an empty prompt is PxC's Generative Fill, as in Photoshop: the selection blends into its surroundings. With a prompt, "Add something new" puts a new object into your selection (optionally with a reference image).
   - "Edit what's there" changes what is already in the picture: change the style or color of an object, or replace clothes with the help of a reference image. Select a jacket, add a reference picture and have it replaced.
   - MiniMax H3 Image can now fill selections too!
