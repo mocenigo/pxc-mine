@@ -37,6 +37,8 @@ Bug fixes and all older versions: [Changelog](CHANGELOG.md).
 
 ## Examples
 
+**[Which model offers which function](docs/usage-tips.md#which-model-offers-which-function)**
+
 <table>
 <tr>
 <td colspan="2" valign="top"><b>Fill Selection: one picture, three ways</b><br><a href="readme-images/examples/fill-three-ways.jpg"><img src="readme-images/examples/fill-three-ways.jpg" width="100%"></a><br><small>Add something new, with a reference image: Ideogram 4.6 · “Place the vase with the red poppies from image 2 on the table in image 1.”<br>Edit what's there: Ideogram 4.6 · “Make the tabletop white marble.”<br>Add something new without a prompt: Qwen Image 2.1 · the prompt left empty</small></td>
@@ -57,16 +59,6 @@ Bug fixes and all older versions: [Changelog](CHANGELOG.md).
 <td width="50%" valign="top"><b>Layout to Image</b><br><a href="readme-images/examples/layout-to-image-window.png"><img src="readme-images/examples/layout-to-image-window.png" width="100%"></a><br><small>Three boxes in the Layout window of PxC</small></td>
 <td width="50%" valign="top"><a href="readme-images/examples/layout-to-image-1.jpg"><img src="readme-images/examples/layout-to-image-1.jpg" width="100%"></a><br><small>Ideogram 4.6 · “a photograph of a medieval landscape with mountains and green pastures, medieval castle and a small town around it.” · Drop the picture on PxC to load its settings and boxes.</small></td>
 </tr>
-</table>
-
-<a href="EXAMPLES.md"><img src="readme-images/all-examples.svg" alt="All examples"></a>
-<!-- examples:end -->
-
-## New features
-
-**[Which model offers which function](docs/usage-tips.md#which-model-offers-which-function)**
-
-<table>
 <tr>
 <td width="50%" valign="top"><b>Fill Selection: two buttons</b><br><a href="readme-images/new-features/fill-selection-1.webp"><img src="readme-images/new-features/fill-selection-1.webp" width="100%"></a><br><small>"Add something new" or "Edit what's there"; with an empty prompt the selection blends into its surroundings.</small></td>
 <td width="50%" valign="top"><b>Choose a variant</b><br><a href="readme-images/new-features/fill-selection-2.webp"><img src="readme-images/new-features/fill-selection-2.webp" width="100%"></a><br><small>Fill and Remove make three versions; click one to see it in PhotoCraft, Apply keeps it.</small></td>
@@ -76,6 +68,9 @@ Bug fixes and all older versions: [Changelog](CHANGELOG.md).
 <td width="50%"></td>
 </tr>
 </table>
+
+<a href="EXAMPLES.md"><img src="readme-images/all-examples.svg" alt="All examples"></a>
+<!-- examples:end -->
 
 ## Features
 
