@@ -15,7 +15,6 @@ Tested: Windows 11 · macOS (VM) · Linux Mint · PhotoCraft 0.24.6 and 0.23.1 �
 
 <img src="readme-images/plugin-window.webp" alt="The PxC window on PhotoCraft: Text to Image with MOSS Image, two sparrows in Christmas hats on a fir branch" width="900">
 
-
 [New in 1.3.5](#new-in-135) · [Examples](#examples) · [Features](#features) · [Usage Tips](docs/usage-tips.md) · [Before you start](#before-you-start) · [Install on Windows](docs/install-windows.md) · [Install on Linux](docs/install-linux.md) · [Install on macOS](docs/install-macos.md) · [Update](docs/update.md) · [Model downloads](docs/model-downloads.md) · [Help](docs/help.md) · [Manual install](docs/manual-install.md)
 
 </div>
