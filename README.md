@@ -9,7 +9,9 @@
 **A companion app that brings Photoshop-style generative AI to PhotoCraft, running on your own PC.**
 Pick a function, type a prompt, press Generate: the result arrives as a new layer in your document.
 
-Tested: Windows 11 · macOS (VM) · Linux Mint (X11, Cinnamon Wayland) · PhotoCraft 0.24.6 and 0.23.1 · ComfyUI 0.48.0
+Ideogram 4.6 · Qwen Image 2.1 · Flux 3 Klein · MiniMax H3 Image · MOSS Image · Krea 2 · Z-Image and more
+
+Tested: Windows 11 · macOS (VM) · Linux Mint · PhotoCraft 0.24.6 and 0.23.1 · ComfyUI 0.48.0
 
 <img src="readme-images/plugin-window.webp" alt="The PxC window on PhotoCraft: Text to Image with MOSS Image, two sparrows in Christmas hats on a fir branch" width="900">
 
