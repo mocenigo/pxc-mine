@@ -1,5 +1,5 @@
 """Manual check (not part of run_all.py): Refine round 3, Flux 3 and Qwen (user 22.11.: "Flux 3 und Qwen", after Flux 3 Refine
-scored 0 of 6 with Default and 2 with Restore, Qwen 3 of 6; docs/tests/refine-runde3-testplan.md). Flux 3 Refine hardly
+scored 0 of 6 with Default and 2 with Restore, Qwen 3 of 6; docs/archiv/tests/refine-runde3-testplan.md). Flux 3 Refine hardly
 changes the photo; Flux 3 Upscale (the user's "perfect") has a Restore LoRA (0.5), SeedVR2 and tiles, Flux 3 Refine none of it.
 On the six photos of MiniMax Refine round 2, seed 1234, blind:
 

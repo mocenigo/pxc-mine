@@ -3,7 +3,7 @@
 hidden (start value 0, sent with every run, saved with My settings and the history, Reset = 0). A button "Reroll prompt" right
 of "Enhance my Prompt with LLM" draws a new one: the next run writes a new prompt, after that it stays the same again. The
 button is there only in the Enhance row, only while Enhance is ticked, only for a writer that samples (not Fibo),
-wherever the Enhance row is (MiniMax too). Sketch to image / Scribble (user 25.11., "Nur Reroll-Knopf zeigen"): the writer
+wherever the Enhance row is (not MiniMax since 15.12.). Sketch to image / Scribble (user 25.11., "Nur Reroll-Knopf zeigen"): the writer
 always runs there, so the row shows "Reroll prompt" without the Enhance tick (Flux 3, Flux 2, Qwen; not Fibo or MiniMax,
 not with a written prompt from the history). The window with the stubbed Tk.
 
@@ -72,6 +72,24 @@ def main():
     assert str(app.cb_enhance.cget("state")) == "disabled" and app.v_enhance_fixed.get() and not app.v_enhance.get()
     assert str(app.cb_enhance.cget("variable")) == str(app.v_enhance_fixed) and app.tt_enhance.text == gui.ENHANCE_FIXED_TIP
     assert not app._enforce_switch_files() and str(app.cb_enhance.cget("state")) == "disabled", "the file check leaves it grey"
+    # Ideogram 4.6 Fill (review 12.12.): a click on Add something new / Edit what's there sets the row at once, Edit with the
+    # Fill tooltip (Magic Prompt fixed on); Add runs way K (user 14.12.: "dann B"): the tick unticked and grey with its own
+    # tooltip, no writer, no Reroll
+    pick("ideogram46", "inpaint", False)
+    app.t_prompt.insert("1.0", "a red vase")         # (an empty field has nothing for a writer, user 15.12.)
+    for way in ("edit", "add", "edit", "add"):
+        app.v_fill_way.set(way)
+        app._on_fill_way()
+        if way == "edit":
+            assert shown["on"] and tick["on"] and app._writer_runs(), "Edit: Magic Prompt runs, Reroll beside it"
+            assert str(app.cb_enhance.cget("state")) == "disabled" and app.tt_enhance.text == gui.FILL_EDIT_FIXED_TIP
+        else:
+            assert not shown["on"] and not app._writer_runs(), "Add (way K): no writer, no Reroll"
+            assert str(app.cb_enhance.cget("variable")) == str(app.v_enhance_off) and not app.v_enhance_off.get()
+            assert str(app.cb_enhance.cget("state")) == "disabled" and app.tt_enhance.text == gui.FILL_K_OFF_TIP
+    app.v_enhance.set(True)          # the page's own tick does not reach way K
+    assert not shown["on"] and not app._writer_runs() and not app.v_enhance_off.get()
+    app.v_enhance.set(False)
     assert not pick("ideogram", "layout", True) and not app._writer_runs()
     assert str(app.cb_enhance.cget("variable")) == str(app.v_enhance) and str(app.cb_enhance.cget("state")) == "normal"
     pick("qwen", "sketch", True)
@@ -88,9 +106,7 @@ def main():
     assert app._request().params.writer_seed == app.v_writer_seed.get() != 0, "Sketch: the next run uses the new writer seed"
     app.v_writer_seed.set(0)
     assert not pick("flux3", "inpaint", True), "Fill: no prompt writer, no row"
-    assert pick("minimax", "txt2img", True), "MiniMax Text to image with Enhance on: the button is there"
-    assert pick("minimax", "edit", True), "MiniMax Edit with Enhance on"
-    assert not pick("minimax", "edit", False), "MiniMax Edit starts with Enhance off: no button"
+    assert not pick("minimax", "txt2img", True) and not pick("minimax", "edit", True), "MiniMax: no Enhance since 15.12."
     assert not pick("fibo", "txt2img", True), "Fibo's writer takes the likeliest words: a new seed changes nothing"
     # the Enhance tooltip names Reroll prompt only where the button can appear (review 18.11.)
     assert gui.ENHANCE_REROLL_TIP not in app.tt_enhance.text, "Fibo: no button, no sentence"

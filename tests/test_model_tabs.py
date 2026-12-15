@@ -21,7 +21,7 @@ def main():
             assert (t.ROOT / "workflows" / w).exists(), (m.key, w)
         for mode in m.modes:
             assert mode in dict(gui.MODE_LABELS), (m.key, mode)
-    assert [m.label for m in models.ALL_MODELS] == ["Flux 3 Klein Edit", "Flux 2 Klein Edit", "Qwen Image 2.1", "Fibo 2.0 Edit Turbo", "Krea 2 Turbo", "MOSS Image", "MiniMax H3 Image", "Ming Image 0.2 Design", "Z-Image", "Ideogram 4", "Ideogram 4.6", "Your models"]
+    assert [m.label for m in models.ALL_MODELS] == ["Flux 3 Klein Edit", "Flux 2 Klein Edit", "Qwen Image 2.1", "Fibo 2.0 Edit Turbo", "Krea 2 Turbo", "MOSS Image", "MiniMax H3 Image", "Ming Image 0.2 Design", "Z-Image", "Ideogram 4", "Ideogram 4.6", "Kandinsky ImageSR", "Your models"]
 
     app = gui.App(cfgmod.load())
     wfdir = Path(app.workflows_dir)
@@ -41,7 +41,7 @@ def main():
     app._on_model()
     assert app.v_workflow.get() == "qwen-image-21-edit.json" and app.v_res.get() == 1024 and app.v_turbo.get() is False    # Qwen: Turbo off by default (27.10.)
     assert app.rb_modes["edit"]["state"] == "normal" and app.rb_modes["upscale"]["state"] == "normal"     # functions: never grey
-    assert [k for k, rb in app.rb_tabs.items() if not rb.dim] == ["flux3", "flux2", "qwen", "fibo", "ideogram46"]          # models that can fill (Flux 2 since 10.11., Flux 3 since 11.11., Ideogram 4.6 since 9.12.)
+    assert [k for k, rb in app.rb_tabs.items() if not rb.dim] == ["flux3", "flux2", "qwen", "fibo", "minimax", "ideogram46"]          # models that can fill (MiniMax 15.12.) (Flux 2 since 10.11., Flux 3 since 11.11., Ideogram 4.6 since 9.12.)
     assert all(rb["state"] == "normal" for rb in app.rb_tabs.values())       # the others grey but clickable (user 20.11., A)
     # a grey function: the chosen model (Qwen) cannot do Text to image? it can; MOSS cannot Fill: grey in the function list
     assert not app._fn_dim("inpaint") and not app._fn_dim("edit")
@@ -117,7 +117,7 @@ def main():
     app.v_model.set("flux2")
     app._on_model()
     assert app.v_res.get() == 1024
-    assert len(app.rb_tabs) == 11 and app.f_tabs is not None     # Ming hidden for 1.3.0 (8.12.); + Ideogram 4.6 (9.12.); + MiniMax H3 Image (PLAN 2.0b), + Ming, + Ideogram 4 (30.11.), + SDXL, + Z-Image Turbo (3.12.); Anima in Your models (CM5)
+    assert len(app.rb_tabs) == 12 and app.f_tabs is not None     # + Kandinsky ImageSR (15.12.); Ming hidden for 1.3.0 (8.12.); + Ideogram 4.6 (9.12.); + MiniMax H3 Image (PLAN 2.0b), + Ming, + Ideogram 4 (30.11.), + SDXL, + Z-Image Turbo (3.12.); Anima in Your models (CM5)
 
     # Flux 3: upscale brings its workflow, 1.5 and the placeholder; edit takes the placeholder away again
     app.v_model.set("flux3")
@@ -194,9 +194,12 @@ def main():
     assert app.lora_rows[1]["tip"].text == LORA_SEARCH_TIP            # an empty box keeps the hint
     assert app._request().loras == [("qwen\\style_a.safetensors", 0.6)]
     assert app._collect()["loras"] == [["qwen\\style_a.safetensors", 0.6]]
-    for _ in range(6):
+    n0 = len(app.lora_rows)
+    for _ in range(8):
         app._add_lora_row("misc\\c.safetensors")
-    assert len(app.lora_rows) == app.LORA_MAX and app.b_addlora["state"] == "disabled"
+    assert len(app.lora_rows) == n0 + 8 > 6, (n0, len(app.lora_rows), app.b_addlora["state"])      # no limit (user 12.12.)
+    app._remove_all_loras()                                                    # Shift+click on a × (user 12.12.)
+    assert app.lora_rows == [] and app._loras() == []
     app._set_loras([["x", 0.3]])
     assert len(app.lora_rows) == 1 and app._loras() == [["x", 0.3]] and app.b_addlora["state"] == "normal"
     app._apply_settings({"loras": []})
@@ -274,8 +277,8 @@ def main():
         assert [n["_meta"]["pc_default_prompt"] for n in g.values() if "pc_default_prompt" in n.get("_meta", {})] == [mm[key].modes["refine"].prompt_hint], wf
     assert wf3["159"]["_meta"]["pc_default_prompt"] == models.FLUX3_DEFAULT == mm["flux3"].modes["upscale"].prompt_hint
     assert wf3["159"]["inputs"]["text"] == ""          # the pc:prompt node itself (no AusBoss text node since 2.11.)
-    assert {m.modes["upscale"].prompt_tip for m in models.MODELS if "upscale" in m.modes} == {""}     # no description advice (user 12.11., P8)
-    assert {m.modes["refine"].prompt_tip for m in models.MODELS if "refine" in m.modes} == {models.REFINE_TIP}
+    assert {m.modes["upscale"].prompt_tip for m in models.MODELS if "upscale" in m.modes and not m.modes["upscale"].picture_only} == {""}     # no description advice (user 12.11., P8)
+    assert {m.modes["refine"].prompt_tip for m in models.MODELS if "refine" in m.modes and not m.modes["refine"].picture_only} == {models.REFINE_TIP}
     assert not hasattr(models, "DESCRIBE_TIP")          # dropped 12.11. (docs/tests/p8-upscale-prompt-ergebnis.md)
     assert models.REFINE_TIP == "Refine Image keeps the size and redraws fine detail."
     # Remove (a test) for Flux 2 and 3: the Qwen way, soft mask with 4 % feather (7.12.)

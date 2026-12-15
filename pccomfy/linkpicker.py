@@ -32,12 +32,13 @@ def _key(name: str) -> str:
 
 def order(cands, pinned=(), typed: str = "") -> tuple[list[str], list[str]]:
     """(top, rest): the files whose name holds every word of ``typed`` (any case); ``top`` = those in ``pinned`` (the likely right files:
-    the expected one, copies of it, the one in use, similar names), in the order ``pinned`` has them; ``rest`` = all others,
-    alphabetical (sub-folder as part of the name)."""
+    the expected one, copies of it, the one in use, similar names), in the order ``pinned`` has them; ``rest`` = all files,
+    alphabetical (sub-folder as part of the name), the top ones too (user 12.12.: "list the fitting models not only on the
+    top but also in the alphabetic list of all the models (so name them twice, actually)"); while typing each file once."""
     words = typed.lower().split()
     keep = {n for n in cands if all(w in n.lower() for w in words)}
     top = [n for n in dict.fromkeys(pinned) if n in keep]
-    return top, sorted((n for n in keep if n not in set(top)), key=_key)
+    return top, sorted((n for n in keep if words == [] or n not in set(top)), key=_key)
 
 
 def rows(cands, pinned=(), typed: str = "") -> list[str | None]:

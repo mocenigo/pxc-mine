@@ -40,7 +40,7 @@ def sent(b) -> str:
 
 
 def test_which_models():
-    assert [m.key for m in models.MODELS if models.offers_fill_ref(m)] == ["flux3", "flux2", "qwen", "ideogram46"]   # Ideogram 4.6: user 10.12.
+    assert [m.key for m in models.MODELS if models.offers_fill_ref(m)] == ["flux3", "flux2", "qwen", "minimax", "ideogram46"]   # Ideogram 4.6: user 10.12.
     assert not models.offers_fill_ref(models.BY_KEY["fibo"])                   # Fibo: no slot (user 7.12., F3 A)
     assert "inpaint" in bridge.REF_MODES and refslots.FILL_REF_MAX_REFS == 1
 
@@ -94,7 +94,7 @@ def test_an_image_without_words_does_not_run():
     try:
         run("qwen", "   ")
     except bridge.BridgeError as e:
-        assert "Add a prompt first" in str(e)
+        assert str(e).startswith("Say what to do with the image, e.g. “place the vase from <image2>"), str(e)
     else:
         raise AssertionError("ran without a prompt")
 

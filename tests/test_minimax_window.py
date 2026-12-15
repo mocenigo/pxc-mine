@@ -76,6 +76,21 @@ def main():
         assert req.mode == "edit" and req.gen_mp == 4.0 and req.new_document is False and req.enhance is False, mode
         app.v_downsize.set(False)
         assert app._request().new_document is True, mode        # off = a new document in full size
+    # no "Enhance my Prompt with LLM" for MiniMax in any function (user 15.12.: "überall ab"), also when it was ticked with
+    # another model or comes from a loaded setting; the other model keeps its tick
+    pick("flux3", "txt2img")
+    app.v_enhance.set(True)
+    assert app._llm_row_wanted() and app._request().enhance is True
+    for mode in models.BY_KEY["minimax"].modes:
+        pick("minimax", mode)
+        app.v_enhance.set(True)
+        if mode == "inpaint":
+            app.v_fill_way.set("edit")
+            app._on_fill_way()
+        app.t_prompt.configure(state="normal")
+        app.t_prompt.insert("1.0", "a red fox")
+        assert not app._llm_row_wanted() and not app._writer_runs() and not app._reroll_wanted(), mode
+    assert [m.key for m in models.MODELS if not m.enhance] == ["minimax"]
     pick("minimax", "txt2img")      # and back: Text to image starts off again
     assert app.v_downsize.get() is False and app._request().new_document is True
     pick("minimax", "edit")

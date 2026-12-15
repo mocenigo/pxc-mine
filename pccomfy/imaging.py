@@ -32,6 +32,35 @@ def mask_bbox(mask: Image.Image, threshold: int = 3) -> Box | None:
     return Box(int(xs.min()), int(ys.min()), int(xs.max() - xs.min() + 1), int(ys.max() - ys.min() + 1))
 
 
+def edge_strips(img: Image.Image, mask: Image.Image, frac: float) -> "tuple[Image.Image, Image.Image, Box] | None":
+    """Way ST (G85, user 14.12.): wherever less than `frac` of the selection's shorter side lies between the selection and
+    the picture edge, the band of the picture just inside that edge is copied once more outside it, sharp, as wide as
+    what is missing; the strips are not selected. Returns the larger picture, its mask and where the real picture lies
+    in them; None when every side has enough picture."""
+    b = mask_bbox(mask, 127)
+    if b is None:
+        return None
+    W, H = img.size
+    n = max(1, round(min(b.w, b.h) * frac))
+    l, t = max(0, n - b.x), max(0, n - b.y)
+    r, bo = max(0, n - (W - b.x - b.w)), max(0, n - (H - b.y - b.h))
+    if not (l or t or r or bo):
+        return None
+    big = Image.new(img.mode, (W + l + r, H + t + bo))
+    big.paste(img, (l, t))
+    if l:
+        big.paste(img.crop((0, 0, l, H)), (0, t))
+    if r:
+        big.paste(img.crop((W - r, 0, W, H)), (l + W, t))
+    if t:       # top and bottom from the widened picture: the corners come along
+        big.paste(big.crop((0, t, big.width, 2 * t)), (0, 0))
+    if bo:
+        big.paste(big.crop((0, t + H - bo, big.width, t + H)), (0, t + H))
+    m = Image.new("L", big.size, 0)
+    m.paste(mask.convert("L"), (l, t))
+    return big, m, Box(l, t, W, H)
+
+
 def content_box(img: Image.Image, threshold: int = 250, min_band: int = 8) -> Box | None:
     """Bounding box of the real image inside a canvas that was extended around it.
 
@@ -217,6 +246,43 @@ def dilate(m: Image.Image, r: int) -> Image.Image:
 
 def erode(m: Image.Image, r: int) -> Image.Image:
     return dilate(m.point(lambda v: 255 - v), r).point(lambda v: 255 - v)
+
+
+def covered_area(img: Image.Image, mask: Image.Image, colour: tuple[int, int, int]) -> Image.Image:
+    """RGB copy with the selection in one `colour`, not grown, so the cover always lies inside the noise mask and no rim
+    of it can stay (way M3, MiniMax Fill with an empty field, 15.12.)."""
+    out = to_rgb(img).copy()
+    out.paste(colour, (0, 0), hard(mask))
+    return out
+
+
+def blurred_area(img: Image.Image, mask: Image.Image) -> Image.Image:
+    """Fibo's Fill with an empty field (G85, user 14.12.: 12 of 12): the selection (grown a little, as empty_area) filled
+    with the picture blurred so strongly that only the colours of the surroundings stay, no flat colour of its own."""
+    out = to_rgb(img).copy()
+    b = mask_bbox(mask, 127)
+    if b is None:
+        return out
+    side = max(b.w, b.h)
+    near = grow_box(b, out.size, 0.6)
+    part = out.crop(near.pil())
+    blur = part.filter(ImageFilter.GaussianBlur(max(8, side // 4)))
+    area = dilate(hard(mask.crop(near.pil())), max(1, side // 80))
+    part.paste(blur, (0, 0), area.filter(ImageFilter.GaussianBlur(max(2, side // 40))))
+    out.paste(part, (near.x, near.y))
+    return out
+
+
+def black_area(img: Image.Image, mask: Image.Image, grow: float) -> tuple[Image.Image, Image.Image]:
+    """Flux 2's Fill with an empty field (G85, user 14.12.: his own way, 9 of 12): the selection painted black and the
+    selection grown by `grow` of its shorter side, so a ring of the picture around the black goes along."""
+    h = hard(mask)
+    b = mask_bbox(h, 127)
+    out = to_rgb(img).copy()
+    if b is None:
+        return out, mask
+    out.paste((0, 0, 0), (0, 0), h)
+    return out, dilate(h, max(1, round(min(b.w, b.h) * grow)))
 
 
 def empty_area(img: Image.Image, mask: Image.Image) -> Image.Image:
@@ -664,12 +730,24 @@ def removal_score(before: Image.Image, after: Image.Image, mask: Image.Image, wi
     b = np.asarray(before.convert("RGB").resize(small.size, Image.BILINEAR)).astype(int)
     a = np.asarray(after.resize(small.size, Image.BILINEAR)).astype(int)
     changed = (np.abs(a - b).max(axis=2) > 40)[inner].mean() if inner.any() else 1.0
+    return 0.0 if outline_left(after, m, width, before) else float(changed)
+
+
+def outline_left(after: Image.Image, mask: Image.Image, width: int, before: "Image.Image | None" = None) -> bool:
+    """The red outline (mark_outline) is still in the result: more than a quarter of the ring along the selection's edge is
+    plain red, where `before` (the picture without the outline) was not red: a red car at the edge is no outline. `after`
+    and `mask` in the generated size, `width` the outline's half thickness. Remove retries on it, and so does Fill with the
+    red outline (user 15.12.: "eines hat noch den roten rand. das darf nicht auftreten")."""
+    after = after.convert("RGB")
+    m = mask.convert("L").resize(after.size, Image.NEAREST).point(lambda v: 255 if v > 127 else 0)
     size = 2 * max(1, int(width)) + 1
     ring = (np.asarray(m.filter(ImageFilter.MaxFilter(size))).astype(int) - np.asarray(m.filter(ImageFilter.MinFilter(size))).astype(int)) > 0
     arr = np.asarray(after).astype(int)
     red = (arr[..., 0] > 200) & (arr[..., 1] < 70) & (arr[..., 2] < 70)
-    outline_left = ring.any() and red[ring].mean() > 0.25
-    return 0.0 if outline_left else float(changed)
+    if before is not None:
+        old = np.asarray(before.convert("RGB").resize(after.size, Image.BILINEAR)).astype(int)
+        red &= ~((old[..., 0] > 200) & (old[..., 1] < 70) & (old[..., 2] < 70))
+    return bool(ring.any() and red[ring].mean() > 0.25)
 
 
 REMOVAL_MIN = 0.13   # between the failed (<= 0.11) and the successful (>= 0.16) live tests

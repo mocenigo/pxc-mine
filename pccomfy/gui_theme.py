@@ -227,6 +227,16 @@ class ThemeMixin:
               bordercolor=[("disabled", BG), ("selected", outline["bordercolor"])], background=chip_fill, **ring,
               relief=[("selected", "raised"), ("!selected", "solid")], font=[("selected", font(9, bold=True))])
         s.configure("Missing.Chip.Toolbutton", foreground=NA_RED)
+        # the two Fill buttons (G81, user 14.12.: "nur weiß auf blau, oder weiß auf grau … off status wie bei draw layout";
+        # the raised outline of a chosen chip made them larger): Draw layout's face and border when off, blue when chosen,
+        # the same relief, border and font in both states, so the size never changes
+        way = {o: s.lookup("TButton", o) for o in ("bordercolor", "lightcolor", "darkcolor")}
+        s.configure("FillWay.Toolbutton", background=PANEL, foreground=FG, padding=6, anchor="center", relief="raised",
+                    borderwidth=1, **{k: v for k, v in way.items() if v})
+        s.map("FillWay.Toolbutton", background=[("disabled", PANEL), ("selected", ACCENT), ("active", "#5f5f5f")],
+              foreground=[("disabled", DISABLED), ("selected", ON_ACCENT)],
+              **{k: [("selected", ACCENT)] for k in ("bordercolor", "lightcolor", "darkcolor")},
+              relief=[("selected", "raised"), ("!selected", "raised")])
         # the function chip and the model chip of the head (user 20.11.): grey like the function buttons were, the text as big
         # as Generate, left-aligned; the arrow comes with the text (gui_modes._pick_text)
         s.configure("Pick.TButton", background=PANEL, foreground=FG, padding=(PICK_PAD_X, 4), anchor="w", width=0, font=font(10))
@@ -283,8 +293,10 @@ class ThemeMixin:
         s.configure("SetRed.TLabel", foreground=ERROR_TEXT, font=font(10, bold=True))        # the X behind a model that is not yet available
         s.configure("SetHead9.TLabel", foreground="#ffffff", font=font(9, bold=True))        # "Covers these modes:", the same line height as the list
         # the done line in normal weight (user 10.11.: in bold a long line, e.g. "scribble found on its own layer", was cut)
-        s.configure("Done.TLabel", foreground=DONE_GREEN, font=font(10))      # the word "Done"
-        s.configure("DoneRest.TLabel", foreground=FG, font=font(10))        # what follows it (seed, layers, time)
+        # the size of every text in the Advanced settings and of the status line (G70, user 12.12.: "same font size as all
+        # text in advanced settings"; font(10) since 10.11. made it the one larger line)
+        s.configure("Done.TLabel", foreground=DONE_GREEN, font=font(9))      # the word "Done"
+        s.configure("DoneRest.TLabel", foreground=FG, font=font(9))        # what follows it (seed, layers, time)
         # greyed out must be visible on the dark theme (clam keeps nearly the normal text colour)
         for w in ("TCheckbutton", "TRadiobutton", "TLabel"):
             s.map(w, foreground=[("disabled", DISABLED)])

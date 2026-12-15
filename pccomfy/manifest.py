@@ -20,7 +20,7 @@ import json
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from . import variants
+from . import kandinsky, variants
 
 # kind -> (loader node class, input field, folder inside ComfyUI's models folder)
 KINDS = {
@@ -32,6 +32,7 @@ KINDS = {
     "bg_removal": ("LoadBackgroundRemovalModel", "bg_removal_name", "background_removal"),   # "Cut out" in the reference slots
     "upscale_model": ("UpscaleModelLoader", "model_name", "upscale_models"),               # 4x UltraSharp in Flux 3 Upscale
     "checkpoint": ("CheckpointLoaderSimple", "ckpt_name", "checkpoints"),                    # SAM 3 for Pick object (25.11.)
+    "bundle": ("", "", kandinsky.BUNDLE),    # Kandinsky ImageSR: settings and VAE in one folder; no ComfyUI list, read from the disk (kandinsky.read)
 }
 # helpers several models share, listed apart in the settings window as "Additional models" (user 30.10.), with their use
 # Own use line of a file under "Additional" with no model list behind it (the scissors work with every model, so no "...: Flux 3, Flux 2 ..."; user 6.11.)
@@ -46,7 +47,7 @@ ADDITIONAL_KINDS = {"bg_removal": "Cut out", "preview": "Live preview", "checkpo
 # lists them although no model names them
 TOOL_FILES = ("sam3.1_multiplex_fp16.safetensors", "rmbg3_int8_convrot.safetensors")    # + RMBG-3.0 of the Cut out window (30.11.)
 KIND_LABEL = {"unet": "Diffusion model", "clip": "Text encoder", "vae": "VAE", "lora": "LoRA", "preview": "Preview decoder",
-              "bg_removal": "Background removal", "upscale_model": "Upscale model", "checkpoint": "Segmentation model"}   # only SAM 3 is a checkpoint (user 29.11.)
+              "bg_removal": "Background removal", "upscale_model": "Upscale model", "checkpoint": "Segmentation model", "bundle": "VAE"}   # only SAM 3 is a checkpoint (user 29.11.)
 
 
 @dataclass(frozen=True)
@@ -64,6 +65,8 @@ class File:
         """"9.4 GB", "165 MB" ("" when not known)."""
         if not self.size:
             return ""
+        if self.size < 1e6:
+            return f"{max(1, round(self.size / 1e3))} KB"
         return f"{self.size / 1e9:.1f} GB" if self.size >= 1e9 else f"{self.size / 1e6:.0f} MB"
 
     @property
@@ -99,6 +102,8 @@ def load_files(path: Path = MODELS_JSON) -> list[File]:
             raise ValueError(f"{where}: kind must be one of {', '.join(KINDS)}.")
         if not isinstance(e.get("size", 0), int) or isinstance(e.get("size", 0), bool):
             raise ValueError(f"{where}: size must be a whole number of bytes.")
+        if e["name"] == kandinsky.OTHER:
+            continue            # the data of both versions stays in models.json; only the standard file is a download (kandinsky.STANDARD)
         out.append(File(e["name"], e["kind"], e.get("url", ""), e.get("note", ""), tuple(e.get("aliases", ())),
                         e.get("size", 0), e.get("sha256", "")))
     names = [f.name for f in out]
@@ -206,8 +211,7 @@ TABS: dict[str, TabSpec] = {
                "layout": ModeSpec(requires=("Moss\\lenovo_moss.safetensors",), nodes=("MossImagePromptBuilderKJ",), alone=True)},
         optional=("Moss\\lora_dmd2.safetensors", _TAEF2)),      # its own required 9B writer describes (6.11.)
     # MiniMax H3 Image (PLAN 2.0b, user 10.11.): UNet int8 ConvRot, text encoder nvfp4 (user 14.11.: probe on a 4070 Ti SUPER; nvfp4 runs on Ada too), VAE. The prompt writer (Qwen 3.5 9B w4a8)
-    # starts off in every function since the Edit blind test (user 17.11.; on in Edit from 11.11.), so it is optional: the
-    # "Enhance my Prompt with LLM" switch is greyed out while it is missing
+    # is off since 15.12. (models.Model.enhance; its graph stays); the file is optional, it describes pictures
     "minimax": TabSpec(
         required=("minimax_h3_image_pruned_int8_convrot.safetensors", "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
                   "minimax_h3_image_vae_fp16.safetensors"),
@@ -215,8 +219,10 @@ TABS: dict[str, TabSpec] = {
         modes={"multi_edit": ModeSpec(optional=_CUT_OWN_LLM.optional),
                # Expand (user 4.12.): ausboss' outpaint LoRA, needed by this function only; missing (also when the file
                # linked in the settings is not found), only Expand is locked, MiniMax stays (G47, user 8.12.)
-               "outpaint": ModeSpec(requires=("MiniMax\\minimax-h3-image-outpaint.safetensors",), alone=True)}),
-    # Ming Image 0.2 Design (MI2, user 30.11.; docs/plan/ming-image.md): DiT int8 ConvRot, text encoder Ling mini 2.0 w4a8
+               "outpaint": ModeSpec(requires=("MiniMax\\minimax-h3-image-outpaint.safetensors",), alone=True),
+               # Fill (15.12.): its empty field (way M3) runs with the same LoRA; missing, only Fill is locked as well
+               "inpaint": ModeSpec(requires=("MiniMax\\minimax-h3-image-outpaint.safetensors",), alone=True)}),
+    # Ming Image 0.2 Design (MI2, user 30.11.; docs/archiv/ming-image.md): DiT int8 ConvRot, text encoder Ling mini 2.0 w4a8
     # (user 30.11.: w4a8, not int8), VAE; core nodes of ComfyUI 0.45; no prompt writer yet (user 30.11.: "erst ohne")
     "ming": TabSpec(
         required=("ming_image_0.2_design_int8_convrot.safetensors", "ming_image_0.2_ling_mini_2.0_w4a8.safetensors",
@@ -224,7 +230,7 @@ TABS: dict[str, TabSpec] = {
         # Text to image only since 5.12.; its graph has no Ming node, so the Edit node (core since ComfyUI 0.45, as Ming
         # itself) stays the check: an older ComfyUI locks Ming and says to update
         modes={"txt2img": ModeSpec(nodes=("TextEncodeMingImageEdit",))}),
-    # Z-Image Turbo (ZI2, user 3.12.; docs/plan/z-image.md): DiT int8 ConvRot, text encoder Qwen 3 4B fp8_mixed (user 3.12.:
+    # Z-Image Turbo (ZI2, user 3.12.; docs/archiv/z-image.md): DiT int8 ConvRot, text encoder Qwen 3 4B fp8_mixed (user 3.12.:
     # "fp8"), the Flux 1 VAE ae; core nodes only. Its prompt writer is the same encoder file (TextGenerate): nothing optional
     "zimage": TabSpec(
         required=("z_image_turbo_int8_convrot.safetensors", "qwen_3_4b_fp8_mixed.safetensors", "ae.safetensors")),
@@ -250,6 +256,10 @@ TABS: dict[str, TabSpec] = {
                **{k: ModeSpec(requires=(_IDEO46_LORA,), nodes=("Ideogram46MagicPrompt", "Ideogram46Snapback", "ReferenceMultiLatent"))
                   for k in ("remove", "outpaint")},     # the Edit graph too (user 10.12.)
                "layout": ModeSpec(nodes=("Ideogram4PromptBuilderKJ", "Ideogram4Scheduler"))}),
+    # Kandinsky ImageSR 2.0 (user 15.12.; kandinsky.py): Upscale and Refine Image, through its official node pack
+    kandinsky.KEY: TabSpec(
+        required=(kandinsky.STANDARD, *kandinsky.BUNDLE_FILES),
+        modes={m: ModeSpec(nodes=(kandinsky.LOADER, kandinsky.UPSCALER)) for m in ("upscale", "refine")}),
     # SDXL (SX3, user 30.11.): no fixed files, any SDXL checkpoint counts (ANY_CHECKPOINT, inventory.tab_status); only the
     # live preview decoder of the SDXL latent is optional (user 3.12.: "taesdxl ... in preview modellliste geben")
     "sdxl": TabSpec(required=(), optional=(_TAESDXL,)),
@@ -257,6 +267,8 @@ TABS: dict[str, TabSpec] = {
 # models with no fixed files that are free once a checkpoint of their kind is found and not hidden (an exception to the
 # standard-files rule, user 29.11.; SDXL: pccomfy/sdxl.py)
 ANY_CHECKPOINT = ("sdxl",)
+# models that run only with ComfyUI on this computer -> the reason shown while it runs on another one (inventory.Status.note)
+LOCAL_ONLY = {kandinsky.KEY: kandinsky.ONLY_LOCAL}
 
 
 def used_by(name: str) -> list[str]:
@@ -357,8 +369,8 @@ FEATURE_USE_BY_MODEL = {
         "qwen\\qwen_image_2.1_turbo_lora_avg_rank_178_bf16.safetensors": "Turbo LoRA",
     },
     "moss": {"Moss\\lora_dmd2.safetensors": "Turbo LoRA"},
-    "minimax": {"qwen3.5_9b_w4a8_gptq.safetensors": _ENHANCE_DESCRIBE,     # optional since 17.11. (the writer starts off everywhere)
-                "MiniMax\\minimax-h3-image-outpaint.safetensors": "Expand Image"},      # only Expand needs it (G47, 8.12.)
+    "minimax": {"qwen3.5_9b_w4a8_gptq.safetensors": _DESCRIBES,     # optional since 17.11.; no Enhance since 15.12. (models.Model.enhance)
+                "MiniMax\\minimax-h3-image-outpaint.safetensors": "Expand Image, Fill Selection"},   # Expand (G47, 8.12.), Fill (15.12.)
 }
 # files shared by several models (the "Additional models" page and the README's Remove background table)
 FEATURE_USE = {
@@ -390,6 +402,8 @@ GGUF_PAGES = {
 
 # node class prefix -> (pack, where to get it). Only what the shipped workflows use.
 NODE_PACKS = (
+    (kandinsky.LOADER, *kandinsky.PACK),         # Kandinsky ImageSR 2.0 (15.12.): its own pack, until ComfyUI has the nodes
+    (kandinsky.UPSCALER, *kandinsky.PACK),
     ("SeedVR2", "ComfyUI itself (SeedVR2 nodes): update ComfyUI", "https://github.com/comfyanonymous/ComfyUI"),
     ("TextEncodeMingImageEdit", "ComfyUI itself (Ming nodes, 0.45 or newer): update ComfyUI", "https://github.com/comfyanonymous/ComfyUI"),
     ("Ideogram4Scheduler", "ComfyUI itself (Ideogram 4 nodes, 0.46 or newer): update ComfyUI", "https://github.com/comfyanonymous/ComfyUI"),
@@ -400,7 +414,8 @@ NODE_PACKS = (
     ("ColorMatch", "ComfyUI-KJNodes", "https://github.com/kijai/ComfyUI-KJNodes"),      # Flux 3 Upscale, Flux 2 Upscale (always tiles; locks Flux 2 without the pack) and Fibo Upscale tiles: colours back to your picture
 )
 # GrowMaskWithBlur (KJNodes) and MaskBoundingBox+ (ComfyUI_essentials) were listed here but no workflow uses them (11.11.,
-# docs/archiv/befunde-11-11.md section 2); ComfyUI-KJNodes is the only custom node pack (tests/test_upscale_std.py).
+# docs/archiv/befunde-11-11.md section 2); the only custom node packs are ComfyUI-KJNodes and kandinsky-imagesr (15.12.;
+# tests/test_upscale_std.py).
 
 
 def node_pack(cls: str) -> tuple[str, str] | None:

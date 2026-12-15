@@ -1,4 +1,4 @@
-"""Manual check (not part of run_all.py): ZI2b, two system prompts for the Z-Image Turbo writer (docs/plan/z-image.md; user
+"""Manual check (not part of run_all.py): ZI2b, two system prompts for the Z-Image Turbo writer (docs/archiv/z-image.md; user
 3.12.: "A und B testen ... provoziere die probleme mit entsprechenden prompts, dann sehen wir was besser ist"). In ZI2 the
 writer added "An illustration of" to a prompt without a medium and wrote one Chinese word into an English caption. Both
 passes run the shipped graph workflows/z-image-t2i.json with the writer on; only the writer's system prompt differs:

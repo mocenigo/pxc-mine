@@ -1,4 +1,4 @@
-"""Manual check (not part of run_all.py): the GPU probe ZI1 of Z-Image Turbo, Text to image (docs/plan/z-image.md, user
+"""Manual check (not part of run_all.py): the GPU probe ZI1 of Z-Image Turbo, Text to image (docs/archiv/z-image.md, user
 3.12.: "Neu gestartet, starte"). It builds the graph of ComfyUI's template (all core nodes: UNETLoader, ModelSamplingAuraFlow
 shift 3, KSampler 8 steps CFG 1 res_multistep simple, CLIPLoader lumina2, ConditioningZeroOut, EmptySD3LatentImage,
 VAE ae) and sends it to ComfyUI. Three passes over the same six subjects (photo, text in the picture, product, landscape

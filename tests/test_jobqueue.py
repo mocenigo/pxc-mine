@@ -649,7 +649,7 @@ def test_open_images_batch():
         assert [j["placed"] for j in r.jobs(bid)][1:] == ["file", "file", "file"], r.jobs(bid)
         # bad settings are refused at once
         for bad, text in ((Request(mode="inpaint"), "Refine Image, Upscale and Edit"),
-                          (Request(mode="edit", workflow=str(WF / "fibo2-edit.json")), "Type an instruction"),
+                          (Request(mode="edit", workflow=str(WF / "fibo2-edit.json")), "Type a short prompt"),
                           (Request(mode="edit", workflow=str(WF / "fibo2-edit.json"), enhance=False), "Describe the edit")):
             bad.params = workflows.GenParams(prompt="")
             try:

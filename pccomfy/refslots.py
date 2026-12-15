@@ -385,12 +385,15 @@ class RefSlotsMixin:
                 return
         elif self._fill_ref_waiting():
             # Fill Selection with an image: the prompt says what to do with it (user 7.12.)
+            self._status(self._fill_ref_say_what(), error=True)
+            return
+        elif self._fill_edit_waiting():
             from . import models as _models
-            self._status(_models.FILL_REF_NEED_PROMPT, error=True)
+            self._status(_models.FILL_EDIT_NEED_PROMPT, error=True)      # "Edit what's there" without a text (user 15.12.: b)
             return
         elif self._refs_wanted() and not self._fill_ref() and (slots is None or not slots.active):
             # without a reference image Multi Image Edit is a plain Edit: no run, say what to do (user 3.11.)
-            self._status("Multi Image Edit needs at least one reference image: drop, paste or add one in a slot.", error=True)
+            self._status("Multi image edit needs a reference image. Drop or paste one in a slot.", error=True)
             return
         super().generate()
 
@@ -452,6 +455,13 @@ class RefSlotsMixin:
             return self._fill_ref_image() and not self.t_prompt.get("1.0", "end").strip()
         except Exception:
             return False
+
+    def _fill_ref_say_what(self) -> str:
+        """The message for it, with the image names in the model's form (user 15.12.)."""
+        from . import models as _models
+        m = self._refs_model()
+        edit = hasattr(self, "fill_way_edit") and self.fill_way_edit()
+        return to_style(_models.FILL_EDIT_REF_SAY_WHAT if edit else _models.FILL_REF_SAY_WHAT, (m.tag_style if m is not None else "") or "")
 
     def _refs_wanted(self) -> bool:
         return self._refs_model() is not None and (self.v_mode.get() == MULTI_MODE or self._ref_scribble() or self._fill_ref())
@@ -769,7 +779,8 @@ class RefSlotsMixin:
             if shown:          # in final pixels (Keep): above, f_tabs' scaled 2 px; below, the 1 px of sep_prompt and of f_ptop
                 self.f_edtabs.pack_configure(pady=(spacing.Keep(max(0, across - spacing.scale(2))), spacing.Keep(max(0, across - 2))))
             self.sep_prompt.pack_configure(pady=sep)
-            self.f_ptop.pack_configure(pady=ptop)
+            if self.f_ptop.winfo_manager():
+                self.f_ptop.pack_configure(pady=ptop)
         except Exception:  # noqa: BLE001
             pass
 
@@ -856,9 +867,17 @@ class RefSlotsMixin:
         from .gui_common import REF_NATIVE_TIP
         for tt in getattr(self, "tt_refsize", ()):
             tt.text = REF_NATIVE_TIP.format(side=getattr(m, "ref_side", MAX_SIDE) or MAX_SIDE)
-        self.f_refs.pack(fill="x", padx=10, pady=(6, 0), before=self.f_neg)
+        self._refs_place()
         self.f_refsize.pack(fill="x", pady=(2, 0))
         self._refs_redraw()
+
+    def _refs_place(self):
+        """The reference box always under the "Enhance my Prompt with LLM" / "Enable Magic Prompt" row (user 12.12.); without
+        that row right under the negative prompt, where the row would stand (_show_enhance_box packs it after f_neg, so a
+        row shown later lands above the box)."""
+        enh = getattr(self, "f_enh", None)
+        anchor = enh if enh is not None and enh.winfo_manager() else self.f_neg
+        self.f_refs.pack(fill="x", padx=10, pady=(6, 0), after=anchor)
 
     def _refs_flask_wanted(self, has_image: bool) -> bool:
         """Fill Selection with an image in the slot, with a model marked experimental for it (Flux 3, user 7.12.)."""

@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Please look at the **Help** section of the README first; it covers the most common problems (ComfyUI not connected, PhotoCraft not found, missing model files).
+        Please look at the [Help page](https://github.com/phil-haderer/pxc/blob/main/docs/help.md) first; it covers the most common problems (ComfyUI not connected, PhotoCraft not found, missing model files).
   - type: textarea
     id: question
     attributes:

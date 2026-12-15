@@ -1,5 +1,5 @@
 r"""Manual check (not part of run_all.py): LP6, Fill Selection with an empty field on neutral places
-(docs/plan/fill-inpaint-lanpaint.md, section 13; user 6.12.: "wir testen neutrale stellen mit fill selection leer, und
+(docs/archiv/fill-inpaint-lanpaint.md, section 13; user 6.12.: "wir testen neutrale stellen mit fill selection leer, und
 sehen ob es repainted. das sollte mit und ohne lanpaint auch getestet werden … öffne bilder und ich markiere. teste in
 mehreren MP schritten (2,4,8, max)").
 

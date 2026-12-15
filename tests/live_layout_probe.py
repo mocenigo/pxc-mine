@@ -11,7 +11,7 @@ their words), so the rating sees whether the boxes were kept.
     python tests\\live_layout_probe.py rate [folder]      (blind: layout left, result right; good / bad, faults 1 to 6)
     python tests\\live_layout_probe.py summary [folder]
 
-Round 2 (docs/tests/layout-felder-testplan.md, user 30.11.: 58 pictures, 2 seeds, pairs): one field at a time, the
+Round 2 (docs/archiv/tests/layout-felder-testplan.md, user 30.11.: 58 pictures, 2 seeds, pairs): one field at a time, the
 information only in that field, the scene text neutral; part C canvas, M meta (the tags of the whole picture), K the box
 tags; every picture with the field against the same layout and seed without it, rated as a blind pair:
 
@@ -195,7 +195,7 @@ def summarize(key: dict, data: dict) -> str:
     return _summarize(key, data).replace("# MiniMax Edit Blindtest", "# Layout to Image (LB1) Blindtest", 1)
 
 
-# ---------- round 2: one field at a time (docs/tests/layout-felder-testplan.md, user 30.11.: 58 pictures, 2 seeds, pairs)
+# ---------- round 2: one field at a time (docs/archiv/tests/layout-felder-testplan.md, user 30.11.: 58 pictures, 2 seeds, pairs)
 
 SEEDS2 = (1234, 5678)
 SECS2 = 25                    # MOSS 18 to 28 s per picture (30.11.)

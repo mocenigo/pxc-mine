@@ -1,5 +1,5 @@
 # tags: anima, t2i, prompt, models, custom
-"""Anima, Text to image: since CM5 (user 4.12.) a family of Custom model (docs/plan/custom-model.md), no model of its own.
+"""Anima, Text to image: since CM5 (user 4.12.) a family of Custom model (docs/archiv/custom-model.md), no model of its own.
 
 - the graph (workflows/anima-t2i.json, custom_model.WORKFLOWS) follows ComfyUI's Anima template: UNETLoader, CLIPLoader
   stable_diffusion (Qwen 3 0.6B base), CLIPTextEncode pc:prompt / pc:negative, EmptyLatentImage, KSampler, the Qwen Image

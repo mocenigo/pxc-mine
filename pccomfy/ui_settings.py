@@ -53,13 +53,17 @@ SET_ICON_PX = 16                       # the download symbol next to a file
 SET_STYLES = {"head": "SetHead.TLabel", "ok": "SetOk.TLabel", "bad": "SetBad.TLabel", "note": "SetNote.TLabel",
               "muted": "SetMuted.TLabel", "green": "SetGreen.TLabel", "red": "SetRed.TLabel",
               "head9": "SetHead9.TLabel", "warn": "SetWarn.TLabel", "hint": "SetHint.TLabel", "section": "SetSection.TLabel"}
+SET_MAX_H = 600                        # and at most this high, both tabs (user 12.12.: "beide reiter 600 px, aber kurze seiten haben keinen
+                                       # leerraum"): a longer page scrolls, a shorter one stays as high as its content
 SET_MIN_W, SET_MIN_H = 440, 300        # the smallest the settings window can be dragged to (480 until 19.11.)
 
 
-def content_height(content: int, area_h: int, min_h: int = 0, share: float = SET_MAX_SHARE) -> int:
+def content_height(content: int, area_h: int, min_h: int = 0, share: float = SET_MAX_SHARE, max_h: int | None = None) -> int:
     """The height of the settings window for a page whose window needs ``content`` px (user 3.12.): that much, but at most
-    ``share`` of the work area's height ``area_h`` (the page scrolls then) and never below ``min_h``."""
-    return max(int(min_h), min(int(content), int(int(area_h) * share)))
+    ``share`` of the work area's height ``area_h`` and at most ``max_h`` (SET_MAX_H scaled, user 12.12.; the page scrolls
+    then) and never below ``min_h``."""
+    cap = int(int(area_h) * share) if max_h is None else min(int(int(area_h) * share), int(max_h))
+    return max(int(min_h), min(int(content), cap))
 
 
 def fit_height(y: int, h: int, top: int, bottom: int, min_h: int = 0) -> tuple[int, int]:
@@ -436,7 +440,7 @@ class SettingsMixin(DownloadMixin, UpdateMixin, SettingsDataMixin, OtherSettings
             self.v_model.set("")
             self.v_workflow.set(BUILTIN)        # _sync_model would pick the model of the workflow again
             self._last_model = ""
-            self._status(f"{m.label} is not available (model files missing). Choose a model.")
+            self._status(f"{m.label} is not available ({inventory.lock_reason(self.inv.tab_status(m.key))}). Choose a model.")
 
     def _on_model_core(self):
         if self._refreshing and not self._last_model:
@@ -446,7 +450,7 @@ class SettingsMixin(DownloadMixin, UpdateMixin, SettingsDataMixin, OtherSettings
         if key and self.inv is not None and key != prev and self.inv.tab_status(key).state == "missing":
             self.v_model.set(prev)              # a tab that is not available does not open; the settings do not pop up either (user 7.11.)
             label = next((m.label for m in models.MODELS if m.key == key), key)
-            msg = f"{label} is not set up yet (model files missing). Open the settings (gear) to see what is needed."
+            msg = f"{label} is not set up yet ({inventory.lock_reason(self.inv.tab_status(key))}). Open the settings (gear) to see what is needed."
             self._status(msg)
             self._idle_text = msg               # counts as an idle line: the next working model clears it
             return True
@@ -522,6 +526,8 @@ class SettingsMixin(DownloadMixin, UpdateMixin, SettingsDataMixin, OtherSettings
         if m is None or self.inv is None:
             return ""
         st = self.inv.mode_status(m.key, self.v_mode.get())
+        if st.note:
+            return st.note + "."
         names = [f.name for f in st.missing]
         packs = list(dict.fromkeys([p for _c, p, _u in self._pack_missing(self.inv)] +
                                    [p[0] for c in st.nodes if (p := manifest.node_pack(c))]))
@@ -915,7 +921,7 @@ class SettingsMixin(DownloadMixin, UpdateMixin, SettingsDataMixin, OtherSettings
             if not area:
                 return
             min_h = self._px(SET_MIN_H)
-            h = content_height(need, area[3] - area[1], min_h)
+            h = content_height(need, area[3] - area[1], min_h, max_h=self._px(SET_MAX_H))
             y, h = fit_height(y, h, area[1], area[3], min_h)
             if win.winfo_ismapped():
                 w, x = int(win.winfo_width()), int(win.winfo_x())
@@ -1237,6 +1243,23 @@ class SettingsMixin(DownloadMixin, UpdateMixin, SettingsDataMixin, OtherSettings
                     note(f["hint"], "note")               # a website is needed
                 if f["restart"]:
                     note(RESTART_NOTE, "note")
+            elif kind == "group":        # a few small files with one button (Kandinsky's settings files, user 15.12.)
+                g = row[2]
+                box = line(SET_ITEM)
+                if g["missing"] and not g["loading"]:
+                    icon(box, "save", f"Download the {len(g['missing'])} missing settings files ({g['size']}), each into its folder.",
+                         lambda k=row[1], n=tuple(g["missing"]): self.download_missing(k, only=n))
+                else:
+                    ttk.Frame(box, width=slot, height=1).pack(side="right", padx=(4, 0))
+                lb = ttk.Label(box, text="loading" if g["loading"] else (g["size"] if g["missing"] else ""),
+                               style=SET_STYLES["muted"], width=8, anchor="e")
+                lb.pack(side="right")
+                label(box, "✗" if g["missing"] else "✓", "bad" if g["missing"] else "ok", padx=(0, 6), anchor="n", width=2)
+                fit_to_row(box, label(box, f"Settings files ({len(g['names'])})", "", anchor="w"))
+                Tooltip(lb, "\n".join(g["paths"]))
+                note("\n".join(g["paths"]), "muted")
+                if g["restart"]:
+                    note(RESTART_NOTE, "note")
             elif kind == "gguf":
                 box = line(SET_IN)
                 label(box, GGUF_ALT, "muted", padx=(indent, 4), anchor="n")
@@ -1252,7 +1275,7 @@ class SettingsMixin(DownloadMixin, UpdateMixin, SettingsDataMixin, OtherSettings
                 if url:
                     icon(box, "link", f"Get {pack or 'the node pack'}: opens its page.", lambda u=url: webbrowser.open(u), copy=url)
                 label(box, "✗", "bad", padx=(0, 6), anchor="n")
-                label(box, f"node {cls}" + (f"   → {pack}" if pack else ""), "", wrap=px(120), anchor="n")
+                label(box, f"node {cls}" + (f"   → {pack}" if pack else "") if cls else pack, "", wrap=px(120), anchor="n")
             elif kind == "sdxl":
                 self._draw_sdxl_rows(row[1], line, label, fit_to_row)
             elif kind == "head":

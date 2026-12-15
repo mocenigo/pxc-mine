@@ -38,7 +38,8 @@ def test_mode_as_in_the_test_round():
     fill, remove = flux3.modes["inpaint"], flux3.modes["remove"]
     assert fill.fill_box and fill.workflow == remove.workflow == "flux3-klein-edit.json"
     assert remove.settings == {**lf.settings("flux3"), "feather_pct": 8.0}   # context 40 %, soft mask, 1536; Edge feather 8 % outside (kanten-1B, 8.12.)
-    assert fill.settings == lf.settings("flux3")      # Fill: Edge feather 10 %; the box mask at 100 % (Mask density gone, user 8.12.)
+    assert fill.settings == {**lf.settings("flux3"), "context": 0.5}   # the round ran at 40 %, 50 % since 15.12. (user)
+    #                                                      # Fill: Edge feather 10 %; the box mask at 100 % (Mask density gone, user 8.12.)
     assert fill.prompt_tip == ""
     assert [m.key for m in models.MODELS if any(md.fill_box for md in m.modes.values())] == ["flux3"]
     assert "inpaint" not in manifest.TABS["flux3"].modes                      # no new files

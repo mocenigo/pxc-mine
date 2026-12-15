@@ -6,7 +6,7 @@ from .gui_common import *  # noqa: F401,F403
 from .gui_common import __all__ as _ALL  # noqa: F401
 from . import icons, spacing
 from .gui_layout import LAYOUT_EMPTY
-from .bridge import SAME_RUN, SameRun
+from .bridge import SAME_RUN, SameRun, fill_plain_on
 from . import jobqueue
 from . import workflows
 from . import sdxl
@@ -83,6 +83,12 @@ class RunMixin:
         spec = m.modes.get(self.v_mode.get()) if m else None
         if self._writer_always_mode():
             return bool(spec is not None and spec.settings.get("enhance", True)) and self._has_text_model() and not self._written_active()
+        if self.fill_ways_offered() and not self.t_prompt.get("1.0", "end").strip():     # Fill without a prompt: nothing to write from
+            return False
+        if self.fill_way_k():                  # Ideogram Fill "Add something new" (way K): PxC's own caption, no writer
+            return False
+        if self._fill_edit_writer():           # Ideogram Fill "Edit what's there": Magic Prompt always (user 12.12.)
+            return self._has_text_model() and not self._written_active()
         return bool(self.v_enhance.get()) and self._llm_row_wanted()
 
     def _writer_seed_value(self) -> int:
@@ -94,9 +100,10 @@ class RunMixin:
 
     def _autosave_meta(self) -> dict | None:
         """What an automatically saved file carries (imagemeta.make, the seed is set per picture by the bridge): only when the
-        switch is on and the mode is Text to image or Layout to image (user 4.12.); else None."""
+        tick of the mode's function is on (user 4.12. Text to image and Layout to image; 13.12. also Edit with every tab,
+        Expand Image, Refine Image, Upscale; savefile.AUTO_GROUPS); else None."""
         mode = self.v_mode.get()
-        if not savefile.auto_on() or mode not in savefile.AUTO_MODES:
+        if not savefile.auto_for(mode):
             return None
         try:
             settings = self._collect()
@@ -150,9 +157,9 @@ class RunMixin:
                        mask_grow=int(self.v_grow.get()), mask_blur=int(self.v_blur.get()),
                        overlap=int(self.v_overlap.get()), variants=int(self.v_variants.get()),
                        enhance=self._writer_runs(),
-                       turbo=bool(self.v_turbo.get()), scale=self._scale(),
+                       turbo=bool(self.v_turbo.get()), scale=self._scale(), creativity=self._creativity(),
                        lora_strength=(round(float(self.v_lora_str.get()), 2) if self._has_lora_switch() else None),
-                       stage_on=bool(self.v_stage.get()) or not self._stage_label(), stages_off=self._stages_off(), stage_strengths=self._stage_strengths(), sampler_override=self._sampler_override(), variant=getattr(self._variant(), "file", ""), doc_tag=self._doc_tag(), loras=[tuple(x) for x in self._loras()], detail=round(float(self.v_detail.get()), 2) if self.v_mode.get() in SCALE_MODES else 1.0,
+                       stage_on=bool(self.v_stage.get()) or not self._stage_label(), stages_off=self._stages_off(), stage_strengths=self._stage_strengths(), sampler_override=self._sampler_override(), variant=getattr(self._variant(), "file", ""), doc_tag=self._doc_tag(), loras=[tuple(x) for x in self._loras()], detail=round(float(self.v_detail.get()), 2) if self.v_mode.get() in SCALE_MODES and not self._picture_only() else 1.0,
                        layer_mask=layer_mask_key(self.v_lmask.get()),
                        feather_pct=round(float(self.v_feather.get()) * 2) / 2,
                        seam_fixed=self._seam_mode() == "on" and self._run_mode() in ("inpaint", "remove", "outpaint"),
@@ -189,8 +196,20 @@ class RunMixin:
         req.remove_fix = bool(spec is not None and spec.remove_fix and self.v_mode.get() == "remove")   # kanten-1B (8.12.)
         req.blend_outside = bool(spec is not None and spec.blend_outside and req.mode == "inpaint")   # Flux 3 (user 8.12.)
         req.fill_empty = spec.fill_empty if (spec is not None and req.mode == "inpaint") else ""     # Qwen, Flux 3 (7.12.)
+        req.blend_blur = bool(spec is not None and spec.blend_blur and req.mode == "inpaint")       # Fibo (G85, 14.12.)
+        req.blend_grey = bool(spec is not None and spec.blend_grey and req.mode == "inpaint")       # MiniMax (way M3, 15.12.)
+        req.fill_fix = bool(spec is not None and spec.fill_fix and req.mode == "inpaint" and not req.remove)   # MiniMax Add (15.12.)
         req.fill_box = bool(spec is not None and spec.fill_box and req.mode == "inpaint")    # Flux 3 Fill: the box <obj_1> (plan B step 4)
         req.fill_flat = bool(spec is not None and spec.fill_flat and req.mode == "inpaint")  # Ideogram 4.6 Fill: flat, no red outline (10.12.)
+        req.fill_strips = bool(spec is not None and spec.fill_edge_strips and req.mode == "inpaint")    # way ST (G85, 14.12.)
+        req.fill_plain = (self.fill_way_edit() or fill_plain_on()) and req.mode == "inpaint"     # "Edit what's there" (user 12.12.)
+        if req.fill_plain and not req.remove and p.prompt.strip():
+            # way C "Mask follows object" with every Fill model on "Edit what's there" (user 12.12.: "A ist klar"; probe
+            # echt-c: cut off 13 times without, once with; docs/plan/edit-auswahl.md)
+            req.fill_object = True
+        req.fill_edit_ref = bool(spec is not None and spec.fill_edit_ref and req.mode == "inpaint")   # way E1 (Ideogram, 14.12.)
+        # way K (Ideogram 4.6 "Add something new", user 13.12.): the bridge sends an Edit of a crop around the box
+        req.fill_k = bool(req.mode == "inpaint" and not req.remove and self.fill_way_k() and p.prompt.strip())
         if self.v_mode.get() == "layout":      # Layout to Image (LB1): the drawn boxes and the model's KJNodes builder
             # a copy: a queued click keeps the boxes of the moment it was clicked (Layout to Image queues since 2.12.)
             req.box_layout, req.layout_builder = copy.deepcopy(self._layout_get()), self._layout_builder()
@@ -203,6 +222,8 @@ class RunMixin:
         parts = [re.sub(r'[\\/:*?"<>|]+', "", m.label) if m else "AI"]
         if self.v_mode.get() == "upscale":
             parts.append(f"x{self._scale():g}")
+        if self._creativity_wanted():
+            parts.append(f"creativity{self._creativity()}")
         for var, st in zip(self.stage_vars, self._stages()):
             if var.get():
                 parts.append(st["label"].split()[0])
@@ -212,7 +233,7 @@ class RunMixin:
             except (tk.TclError, ValueError):
                 pass
         try:
-            if self._run_mode() in SCALE_MODES and float(self.v_detail.get()) < 0.995:
+            if self._run_mode() in SCALE_MODES and not self._picture_only() and float(self.v_detail.get()) < 0.995:
                 parts.append(f"mix{round(float(self.v_detail.get()) * 100)}")
         except (tk.TclError, ValueError):
             pass
@@ -232,11 +253,15 @@ class RunMixin:
     def _show_variants(self):
         """The grey piece on the right of Generate says how many pictures a run makes: "×3 ▾", also "×1 ▾" (user 30.10.)."""
         try:
-            n = int(self.v_variants.get())
+            n = 1 if self._picture_only() else int(self.v_variants.get())
         except (TypeError, ValueError, tk.TclError):
             n = 1
         self.w_variants.configure(text=f"×{n} ▾")
         self._fit_go_row()          # its natural width may change with the number
+
+    def _variants_state(self) -> str:
+        """The ×n piece outside a run: grey for a model that always gives the same result (Kandinsky)."""
+        return "disabled" if self._picture_only() else "normal"
 
     def _variants_menu(self):
         """A click on the piece beside Generate: the choice 1 to 8 (Fill and Remove 1 to 3), opening under it."""
@@ -247,7 +272,7 @@ class RunMixin:
             m.add_radiobutton(label=str(n), value=n, variable=self.v_variants)
         self.m_variants.tk_popup(b.winfo_rootx(), b.winfo_rooty() + b.winfo_height())
 
-    # ---------- Generate while a run is on: "Add to queue" (docs/plan/generate-queue.md, step 1) ----------
+    # ---------- Generate while a run is on: "Add to queue" (docs/archiv/generate-queue.md, step 1) ----------
 
     def _something_runs(self) -> bool:
         """A run of this window or the queue (a batch, queued Generate clicks) is on: Generate queues instead of running."""
@@ -307,7 +332,7 @@ class RunMixin:
             return                  # a double click on Generate: the second click comes right after the run started
         try:
             req = self._request()
-            n = rest or max(1, int(self.v_variants.get()))
+            n = rest or min(max(1, int(self.v_variants.get())), self._choice_limit())
         except (tk.TclError, ValueError) as e:
             self._status(f"Invalid value: {e}", error=True)
             return
@@ -714,7 +739,7 @@ class RunMixin:
             return 0
         return n - 1
 
-    # ---------- Undo / Redo: result layers of queued runs and the history snapshot (docs/plan/generate-queue.md, choice B) ----------
+    # ---------- Undo / Redo: result layers of queued runs and the history snapshot (docs/archiv/generate-queue.md, choice B) ----------
     #
     # Two stacks, newest last. An entry is {"kind": "layers", "doc", "layer", "name"} (a queued result: Undo hides its layer or
     # group, Redo shows it again; no limit) or {"kind": "snap"} (where the history snapshot of a run of this window stands:
@@ -1140,7 +1165,11 @@ class RunMixin:
             self._last_seed = int(seed)
         except (TypeError, ValueError):
             return
-        self.b_last_seed.configure(state="normal")
+        self._sync_last_seed()
+
+    def _sync_last_seed(self):
+        """The icon of the last seed: grey until a run has finished, and for a model without a seed."""
+        self.b_last_seed.configure(state="disabled" if self._last_seed is None or self._picture_only() else "normal")
 
     def random_seed(self):
         """The die beside the seed field: back to a random seed (-1)."""
@@ -1244,7 +1273,7 @@ class RunMixin:
                 if not self.w_variants.winfo_manager():
                     self.w_variants.grid()
                 if not getattr(self, "_running", False):
-                    self.w_variants.configure(state="normal")       # grey in the locked queue row (user 23.11.)
+                    self.w_variants.configure(state=self._variants_state())       # grey in the locked queue row (user 23.11.)
         except (tk.TclError, AttributeError):
             return
         tt = getattr(self, "tt_go", None)
@@ -1377,7 +1406,7 @@ class RunMixin:
                                 state="disabled" if locked else "normal")
             if not self.w_variants.winfo_manager():
                 self.w_variants.grid()
-            self.w_variants.configure(state="disabled" if locked else "normal")
+            self.w_variants.configure(state="disabled" if locked else self._variants_state())
             self._grid_stop_run(True)
             # "Stop all" while a batch or variants are sent (user 25.11.), and from the start as soon as something of the
             # window waits in the queue (A2, user 1.12.)
@@ -1612,7 +1641,7 @@ class RunMixin:
                         self._status(self.OTHER_PC_HINT, error=True)
                     self._running = False
                     self._queue_note_own_done(data)    # the run stays in the queue window as Done / Cancelled (user 23.11.)
-                    self.w_variants.configure(state="normal")
+                    self.w_variants.configure(state=self._variants_state())
                     if ok and getattr(self, "_run_req_mode", "") != "upscale":
                         # Upscale stays out of Undo / Redo (user 24.11.: "upscale sollte aus redo/undo ausgenommen werden"):
                         # its new document has nothing to undo, and the steps of before keep their state
@@ -1781,10 +1810,12 @@ class RunMixin:
         started with: a model chosen during the run must not rename it (window test E, 11.11.)."""
         label = getattr(self, "_run_label", None)
         if not getattr(self, "_running", False):
-            # a job of the queue: the model it was queued with (docs/plan/generate-queue.md)
+            # a job of the queue: the model it was queued with (docs/archiv/generate-queue.md)
             label = getattr(self, "_queue_label", None) if getattr(self, "_batch_shown", None) else None
         if not label:
             label = self._model_label()
+        if label == models.SDXL.label:      # G65 (user 9.12.): "Your models is generating" is wrong English
+            return "The model is generating"
         return f"{label} is generating" if label else "Generating"
 
     def _set_progress(self, fraction: float, msg: str | None, phase: str, phase_fraction: float, elapsed: float | None):

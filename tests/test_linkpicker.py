@@ -65,7 +65,7 @@ def real_tk_checks():
                                   same=["copy.safetensors", "moss.safetensors"])
         root.update()
         ql = q.lb.get(0, "end")
-        assert ql[0] == "● moss.safetensors" and ql[1] == "● copy.safetensors" and ql[4] == "z.safetensors", ql
+        assert ql[0] == "● moss.safetensors" and ql[1] == "● copy.safetensors" and ql[4:] == ("● copy.safetensors", "● moss.safetensors", "z.safetensors"), ql     # top ones again below (12.12.)
         assert q.lb.itemcget(0, "foreground") == linkpicker.DONE_GREEN and q.lb.itemcget(1, "foreground") == linkpicker.ACCENT
         assert q.legend == [(linkpicker.DONE_GREEN, "in use"), (linkpicker.ACCENT, linkpicker.LEGEND_SAME)]
         q.close()
@@ -117,13 +117,14 @@ def main():
     pinned = ["my_moss_copy.safetensors", "Zeta.safetensors"]
     got = linkpicker.rows(FILES, pinned, "")
     assert got[:2] == ["my_moss_copy.safetensors", "Zeta.safetensors"] and got[2] is None and got[3] == "alpha.safetensors", got
-    assert got.count(None) == 1 and len(got) == len(FILES) + 1
+    # the top files stand in the alphabetical list too (user 12.12.: "so name them twice, actually")
+    assert got.count(None) == 1 and len(got) == len(FILES) + 3 and got[3:] == sorted(FILES, key=lambda n: n.replace("\\", "/").lower()), got
     # the top group keeps the order it was given (best first), not alphabetical
     assert linkpicker.order(FILES, ["Zeta.safetensors", "alpha.safetensors", "Zeta.safetensors"], "") [0] == ["Zeta.safetensors", "alpha.safetensors"]
     assert linkpicker.order(FILES, ["Zeta.safetensors", "alpha.safetensors"], "zeta")[0] == ["Zeta.safetensors"]
-    # no line when one group is empty, also while typing
+    # no line when one group is empty; while typing each file once
     assert None not in linkpicker.rows(FILES, [], "")
-    assert None not in linkpicker.rows(FILES, FILES, "")
+    assert linkpicker.rows(FILES, FILES, "").count(None) == 1          # all on top: all again below
     assert None not in linkpicker.rows(FILES, pinned, "zeta")
     assert linkpicker.rows(FILES, pinned, "zeta") == ["Zeta.safetensors"]
     assert linkpicker.rows([], pinned, "") == []

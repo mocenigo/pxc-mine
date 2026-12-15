@@ -3,7 +3,7 @@
 Variant A: the queue lives on this PC only (``data/queue.json`` plus the input pictures as PNG in ``data/queue/``), ComfyUI
 stays as it is, and at most ONE job of this plugin is at ComfyUI at a time (one runner thread that waits for each job), so
 several PCs on one ComfyUI take turns. Batch uses the queue, and Generate clicked while a run is on (kind K_GENERATE,
-docs/plan/generate-queue.md: Refine, Upscale, Edit and Text to image, only the function that runs (user 23.11., choice D);
+docs/archiv/generate-queue.md: Refine, Upscale, Edit and Text to image, only the function that runs (user 23.11., choice D);
 the picture of the document in front is taken at the click, for Text to image only its size); a
 Generate with nothing on runs directly, not through it. The runner does not start a job while the window's own worker
 runs (``gate``).
@@ -68,7 +68,7 @@ B_PREPARING, B_RUNNING, B_CONFIRM, B_DONE, B_CANCELLED = "preparing", "running",
 
 BATCH_MODES = ("refine", "upscale", "edit")      # Fill, Remove, Expand need a selection: no batch (plan step 4)
 SOURCE_OPEN, SOURCE_FOLDER = "open", "folder"
-SOURCE_ACTIVE = "active"      # a queued Generate (docs/plan/generate-queue.md): the document in front when it was clicked
+SOURCE_ACTIVE = "active"      # a queued Generate (docs/archiv/generate-queue.md): the document in front when it was clicked
 K_BATCH, K_GENERATE = "batch", "generate"
 # ↻ of a variant whose document was closed or changed its size meanwhile (user 28.11.): it is not placed
 PLAN_CHANGED = "The picture changed since this run (closed or another size). Click Generate to make a new one."       # Batch.kind: a batch of the ⋯ menu, or Generate clicked while a run is on
@@ -520,7 +520,7 @@ class QueueRunner:
     @property
     def only_generate(self) -> bool:
         """No batch of the ⋯ menu is on (what is on, if anything, are queued Generate clicks): Undo and Redo of a result
-        layer may run meanwhile (hiding a layer is safe, docs/plan/generate-queue.md)."""
+        layer may run meanwhile (hiding a layer is safe, docs/archiv/generate-queue.md)."""
         with self._lock:
             return not any(b.kind != K_GENERATE and b.state in (B_PREPARING, B_RUNNING, B_CONFIRM)
                            for b in self.store.batches.values())
@@ -1552,7 +1552,7 @@ class QueueRunner:
             self.bridge.pc.connect().activate(idx)
             b = self.store.batches.get(job.batch_id)
             if b is not None and b.kind == K_GENERATE:
-                # a queued Generate takes no history snapshot: the window's Undo hides its layer (docs/plan/generate-queue.md)
+                # a queued Generate takes no history snapshot: the window's Undo hides its layer (docs/archiv/generate-queue.md)
                 kept = getattr(self.bridge, "_scribble_layer", None)
                 self.bridge._scribble_layer = None          # the scribble layer of a direct run is not this job's
                 self.bridge._placing_plan = self.has_plan(job.batch_id)     # ↻ of a variant: the run's own mask

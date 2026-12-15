@@ -41,7 +41,7 @@ def main():
     app.root.withdraw()
     app.root.update()
 
-    for key in [m.key for m in models.MODELS]:          # every model, its Text to image (user 26.11.: "alle modelle")
+    for key in [m.key for m in models.MODELS if "txt2img" in m.modes]:          # every model, its Text to image (user 26.11.: "alle modelle")
         pick(app, key, "txt2img")
         assert app.f_i2i.winfo_manager() == "pack", key
         slaves = app.f_i2i.master.pack_slaves()

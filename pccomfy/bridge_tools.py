@@ -36,7 +36,7 @@ class BridgeToolsMixin:
         sess = pc.session()
         orig = sess.get("active")
         if orig is None:
-            raise BridgeError("Open a document in PhotoCraft first.")
+            raise BridgeError(NO_DOCUMENT)
         name = sess["documents"][orig]["name"]
         if self._preview and (self._preview["doc"], self._preview.get("index")) != (name, orig):
             self.hide_feather()      # another document is active now (two may share a name): end the old preview
@@ -49,10 +49,10 @@ class BridgeToolsMixin:
                 quick = self._quick_mask_off()      # the user's own Quick Mask: off first, else the check sees no selection
                 if not pc.document().get("hasSelection"):
                     raise BridgeError(QUICK_MASK_NO_SELECTION if quick else
-                                      "Select an area first: the preview shows the soft edge the result gets there.")
+                                      "Select an area first to preview its soft edge.")
                 _, mask = self._export(orig, tag, need_mask=True)
                 if imaging.mask_bbox(mask) is None:
-                    raise BridgeError("The selection is empty.")
+                    raise BridgeError(SELECTION_EMPTY)
                 channel = f"pccomfy-preview-{tag}"
                 pc.execute("select.saveSelection", {"name": channel})
                 self._preview = {"doc": name, "index": orig, "channel": channel, "mask": mask}
@@ -181,7 +181,7 @@ class BridgeToolsMixin:
         sess = pc.session()
         orig = sess.get("active")
         if orig is None:
-            raise BridgeError("Open a document in PhotoCraft first.")
+            raise BridgeError(NO_DOCUMENT)
         tag = uuid.uuid4().hex[:8]
         try:
             self._quick_mask_off()
@@ -210,7 +210,7 @@ class BridgeToolsMixin:
         """The SAM 3 mask of every item (sampick items: a point or the word) in one job, each at the picture's size."""
         pick = getattr(self, "_pick", None)
         if not pick:
-            raise BridgeError("No picture to pick in: open Cut out again.")
+            raise BridgeError(NO_PICK_PICTURE)
         if not items:
             return {}
         progress = progress or (lambda f, m, **kw: None)
@@ -229,7 +229,7 @@ class BridgeToolsMixin:
         workflows.CUTOUT_MODELS) for the picked area, at its full size (not scaled like SAM 3's picture)."""
         pick = getattr(self, "_pick", None)
         if not pick:
-            raise BridgeError("No picture to pick in: open Cut out again.")
+            raise BridgeError(NO_PICK_PICTURE)
         cut = self.remove_background(pick["full"], progress, crop=False, model=model, note=note, hard=hard)
         if cut.size != pick["full"].size:
             raise BridgeError(f"The cut-out has another size than the picture ({cut.size} against {pick['full'].size}).")
@@ -249,7 +249,7 @@ class BridgeToolsMixin:
         hard (choice 5A), as the transparency of a helper layer that is loaded as the selection and deleted again."""
         pick = getattr(self, "_pick", None)
         if not pick:
-            raise BridgeError("No picture to pick in: open Cut out again.")
+            raise BridgeError(NO_PICK_PICTURE)
         region = pick["region"]
         m = self._pick_mask(mask, soft)
         if m.getbbox() is None:
@@ -290,7 +290,7 @@ class BridgeToolsMixin:
         stays (_keep_selection); one snapshot makes Undo possible."""
         pick = getattr(self, "_pick", None)
         if not pick:
-            raise BridgeError("No picture to pick in: open Cut out again.")
+            raise BridgeError(NO_PICK_PICTURE)
         region = pick["region"]
         m = self._pick_mask(mask, soft)
         if m.getbbox() is None:
@@ -375,7 +375,7 @@ class BridgeToolsMixin:
         pc = self.pc.connect()
         orig = pc.session().get("active")
         if orig is None:
-            raise BridgeError("Open a document in PhotoCraft first.")
+            raise BridgeError(NO_DOCUMENT)
         tag = uuid.uuid4().hex[:8]
         try:
             src, _ = self._export(orig, f"{tag}-describe", need_mask=False)
@@ -392,7 +392,7 @@ class BridgeToolsMixin:
         pc = self.pc.connect()
         orig = pc.session().get("active")
         if orig is None:
-            raise BridgeError("Open a document in PhotoCraft first.")
+            raise BridgeError(NO_DOCUMENT)
         tag = uuid.uuid4().hex[:8]
         try:
             src, _ = self._export(orig, f"{tag}-describe", need_mask=False)
@@ -408,5 +408,5 @@ class BridgeToolsMixin:
             self._cleanup()
 
 
-from .bridge import (BBOX_MARGIN, QUICK_MASK_NO_SELECTION, SCENE_QUESTION, BridgeError, Progress, Request,  # noqa: E402  (see the module text)
+from .bridge import (BBOX_MARGIN, NO_DOCUMENT, NO_PICK_PICTURE, QUICK_MASK_NO_SELECTION, SCENE_QUESTION, SELECTION_EMPTY, BridgeError, Progress, Request,  # noqa: E402  (see the module text)
                      effective_layer_mask, is_blend, is_editor, flat_layer_mask, soft_layer_mask)

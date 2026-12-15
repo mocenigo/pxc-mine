@@ -1,5 +1,5 @@
 # tags: ming, t2i, edit
-"""Ming Image 0.2 Design, Text to image only (MI2, user 30.11.; Edit gone 5.12.; docs/plan/ming-image.md).
+"""Ming Image 0.2 Design, Text to image only (MI2, user 30.11.; Edit gone 5.12.; docs/archiv/ming-image.md).
 
 - the two graphs follow the official templates as probed on PC B (MI1): 12 steps simple, ModelSamplingFlux 1.15 / 0.5,
   CFG 1 (CFGGuider with an empty negative = the template's BasicGuider), Text to image euler, Edit SamplerLCM 1.02 / 1.0 / 0

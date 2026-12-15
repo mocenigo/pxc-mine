@@ -105,9 +105,10 @@ def test_bridge_graph_writer_on():
         assert len(cat) == 1, key
         c = g[cat[0]]
         tag = models.BY_KEY[key].tag_style.format(n=2, i=1)
-        assert c["inputs"]["string_b"] == f"The beagle dog fills the scribbled area and looks like {tag}." and c["inputs"]["string_a"] == [workflows.writer_end(g, "403"), 0]
+        assert c["inputs"]["string_b"] == f"The beagle dog fills the scribbled area and looks like {tag}." and c["inputs"]["string_a"][1] == 0
         users = [nid for nid, n in g.items() for v in n.get("inputs", {}).values() if v == [cat[0], 0]]
-        end = workflows.writer_end(g, "403")
+        end = c["inputs"]["string_a"][0]           # what the writer wrote, without the sentence
+        assert workflows.writer_end(g, "403") == cat[0] and workflows.writer_key(g), key     # ×n writes once (user 15.12.)
         assert users and not any(v == [end, 0] for nid, n in g.items() if nid != cat[0] for v in n.get("inputs", {}).values()), key
         vgl = next(n for n in g.values() if "pc:vgl" in n.get("_meta", {}).get("title", ""))
         assert vgl["inputs"]["source"] == [cat[0], 0]          # the history holds what was really sent

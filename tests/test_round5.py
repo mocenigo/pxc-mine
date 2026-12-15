@@ -194,7 +194,7 @@ def main():
     off, miss = workflows.fix_lora_names(workflows.bypass_lora(f3), [])                          # switched off: nothing to find
     assert not miss
     # a LoRA linked in the settings window under another file name: the run uses the linked file instead of stopping
-    # with "ComfyUI does not list this LoRA file" (the settings window called the model ready; review 10.11.)
+    # with "ComfyUI does not know this LoRA" (the settings window called the model ready; review 10.11.)
     import types
     from pccomfy import bridge, config
     restore = "Flux 3\\flux-3-image-klein-restore.safetensors"

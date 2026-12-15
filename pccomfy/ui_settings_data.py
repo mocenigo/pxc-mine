@@ -10,7 +10,7 @@ from __future__ import annotations
 import difflib
 from pathlib import Path
 
-from . import comfydir, inventory, manifest, namematch, sdxl, sthead
+from . import comfydir, inventory, kandinsky, manifest, namematch, sdxl, sthead
 from .gui_common import *  # noqa: F401,F403
 from .gui_common import __all__ as _ALL  # noqa: F401
 from .ui_downloads import browser_only, site_hint, size_text
@@ -70,13 +70,20 @@ class SettingsDataMixin:
                 else:
                     rows.append(("head", REQUIRED_HEAD))
                 last_unet = max((i for i, x in enumerate(needed) if x[0].kind == "unet"), default=-1)
+                small = [x for x in needed if x[0].name in kandinsky.SETTINGS_FILES]
                 for i, (f, found, level) in enumerate(needed):
+                    if (f, found, level) in small:
+                        continue
                     data = self._file_data(f, found, level)
                     if f.kind == "lora":      # the functions that need it, short, after its kind (user 28.11.)
                         data["feature"] = lora_use(row["key"], f.name)
                     rows.append(("file", data))
                     if i == last_unet and row["key"] in manifest.GGUF_PAGES:      # under the main model's weights (user 5.11.)
                         rows.append(("gguf", manifest.GGUF_PAGES[row["key"]]))
+                if small:      # Kandinsky's three small settings files: one row, one button, apart from its VAE (user 15.12.)
+                    rows.append(("group", row["key"], self._group_data(small)))
+                if row["status"].note:         # runs only with ComfyUI on this computer (Kandinsky)
+                    rows.append(("node", "", row["status"].note, ""))
                 for c in row["status"].nodes:
                     pack = manifest.node_pack(c)
                     rows.append(("node", c, pack[0] if pack else "", pack[1] if pack else ""))
@@ -135,7 +142,7 @@ class SettingsDataMixin:
             if st is None or st.state == "ready":
                 out.append((mode, label, "ready", "Ready."))
             else:
-                need = [f.name for f in st.missing] + list(st.nodes)
+                need = [st.note] if st.note else [f.name for f in st.missing] + list(st.nodes)
                 out.append((mode, label, "missing", "Missing: " + ", ".join(need[:3]) + (" ..." if len(need) > 3 else "")))
 
         for mode, label in MODE_LABELS:           # noqa: F405
@@ -160,6 +167,14 @@ class SettingsDataMixin:
                 "other": found is not None and self._is_other_file(f, found),
                 "probable": probable,
                 "similar": self._similar_file(f) if (found is None and not probable) else ""}
+
+    def _group_data(self, files) -> dict:
+        """Several small files as one row: their names and paths, what is missing, the size, loading / loaded but not seen yet."""
+        fs = [f for f, _found, _lv in files]
+        missing = [f for f, found, _lv in files if found is None]
+        return {"names": [f.name for f in fs], "paths": [file_path(f) for f in fs], "missing": [f.name for f in missing],
+                "size": size_text(sum(f.size for f in missing)), "loading": any(self._dl_info(f.name) for f in fs),
+                "restart": any(f.name in self._dl_restart for f in missing)}
 
     def _probable_file(self, f) -> str:
         """A file ComfyUI lists under another name that is the missing ``f`` (same size, complete safetensors header), or "".
@@ -193,7 +208,7 @@ class SettingsDataMixin:
         """The files ComfyUI lists for the kind of ``expected`` that can stand in for it (itself left out), the ones with a
         name most like it first. ComfyUI's own list: it knows its folders, the default one, the extra ones and links."""
         f = manifest.FILES.get(expected)
-        if f is None or self.inv is None:
+        if f is None or self.inv is None or f.kind == "bundle":      # fixed names in a folder of its own: nothing to link
             return []
         ctx = getattr(self, "_fill_ctx", None)
         if ctx is not None and expected in ctx["cands"]:

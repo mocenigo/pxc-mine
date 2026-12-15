@@ -1,0 +1,52 @@
+{
+ "1": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "example.png"
+  },
+  "_meta": {
+   "title": "pc:image"
+  }
+ },
+ "2": {
+  "class_type": "LoadKandinskyImageSR",
+  "inputs": {
+   "model": "kandinsky-sr-bundle",
+   "transformer_weights": "Kandinsky-ImageSR-2.0-INT8-ConvRot.safetensors",
+   "compile_vae_decoder": false
+  },
+  "_meta": {
+   "title": "Load Kandinsky ImageSR 2.0 (PxC puts the full paths in)"
+  }
+ },
+ "3": {
+  "class_type": "KandinskyImageSRUpscale",
+  "inputs": {
+   "imagesr_model": [
+    "2",
+    0
+   ],
+   "image": [
+    "1",
+    0
+   ],
+   "scale": "x2",
+   "creativity": 4
+  },
+  "_meta": {
+   "title": "pc:upscale Kandinsky ImageSR 2.0"
+  }
+ },
+ "4": {
+  "class_type": "PreviewImage",
+  "inputs": {
+   "images": [
+    "3",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "pc:output"
+  }
+ }
+}

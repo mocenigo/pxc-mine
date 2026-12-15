@@ -141,7 +141,7 @@ TAGS = {       # the topic tags of the first line "# tags: a, b" of every test f
 # (--tag); the full run in the evening catches the rest (tools/find_breaker.py names the commit).
 BROAD_MODULES = {"gui", "gui_common", "bridge"}     # imported by most tests: their importers are not picked, only names
 SKIP_NAMES = {"main", "__init__", "__main__", "run", "setUp", "tearDown"}   # in every test file, mean nothing here
-DOC_FILES_TESTED = {"README.md", "CHANGELOG.md"}    # the only .md files a test reads; other docs: no test (user 17.11.)
+DOC_FILES_TESTED = {"README.md", "CHANGELOG.md", "install-windows.md", "install-linux.md", "install-macos.md", "update.md", "help.md", "manual-install.md", "styles.md", "model-downloads.md", "usage-tips.md"}    # the only .md files a test reads; other docs: no test (user 17.11.)
 
 
 def _git(*a: str) -> str:

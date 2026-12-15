@@ -1,5 +1,5 @@
 r"""Manual check (not part of run_all.py): MiniMax H3 Image Sketch to image and Scribble on photo, step 8 of
-docs/plan-minimax-h3-image.md (user 21.11.: "Sketch/Scribble testen"; test plan docs/tests/minimax-sketch-testplan.md).
+docs/plan-minimax-h3-image.md (user 21.11.: "Sketch/Scribble testen"; test plan docs/archiv/tests/minimax-sketch-testplan.md).
 
 MiniMax runs both through its Edit graph (run_as="edit", like Flux 3, Flux 2 and Qwen); the two Modes are added to
 models.MINIMAX for this run only, nothing in the plugin changes. Three writers:

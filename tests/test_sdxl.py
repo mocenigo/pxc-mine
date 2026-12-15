@@ -1,5 +1,5 @@
 # tags: sdxl, t2i, workflows, models
-"""SDXL: any SDXL checkpoint, Text to image only (user 30.11.; docs/plan/sdxl-varianten.md).
+"""SDXL: any SDXL checkpoint, Text to image only (user 30.11.; docs/archiv/sdxl-varianten.md).
 
 SX1, the graph workflows/sdxl-t2i.json (core nodes only):
 - CheckpointLoaderSimple (pc:checkpoint) -> CLIPSetLastLayer (clip skip, start -1) and ModelSamplingDiscrete (v-prediction,
@@ -231,7 +231,7 @@ def model_checks():
     assert manifest.tab_required("sdxl") == () and "sdxl" in manifest.ANY_CHECKPOINT
     assert models.model_for_workflow(WF.name) is m
     # shown since SX5 (3.12.): the tenth model, at the end of the tabs and of the model chip (tentative)
-    assert models.MODELS[-1] is m and models.PICK_ORDER[-1] is m and len(models.ALL_MODELS) == 12 and models.PENDING == [models.MING]   # Ming hidden (8.12.)
+    assert models.MODELS[-1] is m and models.PICK_ORDER[-1] is m and len(models.ALL_MODELS) == 13 and models.PENDING == [models.MING]   # Ming hidden (8.12.)
     assert not hasattr(models, "SDXL_SHOWN")
 
     listed = ["a_xl.safetensors", "b_xl.safetensors"]

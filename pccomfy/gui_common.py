@@ -15,7 +15,7 @@ from pathlib import Path
 from tkinter import messagebox, simpledialog, ttk
 
 from . import config as cfgmod
-from . import fonts, hostos, models, winlink
+from . import fonts, hostos, kandinsky, models, winlink
 from .bridge import Bridge, BridgeError, Request, mask_is_used, prompt_phase_nodes
 from .comfy import Cancelled, ComfyError, ComfyUI
 from .photocraft import PhotoCraft, PhotoCraftError
@@ -79,6 +79,11 @@ NATIVE_MP = 4.0      # "Original size": the megapixels it sends at most (user 4.
 NATIVE_LABEL = "Send canvas in original size, up to"     # was "Original size, up to" (user 29.11.: which picture, as the ref. row)
 NATIVE_LABEL_SEL = "Send selection in original size, up to"   # Fill and Remove Selection send the area around the selection (user 8.12.)
 NATIVE_SEL_MODES = ("inpaint", "remove")
+# Context (user 15.12.: B; "sharper" and the hint the same day): the model gets about the same number of pixels whatever the
+# crop, so more Context leaves fewer for the selection; the hint only where the "original size" row is shown
+CONTEXT_TIP = ("How much of the surroundings the model sees around your selection, on each side. More: light and shadows fit "
+               "and are not cut off. Less: sharper in large selections, more of the picture stays untouched, and it is faster.")
+CONTEXT_TIP_NATIVE = " For more Context without losing sharpness, switch on “Send selection in original size”."
 NATIVE_TIP_WARN = "WARNING: This may need more time and VRAM; values that are too high could crash ComfyUI. "   # first (user 8.12.)
 NATIVE_TIP = (NATIVE_TIP_WARN + "If set to On: your canvas goes to the model at up to this many megapixels, instead of the "
               "default of about 1 MP, which gives sharper results. A smaller canvas is not enlarged.")   # his wording, 8.12. late
@@ -101,8 +106,11 @@ SAVE_IMAGE_KEY = "Ctrl+Shift+S"     # Save image (Ctrl+S belongs to PhotoCraft, 
 # "Save image" in Other settings (user 4.12., docs/plan/ausgabe-speichern.md): ComfyUI's output folder, the automatic save
 SAVE_COMFY_OUTPUT = "Set to ComfyUI output folder"
 SAVE_COMFY_UNKNOWN = "ComfyUI's folder is not known. Start ComfyUI, or pick the folder with Change…"
-SAVE_AUTO_LABEL = "Save every image from these modes automatically:\nText to image, Layout to image"      # G34: broken after the colon (user 7.12.)
-SAVE_AUTO_TIP = ("Every picture of these modes goes into the folder above as soon as it is ready, its name ends in -pxc. "
+SAVE_AUTO_LABEL = "Save every image from these modes automatically:"      # the head over one tick per function (user 13.12.; until then one switch "…:\nText to image, Layout to image", G34)
+SAVE_AUTO_EDIT_TIP = "Every tab of Edit: Edit image, Multi image edit, Sketch to image, Scribble on photo, Scribble with reference."
+SAVE_AUTO_CROP_TIP = ("Saved when the result stays in your picture (a variant you discard is not saved), as the whole picture "
+                      "with the result in place, as it looks in the document.")
+SAVE_AUTO_TIP = ("Every picture of these modes goes into the folder above, its name ends in -pxc. "
                  "The file keeps the settings of the run: drop it on PxC to load the prompt or all settings again.")
 LOAD_IMAGE_TITLE = "Load settings"        # the small window's title, the user's words (window test 7.12., G37)
 LOAD_IMAGE_FROM = "Settings of “{name}”:"     # user 7.12. (G37)
@@ -779,6 +787,10 @@ REROLL_TIP = ("Reroll prompt: the text model writes a new prompt in the next run
               "give the same written prompt.")      # wording with the user 1.12.
 REROLL_EVERY_TIP = "The text model writes a new prompt in every run. Each run takes a bit longer."   # wording with the user 1.12.
 ENHANCE_FIXED_TIP = "Ideogram 4 always writes its prompt with the LLM: this stays on."   # user 9.12.
+LORAS_OFF_TIP = ("Hides “Custom LoRAs” in every function and sends none of them. Each model keeps its list: it comes back "
+                 "when you switch this off.")     # user 12.12.
+FILL_EDIT_FIXED_TIP = "Edit what's there: Ideogram 4.6 always rewrites your text with Magic Prompt here, so this stays on."   # user 12.12.: "A"
+FILL_K_OFF_TIP = "Add something new: PxC tells Ideogram 4.6 where to place it, so Magic Prompt stays off here."   # way K, user 14.12.: "dann B"
 REROLL_GAP_PX = 10       # px between ↻ and "Reroll every run" (window test 1.12.: more room; was 4)
 
 
@@ -1103,7 +1115,7 @@ HEADER_GAP = 3           # px between the letters and the sign (5, then 4, now 3
 # 20.11. (user): Generate itself turns into "Stop" during a run (_go_stop)
 VARIANTS_GROW_MAX = 1.2
 # the grid columns of the row: 0 Generate, 1 variants, then these; "Stop run" only while Generate
-# is "Add to queue" (docs/plan/generate-queue.md, Variant 1)
+# is "Add to queue" (docs/archiv/generate-queue.md, Variant 1)
 GO_COL_STOP_RUN, GO_COL_STOP_ALL, GO_COL_GAP = 2, 3, 4
 GO_STOP_TEXT, GO_STOP_RUN_TEXT, STOP_BATCH_TEXT = "Stop", "Stop run", "Stop all"   # Generate during a run (user 20.11.; "Stop all" since 1.12., A2)
 GO_TIP = "Generate (Ctrl+Enter)"
@@ -1223,6 +1235,10 @@ def zoom_text(zoomed, total: int = 1) -> str:
     return f" · the picture around the box moved{which}: run it again with a new seed"
 
 
+CREATIVITY_TIP = ("How much new detail Kandinsky adds: 0 stays closest to your picture, 8 invents the most. Starts at "
+                  f"{kandinsky.CREATIVITY_START}.")
+
+
 def scale_text(v) -> str:
     """The upscale factor as the drop-down shows it: "x 1.5", "x 2"."""
     try:
@@ -1264,7 +1280,6 @@ PICK_ARROW = "" if hostos.IS_MAC else " ▾"  # (thin space: at 100 % "Fibo 2.
 # the strip under a prompt field you drag to resize it: 7 px; 12 on macOS (Mac VM 8.12.: "I can't find the pixels where
 # it works"); the Layout window's upright strip between list and canvas 5 and 9
 GRIP_PX = 12 if hostos.IS_MAC else 7
-VGRIP_PX = 9 if hostos.IS_MAC else 5
 PICK_GAP = 3                # px between the function chip and the model chip (user 20.11.; 6 -> 3 narrower, 20.11.)
 PICK_PAD_X = 4              # inner side padding of the two head chips (20.11.)
 PICK_ICON = 0.9             # the symbols in the function list: 90 % of the chip's, so the rows have a little room between them (user 20.11.)
@@ -1362,6 +1377,8 @@ __all__ = [
     "SAVE_COMFY_UNKNOWN",
     "SAVE_AUTO_LABEL",
     "SAVE_AUTO_TIP",
+    "SAVE_AUTO_EDIT_TIP",
+    "SAVE_AUTO_CROP_TIP",
     "LOAD_IMAGE_TITLE",
     "LOAD_IMAGE_FROM",
     "LOAD_IMAGE_PROMPT",
@@ -1385,6 +1402,8 @@ __all__ = [
     "NATIVE_LABEL",
     "NATIVE_LABEL_SEL",
     "NATIVE_SEL_MODES",
+    "CONTEXT_TIP",
+    "CONTEXT_TIP_NATIVE",
     "NATIVE_TIP_SEL",
     "NATIVE_TIP_WARN",
     "NATIVE_TIP_EXPERIMENTAL",
@@ -1394,6 +1413,7 @@ __all__ = [
     "COPY_CANVAS_KEY",
     "NATIVE_TIP_END",
     "START_DENOISE_TIP",
+    "CREATIVITY_TIP",
     "json",
     "os",
     "queue",
@@ -1437,6 +1457,9 @@ __all__ = [
     "REROLL_TIP",
     "REROLL_EVERY_TIP",
     "ENHANCE_FIXED_TIP",
+    "FILL_EDIT_FIXED_TIP",
+    "FILL_K_OFF_TIP",
+    "LORAS_OFF_TIP",
     "REROLL_GAP_PX",
     "workflows_tags",
     "FLUX2_SCHEDULER",
@@ -1545,7 +1568,6 @@ __all__ = [
     "corner_grip",
     "PICK_GAP",
     "GRIP_PX",
-    "VGRIP_PX",
     "PICK_PAD_X",
     "PICK_ICON",
     "PICK_ICON_GAP",

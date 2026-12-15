@@ -126,13 +126,13 @@ def test_window():
         app.t_prompt.insert("1.0", "the dog")
         assert app._request().remove_target == ("the dog" if style else "") or k == "qwen", k
         app.t_prompt.delete("1.0", "end")
-        # Fill with an empty field (user 7.12.): only Qwen and Flux 3 say so and send it
+        # Fill with an empty field (user 7.12.; Flux 2 and Fibo since G85 14.12.): the models that blend say so and send it
         app.v_mode.set("inpaint")
         app._on_model()
         app.t_prompt.delete("1.0", "end")
         app._prompt_placeholder(focused=False)
-        blends = {"qwen": "flat", "flux3": "denoise"}.get(k, "")
-        assert app._ph.cget("text") == (models.FILL_EMPTY_PLACEHOLDER if blends else models.FILL_PLACEHOLDER), k
+        blends = {"qwen": "flat", "flux3": "denoise", "flux2": "black", "fibo": "flat"}.get(k, "")     # Flux 2, Fibo: G85 14.12.
+        assert app._ph.cget("text") == models.FILL_EMPTY_PLACEHOLDER, k
         assert app._request().fill_empty == blends, k
         app.v_mode.set("remove")
         app._on_model()

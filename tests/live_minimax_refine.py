@@ -1,5 +1,5 @@
 """Manual check (not part of run_all.py): MiniMax H3 Image with the Refine prompts of the other models (user 22.11.: "lets
-check minimax against refine prompts from the other models, this should work too"; docs/tests/minimax-refine-testplan.md).
+check minimax against refine prompts from the other models, this should work too"; docs/archiv/tests/minimax-refine-testplan.md).
 MiniMax has no Refine of its own; it runs here as Edit image with its start settings (4 MP, "Downsize to canvas" on, so
 the result has the size of the photo, no prompt writer), the whole field holding one Refine prompt. 7 prompts x 6 photos
 of poor quality = 42 pictures, seed 1234, no comparison pass (his choice). Round 2 (default, 22.11.): six 1:1 cuts of own

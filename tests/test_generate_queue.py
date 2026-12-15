@@ -1,5 +1,5 @@
 # tags: queue, undo
-"""Generate while a run is on (docs/plan/generate-queue.md, step 1: Refine, Upscale, Edit; step 2: Text to image (canvas
+"""Generate while a run is on (docs/archiv/generate-queue.md, step 1: Refine, Upscale, Edit; step 2: Text to image (canvas
 size only); decisions 22.11.; since 23.11. evening (choice D) only these four and only behind the same function, Multi
 Edit, Sketch and Scribble never queue): the queue's
 kind "generate" (jobqueue: the picture of the document in front taken at the click, ×n = n jobs with their own seeds and run

@@ -202,16 +202,18 @@ class DownloadMixin:
             return
         self._dl_add([(f, target)])
 
-    def download_missing(self, key, required_only: bool = False):
+    def download_missing(self, key, required_only: bool = False, only: tuple = ()):
         """The disk symbol in a model's head: every file of it that is missing (all of them load at the same time). Files that
         need a website (gated, Civitai) are named in the OK window and their pages open in the browser. `key` may be several
-        models (a file two models share is listed once)."""
+        models (a file two models share is listed once). `only`: just these file names (a row of several small files)."""
         if self.inv is None:
             return
         keys = (key,) if isinstance(key, str) else tuple(key)
         todo = []
         for row in (r for r in self.inv.rows() if r["key"] in keys):
             for f, found, lv in row["files"]:
+                if only and f.name not in only:
+                    continue
                 if found is None and f.url and f.name not in self._dl and f not in todo and (lv == "required" or not required_only) and not self._dl_done(f):
                     todo.append(f)
         own = [f for f in todo if not browser_only(f)]

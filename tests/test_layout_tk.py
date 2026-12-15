@@ -54,7 +54,11 @@ def main():
         # G29 (user 3.12.): over the prompt field, with a symbol, as wide as the text field
         order = app.f_layout.master.pack_slaves()
         assert order.index(app.f_layout) < order.index(app.f_ptop) < order.index(app.f_prompt), "Draw layout over the prompt"
+        pad = app.f_layout.pack_info()["pady"]
+        assert int((pad if isinstance(pad, tuple) else (pad, pad))[-1]) <= 3 and gui_layout.LAYOUT_ROW_GAP == 3, pad   # G82:
+        #                                                         as much room under the button as over it (scaled)
         assert str(app.b_layout.cget("image")) and str(app.b_layout.cget("compound")) == "left"
+        assert "active" not in app._icons["layout_btn"] and "disabled" in app._icons["layout_btn"]     # G96: no blue on hover
         app.root.update_idletasks()
         app._fit_grip()
         app.root.update_idletasks()
@@ -74,6 +78,20 @@ def main():
                 break
         W, H = app._ly_dims()
         assert abs(W / H - 16 / 9) < 0.02 and int(app.cv_ly.cget("width")) == W
+        # G100 (user 15.12.): the list is closed at first, the arrow on the strip opens and closes it; the canvas keeps its size
+        pump(app, 2)
+        narrow = win.winfo_reqwidth()
+        assert not app.f_ly_side.winfo_manager() and app.tt_ly_strip.text == "Show the list of the boxes."
+        app.f_ly_strip.event_generate("<Button-1>")
+        pump(app, 2)
+        assert app.f_ly_side.winfo_manager() and app.tt_ly_strip.text == "Hide the list of the boxes."
+        assert win.winfo_reqwidth() > narrow and app._ly_dims() == (W, H)
+        app._ly_list_toggle()
+        pump(app, 2)
+        assert not app.f_ly_side.winfo_manager() and win.winfo_reqwidth() == narrow
+        assert narrow <= app.f_ly_left.winfo_reqwidth() + app._px(50), "no grey strip beside the arrow"
+        app._ly_list_toggle()
+        pump(app, 2)
         cv = app.cv_ly
 
         def press(x, y, state=0):
@@ -290,6 +308,19 @@ def main():
         pump(app, 2)
         assert not app.un_ly["tags"].undo
         app._ly_choose(0)
+        # a long caption wraps into more lines instead of running out of the field (G71, user 12.12.)
+        desc, before = app.e_ly["desc"], app.v_ly_desc.get()
+        assert "\n" in before and desc.get("1.0", "end-1c") == before     # a line break from the field in the box is shown
+        app.v_ly_desc.set("a very long caption " * 12)
+        pump(app, 3)
+        assert 1 < int(desc.cget("height")) <= desc.WRAP_MAX_LINES, desc.cget("height")
+        app.v_ly_desc.set("short")
+        pump(app, 3)
+        assert int(desc.cget("height")) == 1
+        desc.insert("end", " and more")                 # typed in the field: the box gets it
+        pump(app, 2)
+        assert app.v_ly_desc.get() == "short and more" == app._layout_get()["boxes"][0]["desc"], app.v_ly_desc.get()
+        app.v_ly_desc.set(before)
         # every plain field draws a white cursor (clam drew it black on the dark field, user 12.12.)
         assert gui.ttk.Style().lookup("TEntry", "insertcolor") == gui.FG
         app._ly_choose(0)
@@ -318,12 +349,19 @@ def main():
         # the colours go with the boxes (window test 1.12. evening: "farben der kästen behalten")
         assert [app.lb_ly.tag_cget(f"b{i}", "foreground") for i in range(2)] == [lay.color(1), lay.color(0)]
         app._ly_move_to(1, 0)
-        # the list gets narrower down to its buttons, and the width is kept
-        app._ly_set_list_w(10)
-        app._ly_vgrip_end()
+        # the white icons at the edge of the list (G100, user 15.12.): order and trash can, no Duplicate
+        assert list(app.b_ly_icons) == ["up", "down", "delete"]
+        app._ly_choose(1)
+        app.b_ly_icons["up"].event_generate("<Button-1>")
         pump(app, 2)
-        assert int(app.f_ly_side.cget("width")) >= app._ly_btns.winfo_reqwidth() > 0
-        assert cfgmod.get_setting("layout_list_w") == app._ly_list_w
+        assert [b["desc"] for b in app._layout_get()["boxes"]] == [before[1], before[0]] and app._ly_sel == 0
+        app.b_ly_icons["down"].event_generate("<Button-1>")
+        pump(app, 2)
+        assert [b["desc"] for b in app._layout_get()["boxes"]] == before and app._ly_sel == 1
+        app._ly_duplicate()                                    # Ctrl+D stays
+        app.b_ly_icons["delete"].event_generate("<Button-1>")
+        pump(app, 2)
+        assert [b["desc"] for b in app._layout_get()["boxes"]] == before
         # Templates, worded like KJNodes (user 1.12. evening); "Manage layouts" did not open (PopMenu was missing)
         m = app._ly_menu_build()
         assert [e["label"] for e in m.entries][:3] == ["Save as…", "", "No templates saved."]
@@ -449,14 +487,29 @@ def main():
         pump(app, 2)
         assert app._layout_get()["boxes"][0]["palette"] == []
         assert str(app.sw_ly_col.cget("bg")) == lay.box_color(app._layout_get()["boxes"][0])
-        # beside the swatch what the colour does; Flux 3 ignores it: the swatch grey, no picker (user 4.12., colour probe)
-        assert app.l_ly_colnote.cget("text") == gui_layout.LAYOUT_BOXCOL_NOTE and app.l_ly_colnote.winfo_manager()
+        # what the colour does stands in the picker, wrapped to its width, and nothing beside the swatch (user 15.12.)
+        assert not app.l_ly_colnote.winfo_manager()
+        app._ly_color(0, near=app.sw_ly_col)
+        pump(app, 2)
+        note = app._ly_picker.l_note
+        assert note.cget("text") == gui_layout.LAYOUT_BOXCOL_NOTE and note.winfo_reqwidth() <= app._ly_picker.W + 4
+        assert note.winfo_rooty() < app._ly_picker.cv_sv.winfo_rooty(), "under the title, over the colours"
+        app._ly_picker.set_color("#00ff00")
+        app._ly_picker.ok()
+        pump(app, 2)
+        app._ly_color(0, near=app.sw_ly_col)
+        pump(app, 2)
+        assert app._ly_picker.l_note.cget("text") == gui_layout.LAYOUT_BOXCOL_NOTE_OWN
+        app._ly_picker.cancel()
+        app._ly_color_remove()
+        pump(app, 2)
+        # Flux 3 ignores it: the swatch grey, no picker, so it says so beside the swatch (user 4.12., colour probe)
         assert "MOSS Image and Ideogram 4" in app.tt_ly_col.text
         app.v_model.set("flux3")
         app._on_model()
         pump(app, 3)
         assert app.v_mode.get() == "layout" and app._ly_colors_off()
-        assert app.l_ly_colnote.cget("text") == gui_layout.LAYOUT_BOXCOL_NOTE_FLUX3
+        assert app.l_ly_colnote.cget("text") == gui_layout.LAYOUT_BOXCOL_NOTE_FLUX3 and app.l_ly_colnote.winfo_manager()
         assert str(app.sw_ly_col.cget("bg")) == gui_layout.LAYOUT_BOXCOL_OFF
         assert app.tt_ly_col.text == gui_layout.LAYOUT_BOXCOL_FLUX3_TIP
         app._ly_color_toggle(app.sw_ly_col)
@@ -465,7 +518,7 @@ def main():
         app.v_model.set("moss")
         app._on_model()
         pump(app, 3)
-        assert not app._ly_colors_off() and app.l_ly_colnote.cget("text") == gui_layout.LAYOUT_BOXCOL_NOTE
+        assert not app._ly_colors_off() and not app.l_ly_colnote.winfo_manager()
         assert str(app.sw_ly_col.cget("bg")) == lay.box_color(app._layout_get()["boxes"][0])
         # no "More" any more: tags and colours always there, the hints inside the empty fields (user 1.12. evening)
         app.v_ly_tags.set("")
@@ -521,6 +574,25 @@ def main():
         app._ly_draw()
         words = cv.find_withtag("words")
         assert words and float(cv.itemcget(words[0], "width")) >= app._px(gui_layout.LAYOUT_WORDS_MIN_W) - 1
+        # G94 (user 14.12.: "er SOLL nach rechts überlaufen"): a small box low at the right edge with a long prompt: it
+        # still reaches past the box, but every line stays on the canvas (right edge, bottom, top)
+        long = " ".join(["a tiny red bird on a thin branch with many leaves"] * 8)
+        Wd, Hd = app._ly_dims()
+        for bx, by in ((0.45, 0.9), (0.95, 0.95), (0.02, 0.97)):
+            app._layout_set({**keep_small, "boxes": [{**keep_small["boxes"][0], "x": bx, "y": by, "w": 0.03, "h": 0.03,
+                                                      "desc": long}]}, undo=False)
+            app._ly_draw()
+            w0 = cv.find_withtag("words")[0]
+            l, t, r, btm = cv.bbox(w0)
+            assert r <= Wd + 2 and btm <= Hd + 2 and t >= 0 and l >= 0, (bx, by, (l, t, r, btm), (Wd, Hd))
+            assert r - l > app._px(gui_layout.LAYOUT_WORDS_MIN_W), "past the small box, to the right"
+        # a short text in the middle stays where it was, wrapped as G26 says
+        app._layout_set({**keep_small, "boxes": [{**keep_small["boxes"][0], "x": 0.3, "y": 0.3, "w": 0.02, "h": 0.02,
+                                                  "desc": "a tiny red bird"}]}, undo=False)
+        app._ly_draw()
+        w0 = cv.find_withtag("words")[0]
+        assert abs(cv.coords(w0)[0] - (0.3 * Wd + app._px(5))) < 1.5
+        assert abs(float(cv.itemcget(w0, "width")) - app._px(gui_layout.LAYOUT_WORDS_MIN_W)) < 1.5
         app._layout_set(keep_small, undo=False)
         on_cells = lambda bx: (abs(bx["x"] * W / sx - round(bx["x"] * W / sx)) < 1e-6
                                and abs(bx["y"] * H / sy - round(bx["y"] * H / sy)) < 1e-6)
@@ -582,9 +654,25 @@ def main():
         app._ly_toggle_min()
         pump(app, 2)
         assert body.winfo_manager() and not app._ly_min
-        # no Close button any more (✕ and Escape); Generate in the hint row "Drag to draw …" (sixth round)
+        # no Close button any more (✕ and Escape); Generate in the row of the JSON buttons, no row of its own (G92)
         assert app.b_ly_generate.master is app.f_ly_hint and app.b_ly_generate.cget("text") == "Generate"
         assert not any(str(w.cget("text")) == "Close" for w in app.f_ly_hint.winfo_children() if "text" in w.keys())
+        mid = lambda w: w.winfo_rooty() + w.winfo_height() // 2
+        apply_json = [w for w in app.f_ly_jbtns.winfo_children() if str(w.cget("text")) == "Apply JSON"][0]
+        if app.v_ly_json_open.get():
+            app._ly_json_toggle()
+        pump(app, 2)
+        assert abs(mid(app.b_ly_generate) - mid(app.b_ly_json)) <= 2, (mid(app.b_ly_generate), mid(app.b_ly_json))
+        app._layout_set({**app._layout_get(), "boxes": [lay.new_box(0, 0, .5, .5)]})   # no description: the warning
+        pump(app, 2)
+        assert app.lbl_ly_warn.winfo_ismapped() and app.lbl_ly_warn.winfo_rooty() < app.b_ly_json.winfo_rooty()
+        app._ly_json_toggle()
+        pump(app, 2)
+        assert abs(mid(app.b_ly_generate) - mid(apply_json)) <= 2, (mid(app.b_ly_generate), mid(apply_json))
+        assert app.t_ly_json.winfo_rooty() < app.lbl_ly_warn.winfo_rooty() < apply_json.winfo_rooty()
+        app._ly_json_toggle()
+        pump(app, 2)
+        assert abs(mid(app.b_ly_generate) - mid(app.b_ly_json)) <= 2
         # while a run is on it follows the PxC window: "Add to queue", grey when Layout to Image can't wait now
         app._queue_row_kind = lambda: "open"
         app._ly_go_follow()
@@ -595,14 +683,15 @@ def main():
         del app._queue_row_kind
         app._ly_go_follow()
         assert app.b_ly_generate.cget("text") == "Generate"
-        # Stop run and Stop all follow the PxC window's (G10, user 2.12.), right of Generate, same commands
+        # Stop run and Stop all follow the PxC window's (G10, user 2.12.), same commands; since G73 (user 12.12.) left of
+        # Generate / Add to queue, which keeps the right end of the row
         assert not app.b_ly_stop_run.winfo_manager() and not app.b_ly_stop_all.winfo_manager()
         app._ly_main_stops = lambda: (True, True)
         app._ly_go_follow()
         pump(app, 2)
         assert app.b_ly_stop_run.winfo_manager() and app.b_ly_stop_all.winfo_manager()
         assert app.b_ly_stop_run.cget("text") == "Stop run" and app.b_ly_stop_all.cget("text") == "Stop all"
-        xs = [b.winfo_x() for b in (app.b_ly_generate, app.b_ly_stop_run, app.b_ly_stop_all)]
+        xs = [b.winfo_x() for b in (app.b_ly_stop_run, app.b_ly_stop_all, app.b_ly_generate)]
         assert xs == sorted(xs), xs
         app._ly_main_stops = lambda: (False, False)
         app._ly_go_follow()

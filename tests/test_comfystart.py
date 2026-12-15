@@ -121,4 +121,26 @@ finally:
 src = (ROOT / "pccomfy" / "gui_state.py").read_text(encoding="utf-8")
 assert src.index("comfystart.should_autostart") > src.index("show_comfy(self, ok, None)")
 assert src.index('os.environ.get("PCCOMFY_NO_WATCH")') < src.index("comfystart.should_autostart")
+# G88 (user 14.12.): the note ("Start file found" …) stands right under the path row, over the tick; G72: packed only with text
+import tkinter as tk  # noqa: E402
+from pccomfy import ui_other_settings as uo  # noqa: E402
+
+
+class _Row(uo.OtherSettingsMixin):
+    def _px(self, v):
+        return v
+
+
+root = tk.Tk()
+root.withdraw()
+try:
+    w = _Row()
+    w._comfy_start_row(root)
+    box = w.cb_comfy_auto.master
+    assert w.lbl_comfy_start not in box.pack_slaves()               # no text: no empty line (G72)
+    w._comfy_start_show("✓ Start file found")
+    order = box.pack_slaves()
+    assert order.index(w.lbl_comfy_start) == order.index(w.cb_comfy_auto) - 1, order
+finally:
+    root.destroy()
 print("ALL OK (comfystart)")

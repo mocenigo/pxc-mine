@@ -14,7 +14,7 @@
      pc:latent    EmptyLatentImage/…     ← width, height, batch_size
      pc:size      anything with width/height ← width, height
      pc:output    SaveImage/PreviewImage ← the result is taken from here (else: first node with images)
-     pc:checkpoint CheckpointLoaderSimple ← the checkpoint (GenParams.checkpoint; SDXL, docs/plan/sdxl-varianten.md)
+     pc:checkpoint CheckpointLoaderSimple ← the checkpoint (GenParams.checkpoint; SDXL, docs/archiv/sdxl-varianten.md)
      pc:upscale   node with a `megapixels` field ← size of the result (Upscale and Refine modes: the bridge computes it
                   from the picture and the factor; the picture itself goes to the workflow at its own size)
 
@@ -38,6 +38,8 @@ import math
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from . import kandinsky
 
 
 @dataclass
@@ -181,11 +183,25 @@ def text_sampling(graph: dict, seed: int) -> dict:
 WRITER_CLASSES = ("TextGenerate", "TextGenerateV2")
 
 
+# writers with a plain "seed" input that sample while their temperature is above 0: Ideogram 4.6's Magic Prompt (review
+# 12.12.: Reroll changed nothing there, its seed stayed the graph's 42)
+SEED_WRITER_CLASSES = ("Ideogram46MagicPrompt",)
+
+
 def _sampling_writers(graph: dict) -> list[dict]:
     """The text-model nodes of a run graph that sample ("sampling_mode": "on"): the prompt writer and, in Scribble with
-    reference, its reference description. Fibo's writer takes the likeliest words ("off") and is not among them."""
-    return [n for n in graph.values() if isinstance(n, dict) and n.get("class_type") in WRITER_CLASSES
-            and n.get("inputs", {}).get("sampling_mode") == "on"]
+    reference, its reference description. Fibo's writer takes the likeliest words ("off") and is not among them. Ideogram
+    4.6's Magic Prompt samples while its temperature is above 0 (SEED_WRITER_CLASSES)."""
+    out = []
+    for n in graph.values():
+        if not isinstance(n, dict):
+            continue
+        cls, inp = n.get("class_type"), n.get("inputs", {})
+        if cls in WRITER_CLASSES and inp.get("sampling_mode") == "on":
+            out.append(n)
+        elif cls in SEED_WRITER_CLASSES and isinstance(inp.get("temperature"), (int, float)) and inp["temperature"] > 0:
+            out.append(n)
+    return out
 
 
 def writer_samples(graph: dict) -> bool:
@@ -198,7 +214,11 @@ def set_writer_seed(graph: dict, seed: int) -> dict:
     """Prompt writer seed (user 17.11., choice A): every sampling text model of the run graph writes with `seed`. The same seed,
     picture and request give the same prompt again, while the image seed changes. In place."""
     for n in _sampling_writers(graph):
-        n["inputs"]["sampling_mode.seed"] = int(seed)
+        if n.get("class_type") in SEED_WRITER_CLASSES:
+            if int(seed) != 0:          # 0 (the start value) keeps the graph's own seed: the same captions as before
+                n["inputs"]["seed"] = int(seed)
+        else:
+            n["inputs"]["sampling_mode.seed"] = int(seed)
     return graph
 
 
@@ -310,11 +330,14 @@ def apply_template(graph: dict, p: GenParams, image_name: str | None, mask_name:
             elif tag == "upscale":
                 if "megapixels" in p.extra and "megapixels" in inp and not isinstance(inp["megapixels"], list):
                     inp["megapixels"] = round(float(p.extra["megapixels"]), 4)
+                kandinsky.set_run(node, p.extra)       # a model with a factor and a creativity of its own
             elif tag == "output":
                 out_node = nid
             elif tag == "ref" and node.get("class_type") == "LoadImage":
                 if 1 <= slot_of(node) <= len(refs):
                     inp["image"] = refs[slot_of(node) - 1]
+    if kandinsky.in_graph(g):
+        kandinsky.fit_result(g, p.extra)       # 1.5x and 3x
     if image_name is not None and "image" not in seen:
         raise ValueError("The workflow has no LoadImage node titled pc:image.")
     if mask_name is not None and "mask" not in seen:
@@ -607,11 +630,19 @@ def bypass_prompt_writer(graph: dict, prompt: str) -> dict:
     return g
 
 
+def typed_request(graph: dict, writer: str) -> str:
+    """The text the prompt writer was asked to rewrite, as it stands in its node (`pc_prompt_key`: MiniMax' StringReplace
+    takes it in `replace`); "" when it is not plain text (a link: Reference at scribble)."""
+    node = graph.get(str(writer), {})
+    text = node.get("inputs", {}).get(str(node.get("_meta", {}).get("pc_prompt_key", "") or "prompt"))
+    return text if isinstance(text, str) else ""
+
+
 def writer_key(graph: dict, hashes: dict | None = None) -> str:
     """The key of what the prompt writer will write (user 20.11.): a hash of every node the writer's end reads from (typed
     request, text model file, seed, settings), a loaded picture by its content (`hashes`: uploaded name -> sha256) instead of
-    its name. "" when the graph has no writer, more than one, or its pc:vgl preview does not show the writer's end directly
-    (Reference at scribble appends a sentence behind it): then nothing is kept."""
+    its name. "" when the graph has no writer, more than one, or its pc:vgl preview does not show the writer's end directly:
+    then nothing is kept."""
     import hashlib
     writers = [str(x) for x in prompt_writers(graph)]
     if len(writers) != 1:
@@ -655,7 +686,9 @@ def use_written(graph: dict, text: str) -> dict:
 def append_to_writer(graph: dict, text: str) -> dict:
     """Reference at scribble (user 15.11.): `text` is appended to what the prompt writer wrote, through ComfyUI's
     StringConcatenate behind the writer's end (the way of the round, tests/live_ref_scribble.py `tagged`). Everything that read
-    the writer's text reads the joined text, the pc:vgl preview too (the history then holds what was really sent). In place."""
+    the writer's text reads the joined text, the pc:vgl preview too (the history then holds what was really sent). The joined
+    text is the writer's end from then on (`pc_prompt_out`), so it is kept like any other written prompt (user 15.12.: only the
+    seed changes from picture to picture). In place."""
     for w in [str(x) for x in prompt_writers(graph)]:
         end = writer_end(graph, w)
         cat = str(max((int(k) for k in graph if str(k).isdigit()), default=0) + 1)
@@ -665,6 +698,7 @@ def append_to_writer(graph: dict, text: str) -> dict:
                       "inputs": {"string_a": [end, 0], "string_b": text, "delimiter": " "}}
         for n, k in users:
             n["inputs"][k] = [cat, 0]
+        graph[w].setdefault("_meta", {})["pc_prompt_out"] = cat
     return graph
 
 
@@ -672,8 +706,8 @@ FALLBACK_MARK = "<<PXC-TYPED-REQUEST>>"
 
 
 def add_empty_fallback(graph: dict) -> dict:
-    """Qwen's Sketch writer (user 16.11. evening, way A): when the text model writes nothing (its thinking used up
-    max_length in writer round 3), the typed request goes to the image model instead. For every writer whose _meta has
+    """Qwen's Sketch writer (user 16.11. evening, way A) and MiniMax' writers (15.12.: Fill Selection ran without any prompt):
+    when the text model writes nothing (its thinking used up max_length), the typed request goes to the image model instead. For every writer whose _meta has
     `pc_empty_fallback` and whose request is plain text: three ComfyUI core nodes behind its end, "written <<mark>> typed"
     (StringConcatenate), then RegexReplace drops a leading mark (written text empty: the typed text stays) and a second one
     drops the mark with everything after it (written text there). The last one becomes the writer's end (`pc_prompt_out`),
@@ -681,8 +715,8 @@ def add_empty_fallback(graph: dict) -> dict:
     for w in [str(x) for x in prompt_writers(graph)]:
         node = graph[w]
         meta = node.setdefault("_meta", {})
-        request = node.get("inputs", {}).get("prompt")
-        if not meta.get("pc_empty_fallback") or not isinstance(request, str) or not request.strip():
+        request = typed_request(graph, w)
+        if not meta.get("pc_empty_fallback") or not request.strip():
             continue
         end = writer_end(graph, w)
         top = max((int(k) for k in graph if str(k).isdigit()), default=0)
@@ -822,7 +856,7 @@ def add_loras(graph: dict, loras: list) -> dict:
     return g
 
 
-# ---------- SDXL: any SDXL checkpoint, Text to image (SX1, user 30.11.; docs/plan/sdxl-varianten.md) ----------
+# ---------- SDXL: any SDXL checkpoint, Text to image (SX1, user 30.11.; docs/archiv/sdxl-varianten.md) ----------
 # workflows/sdxl-t2i.json: CheckpointLoaderSimple (pc:checkpoint) -> CLIPSetLastLayer (clip skip) and ModelSamplingDiscrete
 # (v-prediction) -> CLIPTextEncode pc:prompt / pc:negative -> EmptyLatentImage pc:latent -> KSampler pc:sampler -> VAEDecode
 # -> pc:output; core nodes only. The nodes fill_sdxl changes carry `pc_sdxl` in their _meta (checkpoint, clip_skip, prediction).
@@ -881,7 +915,7 @@ def fill_sdxl(graph: dict, clip_skip=CLIP_SKIP_OFF, prediction: str = "auto", lo
         if value == CLIP_SKIP_OFF:
             # off: out of the graph. CLIPSetLastLayer -1 is no "off" on SDXL: it moves both text encoders to their last
             # layer, while SDXL reads the one before it (ComfyUI's default without the node). Anime checkpoints gave
-            # colour blobs with -1 (sdxl-fix, 3.12.; docs/plan/sdxl-varianten.md)
+            # colour blobs with -1 (sdxl-fix, 3.12.; docs/archiv/sdxl-varianten.md)
             _relink(g, [skip, 0], g[skip]["inputs"]["clip"])
             del g[skip]
         else:
@@ -1176,6 +1210,29 @@ def inpaint_from_image(graph: dict, image_name: str, mask_name: str, denoise: fl
     graph[dd] = {"class_type": "DifferentialDiffusion", "inputs": {"model": inp["model"], "strength": 1.0},
                  "_meta": {"title": "Soft edge (Differential Diffusion)"}}
     inp["latent_image"], inp["model"] = [lat, 0], [dd, 0]
+    return True
+
+
+def noise_mask_start(graph: dict, image_name: str, mask_name: str) -> bool:
+    """Way M3 (MiniMax Fill with an empty field, 15.12.): the main KSampler starts from ``image_name`` (the untouched crop,
+    encoded with the VAE that decodes its result) with ``mask_name`` as its noise mask (SetLatentNoiseMask), at its own
+    denoise: only the selection is drawn anew, as ComfyUI's inpaint tutorial and the probe ran it (no Differential
+    Diffusion). In place; False (graph unchanged) when the workflow has no KSampler with a VAEDecode after it."""
+    sid = main_sampler(graph)
+    if sid is None or graph[sid].get("class_type") != "KSampler":
+        return False
+    vae = _decode_vae(graph, sid)
+    if vae is None:
+        return False
+    inp = graph[sid]["inputs"]
+    load, enc, mload, msk, lat = (f"{sid}_pcnm_{k}" for k in ("load", "enc", "mload", "mask", "latent"))
+    graph[load] = {"class_type": "LoadImage", "inputs": {"image": image_name}, "_meta": {"title": "Start picture (the crop)"}}
+    graph[enc] = {"class_type": "VAEEncode", "inputs": {"pixels": [load, 0], "vae": vae}, "_meta": {"title": "Start latent"}}
+    graph[mload] = {"class_type": "LoadImage", "inputs": {"image": mask_name}, "_meta": {"title": "Selection"}}
+    graph[msk] = {"class_type": "ImageToMask", "inputs": {"image": [mload, 0], "channel": "red"}, "_meta": {"title": "Selection as a mask"}}
+    graph[lat] = {"class_type": "SetLatentNoiseMask", "inputs": {"samples": [enc, 0], "mask": [msk, 0]},
+                  "_meta": {"title": "Only the selection"}}
+    inp["latent_image"] = [lat, 0]
     return True
 
 

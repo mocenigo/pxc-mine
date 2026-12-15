@@ -7,6 +7,64 @@ entry here.
 ## [Unreleased]
 
 
+## [1.3.5] - 2026-12-15
+
+Fill Selection is rebuilt: "Add something new" puts an object into your selection, "Edit what's there" changes what is
+already in it, also with a reference image, and Fill works with an empty prompt on all six Fill models (Ideogram 4.6,
+Qwen Image 2.1, Flux 3, Flux 2, Fibo and MiniMax H3 Image). Layout to Image can load your picture behind the boxes, and
+Kandinsky ImageSR 2.0 is a new model for Upscale and Refine Image.
+
+The most important fixes: a Fill result with the red mark of the selection never goes into your picture; PhotoCraft no
+longer asks "Delete group?" at every run when a layer group is hidden; a failed step in PhotoCraft no longer leaves a
+layer "mask" behind or takes your selection away; Ideogram 4.6 Fill with an empty prompt works at the edge of the picture.
+
+### Updating from 1.3.3
+
+- **Installed with git:** press **Update now** in gear ▸ Other settings, then restart PxC.
+- **Installed from the ZIP:** download **Source code (zip)** below, open it, go into its folder `pxc-<version>` and copy
+  everything in it over your PxC folder (replace the files), then restart PxC. Your settings stay; the setup script
+  need not run again.
+- **Portable ZIP** (`pxc-1.3.5-windows-portable.zip`): copy what is in its folder `PxC` over your PxC folder. New
+  installs on Windows can take it too; it starts with its own, fresh settings.
+- **macOS (beta):** download `pxc-1.3.5-macos.zip` below and copy what is in its folder `pxc` over your PxC folder.
+
+### Added
+
+- Layout to Image: "Load canvas as background" over the canvas of the Layout window puts your PhotoCraft picture behind the boxes, so you can draw them where things are; the Opacity slider beside it sets how strongly it shows (kept), Remove takes it away.
+- Fill Selection: two buttons over the prompt, "Add something new" (chosen when you open it; with an empty prompt it fills the selection to match its surroundings) and "Edit what's there" (Qwen Image 2.1, Flux 2, Flux 3, Fibo and Ideogram 4.6). "Edit what's there" needs a prompt, sends it as it is and changes only what is in the selection, and the result may reach past it where the new object is larger; Ideogram 4.6 always runs Magic Prompt there.
+- MiniMax H3 Image now offers Fill Selection: with an empty prompt it fills the selection to match the surroundings, with "Edit what's there" and "Add something new" like the other models, both also with a reference image. It needs the MiniMax outpaint LoRA that Expand Image uses.
+- Fill Selection with an empty prompt now works with Flux 2 and Fibo too: Flux 2 paints the selection black and replaces it, Fibo blurs it and fills it to match the surroundings.
+- Ideogram 4.6, Fill Selection "Add something new": the new object fits the scene better and the picture around it stays as it was. PxC sends the area around your selection (as large as Context says, 50 % at first), up to 3 MP (up to 4 MP with "Send selection in original size"), and tells the model the place itself, so "Enable Magic Prompt" stays off there (shown grey).
+- Fill Selection "Edit what's there" with a reference image (Qwen Image 2.1, Flux 2, Flux 3, Ideogram 4.6 and MiniMax H3 Image): no red outline or emptied area any more; your text goes as it is (name both images, e.g. "make the jacket in image 1 the pattern of image 2"), and a small shift of the picture around the selection is taken back.
+- Settings, Save image: "Save every image from these modes automatically" now has one tick per function (all off at first) and also covers Edit (every tab), Fill Selection, Remove Selection, Expand Image, Refine Image and Upscale. Results that go into your picture are saved when they stay there (a discarded variant is not saved), as the whole picture exactly as the document shows it.
+- Kandinsky ImageSR 2.0, a new model for Upscale and Refine Image: enlarges the picture 1.5x to 4x, or cleans it up at its own size, without a prompt; the Creativity slider (0 to 8) sets how much new detail it adds. Once it is installed, a click on Upscale opens with it. It needs the node pack kandinsky-imagesr, an NVIDIA graphics card and ComfyUI on the same computer. With 8 GB of VRAM 3x and 4x can take many minutes, and Stop only works once the picture is finished.
+- Settings: "Disable custom LoRAs in PxC" hides Custom LoRAs everywhere and sends none; each model keeps its list.
+
+### Changed
+
+- Fill Selection, "Add something new": the Context slider stands right under Generate, because the shadow or light of a new object often needs more of it; with "Edit what's there" it stays in the Advanced settings.
+- Flux 3 Klein, Fill Selection: Context starts at 50 % and now also works with an empty prompt.
+- Fill Selection with a reference image but no prompt: a click on the grey "Add a prompt first" says what to write, with an example.
+- Custom LoRAs: no limit on the number of LoRAs per model; Shift+click on a LoRA's remove button removes all of them.
+- Layout to Image: more room in the Layout window. The list of the boxes is closed at first (the white arrow beside the canvas opens it), Generate stands in the "Show JSON" row, and the hint about the box colours is in the colour picker.
+- Settings: "Start ComfyUI" has its own section under Connection, and a long page scrolls instead of making the window taller.
+- Model Links: the files that fit stand on top and again in the alphabetical list of all files.
+- MiniMax H3 Image: "Enhance my Prompt with LLM" is switched off for now. Its text model often ran out of room before it wrote anything, so the picture was made without a prompt; your prompt now always goes out as you typed it.
+- Reference images stand under "Enhance my Prompt with LLM" / "Enable Magic Prompt".
+- Shorter, clearer messages when something is missing (no selection, no prompt, a LoRA ComfyUI does not know, Quick Mask without a selection, a reference image for Multi image edit).
+
+### Fixed
+
+- Fill Selection: a result that still shows the red mark around the selection never goes into your picture; PxC tries once more with another seed and otherwise says so.
+- A hidden layer group in your picture no longer makes PhotoCraft ask "Delete group?" when a run starts; the group stays as it is.
+- Switching the document tab in PhotoCraft while PxC reads the picture, or a failed step there, no longer leaves a layer "mask" in your document or takes your selection away.
+- Ideogram 4.6: Fill Selection with an empty prompt works at the edge of the picture, and "Reroll prompt" and "Reroll every run" give Magic Prompt a new caption.
+- Layout to Image: the words of a box stay readable, also near the edge of the canvas and in the fields under it, and the loaded background is read again by itself after you crop or resize the picture.
+- Text fields: a double-click selects only the word, copied text no longer brings an empty line along, and a right-click in an empty field opens Cut / Copy / Paste at once.
+- "Enhance my Prompt with LLM" writes once for all pictures of a run (×3); only the seed changes from picture to picture. When the text model writes nothing, your own prompt is used instead of an empty one.
+- Fill Selection and Remove: "Load defaults" sets the number of variants back to ×3, not ×1.
+- Small corrections to texts, icons and spacing.
+
 ## [1.3.3] - 2026-12-12
 
 PxC no longer opens a new connection to ComfyUI every second, Layout to Image templates keep their prompt, and PxC can
@@ -74,6 +132,21 @@ A Linux fix only. On Windows and macOS nothing changed: you need not update.
   says whether PhotoCraft closed itself (another copy open) and names its path and the settings file.
 
 ## [1.3.0] - 2026-12-10
+
+The highlights of this release:
+
+- **New models:** Ideogram 4.6, Z-Image Turbo and Ideogram 4.
+- **macOS support (beta).**
+- **Fill without a prompt** (Qwen Image 2.1, Flux 3 Klein and Ideogram 4.6): leave the prompt empty and the selection blends into its surroundings, for example to cover a stain.
+- **Layout to Image:** draw boxes where objects, people and texts go, describe each, and generate (Ideogram 4.6, Ideogram 4, MOSS Image and Flux 3). The box editor is modelled on the one in ComfyUI-KJNodes by kijai.
+- **Cut out:** four models to cut an object free, among them RMBG-3.0 for soft masks even behind hair, glass and smoke, and SAM 3 to select an object by clicking it; as a selection or a new layer with a mask.
+- **Fill with a reference image:** put one image into it and write what to place, e.g. "place the cup from image 2 on the table" (Qwen, Flux 2, Flux 3, Ideogram 4.6).
+- **Choose your variant:** Fill and Remove make three variants; a small window shows them all, one click puts that one in PhotoCraft (or switch back to the previous behaviour in the settings).
+- **Your models:** your own SD 1.5, SDXL and other model files from ComfyUI; PxC recognises them and assigns a fitting preset, each with its own settings and LoRAs.
+- **LoRA trigger words:** with the LoRA Manager (by willmiao), one click puts a LoRA's trigger words into the prompt.
+- **Higher resolution:** pictures can be generated at up to 8 MP (more than 4 MP is experimental and depends on your GPU/VRAM).
+- **Settings saved with the picture:** saved Text to Image and Layout to Image generations save their settings as metadata. Drop one on PxC to load its prompt or all its settings again.
+- **Faster and more reliable:** many optimisations and bug fixes.
 
 ### Updating from 1.2.x
 - **Installed with git:** press **Update now** in gear ▸ Other settings, then restart PxC.
@@ -297,6 +370,15 @@ A Linux fix only. On Windows and macOS nothing changed: you need not update.
   again; only a `#` after a space starts a comment (issue #7).
 
 ## [1.2.0] - 2026-11-29
+
+The highlights of this release:
+
+- **Portable Windows version:** unzip and start, no Python, no setup.
+- **Pick object:** click a thing in your picture and it becomes the selection (SAM 3).
+- **Image to image:** a Denoise slider in Text to Image, for every model.
+- **Custom LoRAs per model:** each model keeps and remembers its own list.
+- **PhotoCraft 0.24** works, and git installs update with one button.
+- **Shortcuts:** A opens the Advanced settings, Ctrl+C copies the canvas.
 
 ### Updating from 1.1.x
 - **Installed with git:** press **Update now** in gear ▸ Other settings, then restart PxC.

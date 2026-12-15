@@ -21,10 +21,10 @@ from pccomfy import bridge, fillmask, imaging, models, scribble  # noqa: E402
 
 
 def main():
-    # only Qwen Fill follows the object; the Request carries the flag
-    assert models.BY_KEY["qwen"].modes["inpaint"].fill_object_mask
+    # only Qwen and MiniMax (way AK, 15.12.) Fill follow the object; the Request carries the flag
+    assert models.BY_KEY["qwen"].modes["inpaint"].fill_object_mask and models.BY_KEY["minimax"].modes["inpaint"].fill_object_mask
     for key, m in models.BY_KEY.items():
-        if key != "qwen" and "inpaint" in m.modes:
+        if key not in ("qwen", "minimax") and "inpaint" in m.modes:
             assert not m.modes["inpaint"].fill_object_mask, key
     assert bridge.Request.__dataclass_fields__["fill_object"].default is False
 

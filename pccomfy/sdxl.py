@@ -1,5 +1,5 @@
 """SDXL: which of ComfyUI's checkpoints are SDXL checkpoints (SX2), which one PxC uses and its settings (SX3); user 30.11.,
-docs/plan/sdxl-varianten.md.
+docs/archiv/sdxl-varianten.md.
 
 Detection (choice 1A): with ComfyUI's folder on this computer, PxC reads only the header of each checkpoint file (8 bytes
 length + the JSON list of the weights, ``sthead.read_header``; never the gigabytes behind it). An SDXL checkpoint has the
@@ -322,7 +322,7 @@ def run_settings(name: str, models_dir: str | Path | None = None) -> dict:
 # "Save settings" still go on top (3B). The user picks the preset per checkpoint in the gear window (or "Custom": the standard
 # values, his own ones saved in the Advanced settings). Without a pick, PxC suggests one from the file name and the header's
 # marks only (c); the gear window shows the suggestion with a hint that it may not fit. The values are proposals from the
-# research (3.12.), the GPU probe SX6 checks them (docs/plan/sdxl-varianten.md).
+# research (3.12.), the GPU probe SX6 checks them (docs/archiv/sdxl-varianten.md).
 PRESET_KEY = "sdxl_preset"          # settings.json: {checkpoint: preset key} the user picked in the gear window
 STANDARD, FAST, ILLUSTRATION, ILLUSTRATION_V, CUSTOM = "standard", "fast", "illustration", "illustration_v", "custom"
 PRESETS = {         # proposals (3.12.), checked by SX6

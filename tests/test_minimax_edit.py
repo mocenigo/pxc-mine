@@ -12,6 +12,7 @@
 
     python tests/test_minimax_edit.py
 """
+import json
 import sys
 import tempfile
 from pathlib import Path
@@ -71,6 +72,12 @@ def main():
     g, out = workflows.apply_template(tpl, workflows.GenParams(prompt="make it red", seed=3, width=2048, height=2048), "pic.png", None)
     assert links_ok(g) and g[out]["class_type"] == "PreviewImage" and g["30"]["inputs"]["image"] == "pic.png"
     assert g["19"]["inputs"]["replace"] == "<Picture 1> make it red"
+    # nothing written (its thinking used up max_length, user 15.12.): the typed text goes to the model, not an empty prompt
+    fb = workflows.add_empty_fallback(json.loads(json.dumps(g)))
+    end = workflows.writer_end(fb, "19")
+    assert end != "26" and fb["5"]["inputs"]["prompt"] == [end, 0] and fb["18"]["inputs"]["source"] == [end, 0]
+    cat = fb[fb[fb[end]["inputs"]["string"][0]]["inputs"]["string"][0]]["inputs"]
+    assert cat["string_a"] == ["26", 0] and cat["string_b"] == "<Picture 1> make it red" and workflows.writer_key(fb)
     assert not any(k.startswith(("images.image_", "images.image")) and k not in ("images.image_1", "images.image1")
                    for nid in ("5", "15") for k in g[nid]["inputs"]), g["5"]["inputs"]
     assert not any(str(30 + n) in g for n in range(1, 7))
@@ -91,7 +98,7 @@ def main():
 
     # the model
     m = models.BY_KEY["minimax"]
-    assert list(m.modes) == ["txt2img", "edit", "multi_edit", "sketch", "scribble", "refine", "outpaint"]   # Sketch, Scribble 21.11. (step 8), Refine 22.11., Expand 4.12.
+    assert list(m.modes) == ["txt2img", "edit", "multi_edit", "sketch", "scribble", "refine", "inpaint", "outpaint"]   # Sketch, Scribble 21.11. (step 8), Refine 22.11., Expand 4.12.
     # Refine (user 22.11. "Ja, mit Default"): the Edit graph and start values with the Flux 2 Default text, one button, like Fibo
     r = m.modes["refine"]
     assert r.workflow == m.modes["edit"].workflow and r.settings == m.modes["edit"].settings and r.run_as == "edit"
@@ -144,8 +151,8 @@ def main():
     pc, b, res, added = run(4, False, enhance=True, refs=3, mode="edit", prompt="Put the bag from <Picture 2> on the table.")
     gr = b.comfy.graphs[0]
     assert links_ok(gr) and gr["19"]["inputs"]["replace"] == "<Picture 1> Put the bag from <Picture 2> on the table.", gr["19"]["inputs"]
-    assert gr["5"]["inputs"]["prompt"] == ["26", 0] and gr["15"]["inputs"]["images.image4"] == ["33", 0]
-    assert "images.image5" not in gr["15"]["inputs"] and "34" not in gr
+    assert gr["5"]["inputs"]["prompt"] == [workflows.writer_end(gr, "19"), 0] and gr["15"]["inputs"]["images.image4"] == ["33", 0]
+    assert "images.image5" not in gr["15"]["inputs"] and sum(n["class_type"] == "LoadImage" for n in gr.values()) == 4
     assert sum(1 for k in b.comfy.uploads if "-ref" in k) == 3
     # six references fit, seven do not
     pc, b, res, added = run(4, False, refs=6)

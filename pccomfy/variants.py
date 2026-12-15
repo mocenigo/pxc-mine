@@ -18,6 +18,8 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 
+from . import kandinsky
+
 QWEN_TURBO_SIGMAS = "1.0, 0.978453, 0.95418, 0.926626, 0.89508, 0.845148, 0.704534, 0.414568, 0"   # image_qwen_image_2_1_turbo_t2i.json
 
 
@@ -60,6 +62,8 @@ VARIANTS: tuple[Variant, ...] = (
     Variant("krea2_turbo_fp8.safetensors", "krea2_turbo_int8_convrot.safetensors", "Krea 2 Turbo fp8"),
     # tested 21.11. on PC A (Text to image and Edit, same pictures and speed as ours): unlocks MiniMax again (user 21.11., 4A)
     Variant("minimax_h3_image_pruned_w4a8.safetensors", "minimax_h3_image_pruned_int8_convrot.safetensors", "MiniMax H3 Image w4a8"),
+    # Kandinsky ImageSR 2.0: the file that is not the standard one, INT8 since W4A8 is the standard (15.12.)
+    Variant(kandinsky.OTHER, kandinsky.STANDARD, f"{kandinsky.LABEL} {'W4A8' if kandinsky.OTHER == kandinsky.W4A8 else 'INT8'}"),
 )
 
 
@@ -83,9 +87,11 @@ def get(name: str) -> Variant | None:
 
 
 def unet_names(graph: dict) -> list[str]:
-    """The diffusion model files a workflow loads (UNETLoader)."""
-    return [n["inputs"]["unet_name"] for n in graph.values() if isinstance(n, dict) and n.get("class_type") == "UNETLoader"
-            and isinstance(n.get("inputs", {}).get("unet_name"), str)]
+    """The diffusion model files a workflow loads (UNETLoader, Kandinsky's own loader)."""
+    nodes = [n for n in graph.values() if isinstance(n, dict)]
+    return [n["inputs"]["unet_name"] for n in nodes if n.get("class_type") == "UNETLoader"
+            and isinstance(n.get("inputs", {}).get("unet_name"), str)] + [
+            name for n in nodes for kind, name in kandinsky.loader_files(n) if kind == "unet"]
 
 
 def in_use(graph: dict, found) -> Variant | None:

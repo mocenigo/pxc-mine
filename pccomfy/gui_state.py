@@ -5,7 +5,7 @@ import os
 import socket
 import time
 
-from . import comfyaddr, comfystart, models, photocraft
+from . import comfyaddr, comfystart, kandinsky, models, photocraft
 from .gui_common import *  # noqa: F401,F403
 from .gui_common import __all__ as _ALL  # noqa: F401
 
@@ -255,7 +255,7 @@ class StateMixin:
             "ref_native": bool(self.v_ref_native.get()), "ref_mp": round(float(self.v_ref_mp.get()), 1),
             "gen_mp": int(self.v_gen_mp.get()), "downsize": bool(self.v_downsize.get()),
             "mask_grow": int(self.v_grow.get()), "mask_blur": int(self.v_blur.get()), "overlap": int(self.v_overlap.get()),
-            "scale": self._scale(),
+            "scale": self._scale(), "creativity": self._creativity(),
             "enhance": bool(self.v_enhance.get()), "reroll_every": bool(self.v_reroll_every.get()),
             "turbo": bool(self.v_turbo.get()), "stage_on": bool(self.v_stage.get()), "stage2_on": bool(self.v_stage2.get()), "stage3_on": bool(self.v_stage3.get()), "stage_strengths": [round(float(v.get()), 2) for v in self.v_sstr], "loras": self._lora_saved(), "detail": round(float(self.v_detail.get()), 2),
             "lora_strength": round(float(self.v_lora_str.get()), 2),
@@ -317,6 +317,8 @@ class StateMixin:
         put(self.v_blur, "mask_blur", int)
         put(self.v_overlap, "overlap", int)
         put(self.v_scale, "scale", scale_text)
+        put(self.v_creativity, "creativity", kandinsky.clamp_creativity)
+        self._on_creativity()
         put(self.v_enhance, "enhance", bool)
         put(self.v_reroll_every, "reroll_every", bool)
         put(self.v_turbo, "turbo", bool)
@@ -362,11 +364,11 @@ class StateMixin:
         cfgmod.save_state({
             "mode": self.v_mode.get(), "workflow": self.v_workflow.get(), "clip": p.clip, "checkpoint": p.checkpoint, "prompt": p.prompt,
             "negative": p.negative, "steps": p.steps, "cfg": p.cfg, "denoise": self.v_denoise.get(),
-            "sampler": p.sampler, "scheduler": p.scheduler, "variants": req.variants, "base_res": req.base_res,
+            "sampler": p.sampler, "scheduler": p.scheduler, "variants": int(self.v_variants.get()) if self._picture_only() else req.variants, "base_res": req.base_res,
             "native": req.native, "native_mp": req.native_mp,
             "gen_mp": int(self.v_gen_mp.get()), "downsize": bool(self.v_downsize.get()),
-            "context": req.context, "mask_grow": req.mask_grow, "mask_blur": req.mask_blur, "overlap": req.overlap, "scale": req.scale,
-            "on_top": bool(self.v_top.get()), "adv_open": bool(self.v_adv_open.get()), "lora_open": bool(self.v_lora_open.get()), "fill_refs_open": bool(self.v_fill_refs_open.get()) if hasattr(self, "v_fill_refs_open") else bool(self.state.get("fill_refs_open", False)), "model": self.v_model.get(), "neg_open": bool(self.v_neg_open.get()), "prompt_h": self._prompt_lines(), "neg_h": self._neg_lines(), "enhance": bool(self.v_enhance.get()), "turbo": req.turbo, "layer_mask": req.layer_mask,
+            "context": req.context, "mask_grow": req.mask_grow, "mask_blur": req.mask_blur, "overlap": req.overlap, "scale": req.scale, "creativity": req.creativity,
+            "on_top": bool(self.v_top.get()), "adv_open": bool(self.v_adv_open.get()), "lora_open": bool(self.v_lora_open.get()), "fill_refs_open": bool(self.v_fill_refs_open.get()) if hasattr(self, "v_fill_refs_open") else bool(self.state.get("fill_refs_open", False)), "model": self.v_model.get(), "neg_open": bool(self.v_neg_open.get()), "fill_way": self.v_fill_way.get() if hasattr(self, "v_fill_way") else self.state.get("fill_way", "add"), "prompt_h": self._prompt_lines(), "neg_h": self._neg_lines(), "enhance": bool(self.v_enhance.get()), "turbo": req.turbo, "layer_mask": req.layer_mask,
             "stage_on": req.stage_on, "stage2_on": bool(self.v_stage2.get()), "stage3_on": bool(self.v_stage3.get()), "stage_strengths": [round(float(v.get()), 2) for v in self.v_sstr], "detail": req.detail, "loras": self._lora_saved(), "loras_by_model": self._lora_lists(), "lora_strength": req.lora_strength if req.lora_strength is not None else self.state.get("lora_strength", 1.0),
             "runs": dict(self.state.get("runs", {})),
             "model_by_mode": dict(getattr(self, "_mode_model", None) or self.state.get("model_by_mode") or {}),

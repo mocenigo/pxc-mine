@@ -1,16 +1,16 @@
 """Tips of the day: the texts of the start-up popup (gui_tips.py). English, one tip per entry; edit the words between the quotes.
-The order is the numbering of docs/tooltips-entwurf.md; the popup remembers the tips it showed by their text (gui_tips.tip_id), so tips may be removed or reordered. Check them against the code when functions change (PLAN.md point 16)."""
+The order is the numbering of docs/archiv/tooltips-entwurf.md; the popup remembers the tips it showed by their text (gui_tips.tip_id), so tips may be removed or reordered. Check them against the code when functions change (PLAN.md point 16)."""
 
 TIPS = (
-    "Fill Selection adds something new: select an area and describe only what should appear there, e.g. \"add a red flower\". With Qwen and Flux 3 you can leave the prompt empty: the selection is filled with something neutral that blends into its surroundings. To change what is there, use Edit image. Always hide the layers of previous results before the next run.",     # W4 (user 7.12.)
-    "Fill Selection with an empty prompt (Qwen and Flux 3): the selection blends into its surroundings, e.g. to cover a stain or a scratch.",
+    "Fill Selection adds something new: select an area and describe only what should appear there, e.g. \"add a red flower\". Leave the prompt empty and the selection is filled with something neutral that blends into its surroundings. To change what is there, choose \"Edit what's there\". Always hide the layers of previous results before the next run.",     # W4 (user 7.12.)
+    "Fill Selection with an empty prompt: the selection blends into its surroundings, e.g. to cover a stain or a scratch.",
     "Remove Selection: keep the whole object inside the selection and name what to remove, e.g. \"car\".",
     "Remove Selection: if the first try doesn't work, run it a second time.",
     "Expand Image: crop outward with the Crop tool (Enter), fill the new area white, and try an empty prompt first. Expand big areas in small steps.",
     "In Multi Image Edit your PhotoCraft picture is the first image, slot 1 the second. Click the tag under a slot to put the right name into your prompt; each model counts its own way (Flux 3 starts at 0). Cut out the object in the reference image before using it.",
     "Drag a slot picture into the prompt box: its tag lands where you let go, and the text cursor shows the spot.",
     "The Describe icon on a slot picture writes a short description of it into your prompt, as its own line starting with the slot's tag (e.g. \"image 2: a red leather bag\"). Edit or delete it freely.",
-    "Fill Selection with a reference image (Qwen, Flux 2, Flux 3): put one picture in the slot under the prompt and say what to do with it, e.g. \"place the cup from image 2 on the table\" (type @ to pick its name). The object lands inside your selection.",     # FR3 (7.12.), replaces Insert reference
+    "Fill Selection with a reference image (Qwen, Flux 2, Flux 3, Ideogram 4.6): put one picture in the slot under the prompt and say what to do with it, e.g. \"place the cup from image 2 on the table\" (type @ to pick its name). The object lands inside your selection.",     # FR3 (7.12.), replaces Insert reference
     "Edit, tab Sketch to image: choose a style under Prompt Templates and replace SUBJECT in the prompt. Tab Scribble on photo: scribble in bright red or green, or on a layer of its own; only that place changes.",
     "Edge feather softens the seam, in % of the selection's shorter side. It shows up with the soft layer mask (Fill, Remove); 0 = hard edge.",
     "\"Show feather\" paints the blend area red in PhotoCraft (Quick Mask). Click it again, or Generate, to get your selection back.",

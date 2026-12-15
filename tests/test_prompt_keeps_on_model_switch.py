@@ -52,6 +52,10 @@ def main():
                 # multi_edit loop, since Ming follows it, 30.11.): the text before it waits aside (24.11.)
                 assert text() == "" and app._away_prompt == TEXT, (mode, a, b, text())
                 continue
+            if app._picture_only():
+                # the new model takes no prompt (Kandinsky, 15.12.): the field is off, the text waits aside
+                assert text() == "" and app._away_prompt == TEXT, (mode, a, b, text())
+                continue
             assert text() == TEXT, (mode, a, b, text())
     for seq in triples(keys):                                # three clicks in a row, also over a Text-to-image-only model
         ra.go(app, "qwen", "edit")
@@ -60,6 +64,10 @@ def main():
         for k in seq:
             app.v_model.set(k)
             app._on_model()
+            if app.v_mode.get() == "upscale":
+                # over Kandinsky (Upscale only, 15.12.) the window stays in Upscale: its own text or none, yours waits aside
+                assert "kandinsky" in seq and app._away_prompt == TEXT and text() != TEXT, (seq, k, text())
+                continue
             assert text() == TEXT, (seq, k, text())
     # the user's steps 13.11.: Edit image, Fibo, a style from the Styles menu, then Flux 3: the style text stays
     # (styles count as stock text for a function change, but not for a model change inside the function)

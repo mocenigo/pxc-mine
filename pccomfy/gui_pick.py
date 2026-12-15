@@ -1,6 +1,6 @@
 """The Cut out window (user 30.11.: the scissors and Pick object in one window, the tabs BiRefNet, RMBG-2.0, SAM 3,
 RMBG-3.0; docs/plan/rmbg3.md). The background removers cut out the main object of the area after Compute (RMBG-3.0 with
-an optional note); the SAM 3 tab is Pick object (user 25.11.; docs/plan/sam3-klick.md), in which a click on a thing
+an optional note); the SAM 3 tab is Pick object (user 25.11.; docs/archiv/sam3-klick.md), in which a click on a thing
 selects it. Left click adds what is under it, right click takes it away (choice 1A), a word in
 Find finds what it names; the blue overlay is SAM 3's mask after each click, "Use as selection" makes it the selection in
 PhotoCraft (it replaces the one there, choice 4A; PxC's Undo brings that back). The click logic is pccomfy/sampick.py, the

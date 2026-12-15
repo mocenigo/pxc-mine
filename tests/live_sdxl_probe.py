@@ -5,7 +5,7 @@ The graph is built by the real code: the window's standard request for SDXL Text
 the checkpoint's preset values as the window sets them (sdxl.start_values / sdxl.run_settings with the models folder, so the
 suggestion reads the file header), then Bridge._plan and Bridge._graph. Part "a" is PxC as it is; part "b" varies one thing at a
 time (prediction auto / v-prediction with and without zsnr, clip skip, sampler, CFG, RescaleCFG, a tag prompt) to find what
-works. No checkpoint names in here (docs/plan/sdxl-varianten.md): they come on the command line by role.
+works. No checkpoint names in here (docs/archiv/sdxl-varianten.md): they come on the command line by role.
 
     python tests\\live_sdxl_probe.py plan --ckpt v=<file> --ckpt e=<file> --ckpt r=<file>
     python tests\\live_sdxl_probe.py run  --ckpt ... [--only a] [--into <folder>] [--dry]

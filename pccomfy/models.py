@@ -10,6 +10,8 @@ import os
 
 from dataclasses import dataclass, field
 
+from . import kandinsky
+
 PLACEHOLDER = "<DESCRIBE THE IMAGE>"
 
 
@@ -27,6 +29,9 @@ class Mode:
     describe: bool = False          # Expand with Krea 2 / MOSS: a prompt is required, the Describe button under the field writes one
     steps_tip: str = ""             # the tooltip of the Steps field in this mode ("" = none)
     max_scale: float = 0.0          # Upscale: the largest factor this model is offered for (0 = all four; the others are greyed out)
+    scales: tuple = ()              # Upscale: only exactly these factors are offered (Kandinsky); () = see max_scale
+    picture_only: bool = False      # the model takes the picture and nothing else: no prompt, seed, steps, LoRA or Mix, and one
+                                    # result per run, because the same picture gives the same result (Kandinsky, 15.12.)
     stage_row: bool = False         # Upscale: its stages sit in one row between "Upscale factor" and "Refine" (grey while Refine is on)
     fill_box: bool = False          # Fill (Flux 3): the selection is the layout box <obj_1> in the crop, no red mark (bridge.BOX_FILL_PROMPT; Fill round 5)
     ref_scribble: bool = True       # Scribble on photo: the tab "Scribble with reference" is offered (with a tag_style);
@@ -37,7 +42,23 @@ class Mode:
                                     # into the selection (scribble.change_mask); Qwen (user 21.11.: it drew larger, the mask cut it off)
     fill_flat: bool = False         # Fill with a text (Ideogram 4.6, user 10.12.): the selection goes out flat like Fill with an
     #                                 empty field, no red outline (it was left in the picture); bridge.FILL_FLAT_PROMPT
-    fill_empty: str = ""            # Fill with an empty field (user 7.12.): "flat" (Qwen) or "denoise" (Flux 3), the two ways to blend
+    fill_edge_strips: bool = False  # Fill with an empty field near the picture edge: way ST, sharp strips of the picture outside
+    #                                 (Ideogram 4.6, G85 user 14.12.; Qwen only after its own probe; bridge.FILL_STRIP)
+    fill_ways: bool = False         # Fill Selection: the two buttons "Add something new" / "Edit what's there", only
+    #                                 for models probed with both (user 14.12.: "nur für modelle, mit denen es bereits getestet
+    #                                 wurde und funktioniert"); off = Fill as before 12.12.: the field always shown, a text inserts
+    fill_add_box: bool = False      # Fill "Add something new" with a text runs way K (Ideogram 4.6, user 13.12.): an Edit of a
+    #                                 crop 2x around the selection with the box in PxC's own caption, Magic Prompt off (bridge.FILL_K_*)
+    fill_edit_ref: bool = False     # Fill "Edit what's there" with a reference image runs way E1 (Ideogram 4.6, round 2 13.12.:
+    #                                 14 of 14 good; Qwen, Flux 2, Flux 3 since probe F1 14.12., user: "E1 für alle 3 modelle einbauen"): no mark, the sentence as it is, the image goes along (bridge.fill_e1_prompt)
+    fill_edit_writer: bool = False  # Fill "Edit what's there": the prompt writer always runs (Ideogram 4.6's Magic Prompt, user 12.12.:
+    #                                 the probes P3 and real Fill failed without it)
+    fill_empty: str = ""            # Fill with an empty field (user 7.12.): "flat" (Qwen) or "denoise" (Flux 3), the two ways to blend;
+    #                                 "black" (Flux 2, G85 user 14.12.): the selection painted black, "replace the black" (bridge)
+    blend_blur: bool = False        # "flat" with the selection strongly blurred instead of one colour (Fibo, G85 user 14.12.: 12 of 12)
+    blend_grey: bool = False        # "flat" as way M3 (MiniMax, 15.12.: 12 of 12): the selection mid grey, no red outline, the
+    #                                 outpaint LoRA's graph and sentence, and a noise mask: only the selection is drawn anew
+    fill_fix: bool = False          # Fill "Add something new": the shift and tone fix of Remove (MiniMax, user 15.12., way AK)
     blend_outside: bool = False     # Fill with an empty field, "denoise" (Flux 3): the soft edge outside the selection like Qwen's
                                     # (user 8.12.: "die weiche kante bei flux 3 auch wie bei qwen machen ... auf jeden fall
                                     # umkehrbar"); False = the edge from 10 % inside (imaging.blend_mask, till 8.12.)
@@ -62,6 +83,8 @@ class Model:
                                     # (user 29.10.: Fibo on, the others off; the A/B checkbox was removed 1.11., Qwen fixed off)
     preview: str = "taesd"          # live preview method sent with each prompt: "taesd" (the model's TAE file in vae_approx, else
                                     # ComfyUI's latent2rgb colours) or "latent2rgb" (never loads a TAE file)
+    enhance: bool = True            # "Enhance my Prompt with LLM" is offered; MiniMax off (user 15.12.: its writer often used up
+                                    # its tokens thinking and wrote nothing; docs/plan/minimax-schreiber.md, back after the probe)
     negative: bool = False          # the "Negative prompt" field under the prompt (Custom model, per model file, 3.12.)
     chip_word: str = ""             # the model chip adds this for our own file ("Z-Image Turbo"); a variant adds its own
                                     # (variants.Variant.chip_word, "Z-Image Base"); the settings and the model list keep the label
@@ -100,8 +123,9 @@ FIBO_REFINE = "relight the scene to natural lighting"   # Fibo Refine's old prom
 # Fill and Remove (G35, user 7.12.): no tip line under the prompt, the grey placeholder in the empty field is the tip, the same
 # scheme for both: what to do with the selection, in a few words. (Fill Selection will get three forms later: empty = blend in,
 # a text = the object from the text, text + reference = the object from the reference; the placeholder follows the form.)
-FILL_PLACEHOLDER = "Describe what to add (e.g. “a red flower”)"   # Fill without a blend-in: Flux 2, Fibo; user 7.12. (G35)
-FILL_EMPTY_PLACEHOLDER = "Describe what to add, or leave empty to blend in"   # Fill with Qwen and Flux 3 (user 7.12.)
+FILL_EMPTY_PLACEHOLDER = "Describe what to add, or leave empty to blend in"   # Fill "Add something new" (user 7.12., 15.12.)
+FILL_EDIT_PLACEHOLDER = "Describe what to change (e.g. “make the table marble”)"     # Fill "Edit what's there" (user 15.12.)
+FILL_EDIT_NEED_PROMPT = "Describe what to change."       # ... with an empty field: no run (user 15.12.: b)
 REMOVE_PLACEHOLDER = "Name what to remove (e.g. “car”)"   # grey in the empty field, Remove with remove_style; user 7.12. (G35; wraps in the field since 1.12.)
 # Multi image edit: the @ tip under the prompt (user 28.11.; it stood under the slots since 23.11., atpick.TIP is the same text)
 MULTI_EDIT_TIP = "Type @ in the prompt to pick from your reference images"
@@ -162,9 +186,15 @@ SCRIBBLE_PROMPTS = (
 # Fill Selection with a reference image (FR1, user 7.12.): one image under the prompt for these models (FR0: Qwen and
 # Flux 2 with the red outline, Flux 3 with the P2 sentence; not Fibo, which repaints the whole picture). With an image the
 # prompt is needed and names it by its tag; Generate waits for it.
-FILL_REF_KEYS = ("qwen", "flux2", "flux3", "ideogram46")
+FILL_REF_KEYS = ("qwen", "flux2", "flux3", "ideogram46", "minimax")      # MiniMax: user 15.12., "Ja, freischalten"
 FILL_REF_PLACEHOLDER = "Say what to do with the image, e.g. “place the cup from {tag} on the table” (type @ to pick it)"   # user 7.12. (nr. 3)
 FILL_REF_NEED_PROMPT = "Add a prompt first"       # Generate with an image and an empty field (user 7.12.)
+# the message for it (user 15.12.), the image names in the model's form (refslots.to_style)
+FILL_REF_SAY_WHAT = "Say what to do with the image, e.g. “place the vase from image 2 on the table in image 1”."
+# the same with "Edit what's there" (G99, user 15.12.: "etwas mit replace und den tags von refbild und canvasbild"): grey in the
+# empty field and as the message
+FILL_EDIT_REF_SAY_WHAT = "Describe what to change, e.g. “replace the bicycle in image 1 with the motorcycle from image 2”."
+FILL_EDIT_REF_PLACEHOLDER = FILL_EDIT_REF_SAY_WHAT.rstrip(".")
 # "Experimental" (the flask) with an image in the slot: Flux 3 only (user 7.12., "Nur bei Flux 3"); not before an image is in
 # (user 5.12.: not already when Fill Selection is chosen). The flask sits right of "Reference images", its tooltip says why.
 FILL_REF_EXPERIMENTAL_KEYS = ("flux3",)
@@ -279,7 +309,7 @@ QWEN = Model(
         "scribble": Mode("qwen-image-21-sketch.json", dict(base_res=1024, turbo=False, layer_mask="none", enhance=True), SKETCH_SCRIBBLE, SCRIBBLE_PROMPTS, SCRIBBLE_TIP, run_as="edit"),   # its own tab (plan B)
         # soft: opaque over the selection, fading out to the crop's side (Bridge: soft_layer_mask; Fill mask test round 30.10.)
         "inpaint": Mode("qwen-image-21-edit.json", dict(_SOFT, base_res=1024, context=0.4, turbo=False, feather_pct=4.0),
-                        fill_object_mask=True, fill_empty="flat"),   # the mask follows the object (user 21.11., "Mask follows object")
+                        fill_object_mask=True, fill_empty="flat", fill_ways=True, fill_edit_ref=True),   # the mask follows the object (user 21.11., "Mask follows object"); E1 probe F1 14.12.: 8 of 8
         "outpaint": Mode("qwen-image-21-edit.json", dict(base_res=1024, context=0.4, turbo=False, layer_mask="soft")),   # soft mask: only the new area (+ overlap) is returned, the original stays untouched (user 4.11.); Context 40 %
         "remove": Mode("qwen-image-21-edit.json", dict(_SOFT, base_res=1024, context=0.4, turbo=False, feather_pct=8.0), remove_text=True, remove_fix=True),
         # native 2K upscale: no upscaler node and no LoRA, 25 steps; the result is about the scale factor times the picture, up to 16 MP
@@ -304,7 +334,8 @@ FLUX2 = Model(
         "scribble": Mode("flux2-klein-sketch.json", dict(base_res=1024, layer_mask="none", enhance=True), SKETCH_SCRIBBLE, SCRIBBLE_PROMPTS, SCRIBBLE_TIP, run_as="edit"),   # its own tab (plan B)
         # Fill (user 10.11.): the way its Remove runs, the edit graph with the red outline and the start values of Remove,
         # the wording bridge.FILL_PROMPT_NATURAL (Flux Fill round 2: 8 of 8 good; docs/tests/fill-flux-ergebnis.md)
-        "inpaint": Mode("flux2-klein-edit.json", dict(_SOFT, base_res=1024, context=0.4, feather_pct=10.0)),
+        "inpaint": Mode("flux2-klein-edit.json", dict(_SOFT, base_res=1024, context=0.4, feather_pct=10.0), fill_ways=True, fill_empty="black",
+                        fill_edit_ref=True),   # way E1, probe F1 14.12.: 6 of 8 (the baobab's colours twice off)
         "remove": Mode("flux2-klein-edit.json", dict(_SOFT, base_res=1024, context=0.4, feather_pct=8.0), remove_text=True, remove_style="F", remove_fix=True),
         "outpaint": Mode("flux2-klein-edit.json", dict(base_res=1024, layer_mask="soft")),   # soft mask: only the new area is returned (user 4.11.)
         # Upscale always in tiles, no switch (user 12.11.; upscale stage round 9.11.: 2 of 3 good with tiles, 0 of 3 without;
@@ -333,7 +364,7 @@ FLUX3 = Model(
         "scribble": Mode("flux3-klein-sketch.json", dict(base_res=1536, layer_mask="none", enhance=True), SKETCH_SCRIBBLE, SCRIBBLE_PROMPTS, SCRIBBLE_TIP, run_as="edit"),   # its own tab (plan B)
         # Fill through the layout box (plan B step 4; Fill round 5, 11.11.: 16 of 16 good in the crop, "Place", user's choice):
         # the start values of its Remove, the selection's box becomes <obj_1>; no new files
-        "inpaint": Mode("flux3-klein-edit.json", dict(_SOFT, base_res=1536, context=0.4, feather_pct=10.0), fill_box=True, fill_empty="denoise", blend_outside=True),   # blend_outside: 8.12., False = back
+        "inpaint": Mode("flux3-klein-edit.json", dict(_SOFT, base_res=1536, context=0.5, feather_pct=10.0), fill_box=True, fill_empty="denoise", blend_outside=True, fill_ways=True, fill_edit_ref=True),   # blend_outside: 8.12., False = back; E1 probe F1 14.12.: 8 of 8
         "remove": Mode("flux3-klein-edit.json", dict(_SOFT, base_res=1536, context=0.4, feather_pct=8.0), remove_text=True, remove_style="E", remove_fix=True),
         # Expand: its own graph with ausboss' outpaint LoRA (29.10., after Pixaroma's "14. Flux 3 Klein - Outpaint"; without
         # it Flux 3 slid or zoomed the picture instead of filling the margin): grey margin, ~1 megapixel, Context 1.0 (confirmed 4.11.)
@@ -419,7 +450,7 @@ FIBO = Model(
         # starts on (best at 1.5x and 2x), "Tiles" is a second stage that excludes it; above 3 MP the result is made in tiles by itself (auto_on_above_mp)
         "upscale": Mode("fibo2-upscale.json", dict(scale=1.5, layer_mask="none", enhance=False, context=0.0), QWEN_UPSCALE_DEFAULT, max_scale=3.0,
                         stage_row=True),   # the stages in one row of the Upscale / Refine box (8.11.; Fibo first, the others after test round 2.3/1)
-        "inpaint": Mode("fibo2-edit.json", dict(base_res=1024, context=0.1, layer_mask="soft", feather_pct=10.0, enhance=False)),   # Context 0.1 chosen by the user 1.11. (was 0.4 from the test round 28.10.); Edge feather 10 % stays
+        "inpaint": Mode("fibo2-edit.json", dict(base_res=1024, context=0.1, layer_mask="soft", feather_pct=10.0, enhance=False), fill_ways=True, fill_empty="flat", blend_blur=True),   # G85: blurred (user 14.12.); Context 0.1 chosen by the user 1.11. (was 0.4 from the test round 28.10.); Edge feather 10 % stays
         "outpaint": Mode("fibo2-edit.json", dict(base_res=1024, context=1.0, layer_mask="soft", enhance=False)),   # Context 100 %: with 40 % Fibo saw mostly the white margin and drew bars (user 4.11.); soft mask: only the new area is returned
         "remove": Mode("fibo2-edit.json", dict(base_res=1024, layer_mask="soft", feather_pct=8.0, enhance=False), remove_text=True, remove_style="F", remove_fix=True),
     },
@@ -466,6 +497,12 @@ MINIMAX = Model(
         # Refine (MiniMax refine round 2: 5 of 6, docs/tests/minimax-refine-ergebnis.md); one button, no own files
         "refine": Mode("minimax-h3-image-edit.json", MINIMAX_EDIT, FLUX2_DEFAULT, run_as="edit", prompt_tip=REFINE_TIP,
                        steps_tip=MINIMAX_STEPS_TIP),
+        # Fill Selection (user 15.12., docs/plan-minimax-h3-image.md): empty field way M3 (12 of 12), "Edit what's there" way E
+        # like the other models (4 of 4), "Add something new" its own sentence (way V, 6 of 6) and the shift fix;
+        # Context 50 % (user 15.12.: "setzen den kontext bei minimax auf 50%"); the mask follows the object
+        "inpaint": Mode("minimax-h3-image-edit.json", dict(_SOFT, base_res=2048, context=0.5, feather_pct=10.0, enhance=False),
+                        steps_tip=MINIMAX_STEPS_TIP, fill_ways=True, fill_empty="flat", blend_grey=True, fill_fix=True,
+                        fill_object_mask=True, fill_edit_ref=True),   # a reference image: Add 5 of 5, Edit 13 of 14 good (15.12., bridge.MINIMAX_E1_PROMPT)
         # Expand (user 4.12.: "ohne AusBoss nodes testen"; docs/plan-minimax-h3-image.md): ausboss' outpaint LoRA at 1.0 as
         # in Flux 3 Expand, the bridge pads the margin grey itself (no AusBoss pad/stitch nodes), ~4 MP (the LoRA drifts
         # above), Context 1.0, soft mask: only the new area comes back
@@ -480,9 +517,9 @@ MINIMAX = Model(
     max_refs=6, tag_style="<Picture {n}>", ref_side=2048,   # references at 2048 px (probe 14.11.: 1024 put the jacket on the child too)
     # live preview without the TAE file (11.11.): an older 2D taeh3.safetensors in vae_approx is not recognised by ComfyUI 0.45,
     # its preview then stops KSampler ("'NoneType' object has no attribute 'show_progress_bar'"); latent2rgb never loads it
-    preview="latent2rgb")   # <Picture 1> is the picture, the references follow (<Picture 2> ...)
+    preview="latent2rgb", enhance=False)   # <Picture 1> is the picture, the references follow (<Picture 2> ...)
 
-# Ming Image 0.2 Design (MI2, user 30.11.; docs/plan/ming-image.md): a design model (posters, UI, text in the picture), core
+# Ming Image 0.2 Design (MI2, user 30.11.; docs/archiv/ming-image.md): a design model (posters, UI, text in the picture), core
 # nodes only. The graphs follow the official templates as probed on PC B (MI1, 6 of 6 good): 12 steps simple, ModelSamplingFlux
 # 1.15 / 0.5, no CFG; Text to image euler (Text to image only since 5.12.). Up to 1 MP (user
 # 30.11.: "bis 1 MP, später testen ob mehr sinnvoll"), no prompt writer yet (user 30.11.: "erst ohne").
@@ -502,7 +539,7 @@ MING = Model(
     ),   # the model files this tab needs (details per mode: manifest.py)
     preview="latent2rgb")   # no TAE file for its VAE; ComfyUI has latent2rgb colours for Ming
 
-# Z-Image Turbo (ZI2, user 3.12.; docs/plan/z-image.md): Tongyi-MAI's 6B model distilled to 8 steps without CFG, core nodes
+# Z-Image Turbo (ZI2, user 3.12.; docs/archiv/z-image.md): Tongyi-MAI's 6B model distilled to 8 steps without CFG, core nodes
 # only, Text to image only (Z-Image-Edit is not out yet). The graph follows ComfyUI's template as probed on PC B (ZI1):
 # ModelSamplingAuraFlow shift 3, KSampler 8 steps res_multistep simple, CFG 1 with an empty negative (the CFG field is grey,
 # user 3.12.). Text encoder qwen_3_4b fp8_mixed (user 3.12.: "fp8", as good as bf16 in ZI1), the Flux 1 VAE ae. Start
@@ -564,9 +601,12 @@ IDEOGRAM46 = Model(
         "txt2img": Mode("ideogram46-t2i.json", dict(native=True, base_res=1024, layer_mask="none"), prompt_tip=T2I_TIP),
         "edit": Mode("ideogram46-edit.json", dict(base_res=1024, layer_mask="none"), prompt_tip=EDIT_TIP),
         # Fill Selection (user 9.12.: "Flux 3 + leeres Feld"): the Edit graph on the crop with the red outline, Flux 3's values
-        # (1536, Context 0.4, Edge feather 10 %; not its box <obj_1>, a Flux 3 syntax), an empty field blends in flat like Qwen
+        # (1536, Edge feather 10 %; Context 0.5 since 15.12., way K's crop, user: A; not its box <obj_1>, a Flux 3 syntax), an empty field blends in flat like Qwen
         # (Flux 3's denoise blend needs its own graph); probe 9.12.: 5 of 5 objects good, the empty field clean
-        "inpaint": Mode("ideogram46-edit.json", dict(_SOFT, base_res=1536, context=0.4, feather_pct=10.0), fill_empty="flat", fill_flat=True),
+        "inpaint": Mode("ideogram46-edit.json", dict(_SOFT, base_res=1536, context=0.5, feather_pct=10.0), fill_empty="flat", fill_flat=True, fill_edge_strips=True,
+                        fill_edit_writer=True, fill_ways=True,
+                        fill_add_box=True, fill_edit_ref=True),   # way K on "Add something new" (user 13.12.: "A für ideogram bauen wir es ein")
+        #                                             Magic Prompt for "Edit what's there" (user 12.12.: "1 passt")
         # Layout to Image (user 9.12.: "Ja, einbauen"): the KJNodes builder's JSON goes into the encoder as it is (Magic Prompt
         # off, as the model card's hand-written captions); probe 9.12.: boxes and text kept, 27 s against 66-72 s for Ideogram 4
         "layout": Mode("ideogram46-layout.json", dict(native=True, base_res=1024, layer_mask="none"),
@@ -586,7 +626,25 @@ IDEOGRAM46 = Model(
     ),   # the model files this tab needs (details per mode: manifest.py)
     max_refs=3, tag_style="image {n}", preview="latent2rgb")
 
-# SDXL (SX3, user 30.11.; docs/plan/sdxl-varianten.md): any SDXL checkpoint the user has, Text to image only (with the Denoise
+# Kandinsky ImageSR 2.0 (user 15.12.: a model of its own for Upscale and, at 1x, Refine Image, no step before another model;
+# docs/plan/kandinsky-sr.md). One step, no prompt and no seed: the window shows the factor and Creativity. Nodes, files and
+# factors: kandinsky.py. No live preview: the pack sends none.
+KANDINSKY_TIP = "Needs no prompt: it works from the picture alone."
+KANDINSKY = Model(
+    kandinsky.KEY, kandinsky.LABEL,
+    {
+        "upscale": Mode("kandinsky-imagesr-upscale.json",
+                        dict(scale=kandinsky.SCALE_START, creativity=kandinsky.CREATIVITY_START, layer_mask="none", enhance=False, context=0.0),
+                        prompt_tip=KANDINSKY_TIP, scales=kandinsky.SCALES, picture_only=True),
+        # the same graph at x1: the bridge runs Refine at factor 1 (user 15.12. evening: "das sollte gehen auf 1x")
+        "refine": Mode("kandinsky-imagesr-upscale.json",
+                       dict(creativity=kandinsky.CREATIVITY_START, layer_mask="none", enhance=False, context=0.0),
+                       prompt_tip=KANDINSKY_TIP, picture_only=True),
+    },
+    requires=(kandinsky.STANDARD, *kandinsky.BUNDLE_FILES),   # the model files this tab needs (details per mode: manifest.py)
+    preview="latent2rgb")
+
+# SDXL (SX3, user 30.11.; docs/archiv/sdxl-varianten.md): any SDXL checkpoint the user has, Text to image only (with the Denoise
 # of Text to image). No fixed files: it is free as soon as one SDXL checkpoint is found and not hidden (an exception to the
 # standard-files rule, user 29.11.; inventory.tab_status). Start values in workflows/sdxl-t2i.json: dpmpp_2m / karras, 30 steps,
 # CFG 5, an empty negative; the size snaps to the SDXL list (pc_sizes). No prompt writer (user 30.11.), the Text to image
@@ -601,7 +659,7 @@ SDXL = Model(
     requires=(),        # no fixed files: any SDXL checkpoint (pccomfy/sdxl.py)
     preview="taesd",
     negative=True)      # kept per checkpoint (gui_sdxl.py)
-ALL_MODELS = [FLUX3, FLUX2, QWEN, FIBO, KREA2, MOSS, MINIMAX, MING, ZIMAGE, IDEOGRAM, IDEOGRAM46, SDXL]   # the order of the tabs
+ALL_MODELS = [FLUX3, FLUX2, QWEN, FIBO, KREA2, MOSS, MINIMAX, MING, ZIMAGE, IDEOGRAM, IDEOGRAM46, KANDINSKY, SDXL]   # the order of the tabs
 # built, but not in the window of a release yet (user 8.12. late, choice A: "ming image hat noch nicht das volle potential für
 # das release 1.3.0, das blenden wir im plugin aus"); PCCOMFY_SHOW_HIDDEN=1 at the start shows them, to keep working on them
 RELEASE_HIDDEN = ("ming",)
@@ -620,7 +678,8 @@ BY_KEY = {m.key: m for m in MODELS + PENDING}
 STOCK_PROMPTS.update(ref_scribble_text(m.tag_style) for m in MODELS if m.tag_style)
 
 SHORT = {"flux3": "Flux 3", "flux2": "Flux 2", "qwen": "Qwen Image 2.1", "fibo": "Fibo", "krea2": "Krea 2", "moss": "MOSS",
-         "minimax": "MiniMax", "ming": "Ming", "zimage": "Z-Image", "ideogram": "Ideogram", "ideogram46": "Ideogram 4.6", "sdxl": "Your models"}
+         "minimax": "MiniMax", "ming": "Ming", "zimage": "Z-Image", "ideogram": "Ideogram", "ideogram46": "Ideogram 4.6",
+         kandinsky.KEY: "Kandinsky", "sdxl": "Your models"}
 
 
 def model_for_workflow(name: str) -> Model | None:

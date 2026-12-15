@@ -54,10 +54,52 @@ def error(*a, **k):
 
 def test_models():
     assert {k: m.modes["inpaint"].fill_empty for k, m in models.BY_KEY.items() if "inpaint" in m.modes
-            and m.modes["inpaint"].fill_empty} == {"qwen": "flat", "flux3": "denoise", "ideogram46": "flat"}   # Ideogram 4.6 (user 9.12.)
-    for key in ("fibo", "flux2"):
-        e = error(key)
-        assert "needs a text" in e and "Qwen" in e and "Flux 3" in e and "Remove Selection" in e, e
+            and m.modes["inpaint"].fill_empty} == {"qwen": "flat", "flux3": "denoise", "ideogram46": "flat",    # Ideogram 4.6 (user 9.12.)
+                                                   "flux2": "black", "fibo": "flat",                     # G85 (user 14.12.)
+                                                   "minimax": "flat"}                                   # way M3 (15.12.)
+    assert [k for k, m in models.BY_KEY.items() if "inpaint" in m.modes and m.modes["inpaint"].blend_blur] == ["fibo"]
+
+
+def test_flux2_black():
+    """G85 (user 14.12.): Flux 2 with an empty field runs as "Edit what's there" with "replace the black" on the picture
+    with the selection painted black and the selection grown by 10 % of its shorter side; no red mark, no writer."""
+    b, res, said = run("flux2", enhance=True)
+    sent = texts(b.comfy.graphs[0])
+    assert any(t == bridge.FILL_BLACK_PROMPT or t.endswith(" " + bridge.FILL_BLACK_PROMPT) for t in sent), sent
+    assert not any(w in t for t in sent for w in ("red rectangle", "red outline", "flat colour", "blurred")), sent
+    assert b.last_plan["req"].fill_black and b.last_plan["req"].fill_plain and not b.last_plan["req"].enhance
+    im = next(v for k, v in b.comfy.uploads.items() if k.endswith("-image.png")).convert("RGB")
+    mid = np.asarray(im.crop((im.width * 45 // 100, im.height * 45 // 100, im.width * 55 // 100, im.height * 55 // 100)))
+    assert mid.max() < 10, mid.max()                     # the selection is black, the yellow block is gone
+    # the helper: black inside, the mask grown by 10 % of the shorter side
+    pic = Image.new("RGB", (200, 100), (200, 200, 200))
+    sel = Image.new("L", (200, 100), 0)
+    ImageDraw.Draw(sel).rectangle((50, 25, 149, 74), fill=255)          # 100 x 50
+    out, grown = imaging.black_area(pic, sel, bridge.FILL_BLACK_GROW)
+    assert out.getpixel((100, 50)) == (0, 0, 0) and out.getpixel((45, 50)) == (200, 200, 200)
+    gb = imaging.mask_bbox(grown, 127)
+    assert (gb.x, gb.y, gb.w, gb.h) == (45, 20, 110, 60), gb
+    # with a text Flux 2 is unchanged: the text goes, nothing black
+    b2, _, _ = run("flux2", "a red ball")
+    assert not b2.last_plan["req"].fill_black and not any(bridge.FILL_BLACK_PROMPT == t for t in texts(b2.comfy.graphs[0]))
+
+
+def test_fibo_blur():
+    """G85 (user 14.12.): Fibo with an empty field: the selection blurred (no flat colour), the red outline and the
+    "blurred" sentence for every variant."""
+    b, res, said = run("fibo", variants=2, blend_blur=True)
+    plain = bridge.BLEND_BLUR_PROMPT.format(shape="rectangle")
+    for g in b.comfy.graphs:
+        assert any(t.endswith(plain) or t == plain for t in texts(g)), texts(g)
+    im = next(v for k, v in b.comfy.uploads.items() if k.endswith("-image.png")).convert("RGB")
+    a = np.asarray(im.crop((im.width * 45 // 100, im.height * 45 // 100, im.width * 55 // 100, im.height * 55 // 100))).astype(int)
+    assert not T.has_yellow(Image.fromarray(a.astype("uint8"))), "the yellow block is blurred away"
+    pic = Image.new("RGB", (200, 200), (0, 0, 255))
+    ImageDraw.Draw(pic).rectangle((0, 0, 99, 199), fill=(255, 0, 0))
+    sel = Image.new("L", (200, 200), 0)
+    ImageDraw.Draw(sel).rectangle((70, 70, 129, 129), fill=255)
+    got = np.asarray(imaging.blurred_area(pic, sel)).astype(int)
+    assert len({tuple(v) for v in got[90:110, 90:110].reshape(-1, 3)}) > 5      # colours of the surroundings, not one flat colour
 
 
 def test_qwen():
@@ -183,6 +225,38 @@ def test_ideogram46_text():
     assert any("red rectangle" in t for t in texts(q.comfy.graphs[0]))
 
 
+def test_fill_plain():
+    # way P3 behind a switch (user 12.12.: "ich möchte nicht vorschnell werte ändern", then "Ja, so machen"): every model
+    # gets the typed sentence as it is, no red outline, no <obj_1>, no flat area; the layer covers the selection
+    import os
+    old = os.environ.pop(bridge.FILL_PLAIN_ENV, None)
+    assert not bridge.fill_plain_on()
+    os.environ[bridge.FILL_PLAIN_ENV] = "1"
+    assert bridge.fill_plain_on()
+    os.environ.pop(bridge.FILL_PLAIN_ENV)
+    if old is not None:
+        os.environ[bridge.FILL_PLAIN_ENV] = old
+    said = "Make the table marble."
+    for key in WF:
+        spec = models.BY_KEY[key].modes["inpaint"]
+        b, res, _ = run(key, said, fill_plain=True, fill_flat=spec.fill_flat)
+        sent = texts(b.comfy.graphs[0])
+        assert any(t == said or t.endswith("> " + said) for t in sent), (key, sent)     # Qwen puts <image1> in front
+        assert not any(w in t for t in sent for w in ("red rectangle", "red outline", "red ellipse", "<obj_1>", "flat colour")), (key, sent)
+        im = next(v for k, v in b.comfy.uploads.items() if k.endswith("-image.png")).convert("RGB")
+        a = np.asarray(im).astype(int)
+        assert not ((a[..., 0] > 200) & (a[..., 1] < 60) & (a[..., 2] < 60)).any(), key      # no red line
+        assert T.has_yellow(im.crop((im.width * 45 // 100, im.height * 45 // 100, im.width * 55 // 100, im.height * 55 // 100))), key   # not emptied
+        assert len(res["layers"]) == 1, key
+    # the switch off: the old ways stay (Qwen's outline, Flux 3's box, Ideogram's flat area)
+    q, _, _ = run("qwen", said)
+    assert any("red rectangle" in t for t in texts(q.comfy.graphs[0]))
+    f, _, _ = run("flux3", said)
+    assert any("<obj_1>" in t for t in texts(f.comfy.graphs[0]))
+    i, _, _ = run("ideogram46", said, fill_flat=True)
+    assert bridge.fill_flat_prompt(said) in texts(i.comfy.graphs[0])
+
+
 def test_request():
     req = Request(mode="inpaint", fill_empty="flat", fill_object=True)
     out = bridge.blend_request(req)
@@ -190,10 +264,10 @@ def test_request():
     assert not out.native      # "Send canvas in original size" off stays off (user 7.12.), on keeps its limit
     on = bridge.blend_request(Request(mode="inpaint", fill_empty="flat", native=True, native_mp=2.0))
     assert on.native and on.native_mp == 2.0
-    # Flux 3 (way F, user 8.12.): Context 0.5, the Text to image graph
-    f3 = bridge.blend_request(Request(mode="inpaint", fill_empty="denoise",
+    # Flux 3 (way F, user 8.12.): the Text to image graph; Context follows the slider, start 50 % (user 15.12.)
+    f3 = bridge.blend_request(Request(mode="inpaint", fill_empty="denoise", context=0.8,
                                       workflow=str(T.ROOT / "workflows" / "flux3-klein-edit.json")))
-    assert f3.context == bridge.BLEND_CONTEXT == 0.5
+    assert f3.context == 0.8 and models.BY_KEY["flux3"].modes["inpaint"].settings["context"] == 0.5
     assert f3.workflow.endswith("flux3-klein-t2i.json")
     assert not bridge.is_blend(Request(mode="inpaint", fill_empty="flat", remove=True))
     assert not bridge.is_blend(Request(mode="inpaint", fill_empty="flat", params=workflows.GenParams(prompt="x")))

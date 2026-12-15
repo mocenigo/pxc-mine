@@ -196,6 +196,23 @@ class PromptMixin:
         except (AttributeError, TypeError, ValueError, tk.TclError):
             return NEG_LINES
 
+    def _show_prompt_box(self):
+        """A model that takes only the picture (Kandinsky) has no prompt box at all: the field with its icons (Styles, Save,
+        bin) and the strip that resizes it are gone (user 15.12.: "es soll keine promptbox sichtbar sein"); the tip stays."""
+        want = not self._picture_only()
+        try:
+            if want == bool(self.f_prompt.winfo_manager()):
+                return
+            if want:
+                self.f_prompt.pack(fill="x", padx=10, after=self.f_ptop)
+                self.grip.pack(fill="x", padx=10, pady=(1, 0), after=self.f_prompt)
+                self._fit_grip()             # as wide as the field again, without the icon column
+            else:
+                self.f_prompt.pack_forget()
+                self.grip.pack_forget()
+        except (tk.TclError, AttributeError):
+            pass                     # the stubbed Tk of the tests
+
     def _update_prompt_hint(self):
         """The prompt field turns orange with a hint under it: Expand (an empty prompt often fills best), and the modes whose
         prompt starts with the workflow's own text (Upscale / Refine: describe the image in front of it)."""
@@ -220,7 +237,7 @@ class PromptMixin:
         # no blue frame round the field any more, with a tip or in focus (user 20.11.): the tip under it says it
         if on:
             self.lbl_hint.configure(text=text)
-            self.f_hint.pack(fill="x", padx=10, after=self.grip)      # the text with its info icon (gui.py)
+            self.f_hint.pack(fill="x", padx=10, after=self.f_ptop if self._picture_only() else self.grip)      # the text with its info icon (gui.py)
         else:
             self.f_hint.pack_forget()
         b = getattr(self, "b_describe", None)
@@ -386,7 +403,16 @@ class PromptMixin:
     def _enhance_fixed(self) -> bool:
         """Ideogram Text to image: its writer always runs, so "Enhance my Prompt with LLM" is shown ticked and cannot be
         switched off, with "Reroll prompt" and "Reroll every run" always beside it (user 9.12.). Not Sketch / Scribble."""
-        return self._writer_always_mode() and self.v_mode.get() not in ("sketch", "scribble")
+        return (self._writer_always_mode() and self.v_mode.get() not in ("sketch", "scribble")) or self._fill_edit_writer()
+
+    def _fill_edit_writer(self) -> bool:
+        """Fill "Edit what's there" with a model whose writer must run there (models.Mode.fill_edit_writer; Ideogram 4.6's
+        Magic Prompt, user 12.12.): Enhance shown ticked and grey like Ideogram Text to image."""
+        if self.v_mode.get() != "inpaint" or not (hasattr(self, "fill_way_edit") and self.fill_way_edit()):
+            return False
+        m = self._model()
+        spec = m.modes.get("inpaint") if m else None
+        return bool(spec is not None and getattr(spec, "fill_edit_writer", False))
 
     def _sync_enhance_fixed(self):
         """The Enhance tick on its own always-on variable and greyed out while _enhance_fixed, else back on v_enhance (the
@@ -396,11 +422,18 @@ class PromptMixin:
             return
         if not hasattr(self, "v_enhance_fixed"):
             self.v_enhance_fixed = tk.BooleanVar(value=True)
+        if not hasattr(self, "v_enhance_off"):
+            self.v_enhance_off = tk.BooleanVar(value=False)
         try:
             if self._enhance_fixed():
                 cb.configure(variable=self.v_enhance_fixed, state="disabled")
-                self.tt_enhance.text = ENHANCE_FIXED_TIP
-            elif str(cb.cget("variable")) == str(self.v_enhance_fixed):
+                self.tt_enhance.text = FILL_EDIT_FIXED_TIP if self._fill_edit_writer() else ENHANCE_FIXED_TIP
+            elif hasattr(self, "fill_way_k") and self.fill_way_k():
+                # way K (Ideogram 4.6 "Add something new", user 14.12.: "dann B"): shown unticked and grey, the counterpart
+                # of "Edit what's there" (ticked and grey); PxC writes the caption with the box itself
+                cb.configure(variable=self.v_enhance_off, state="disabled")
+                self.tt_enhance.text = FILL_K_OFF_TIP
+            elif str(cb.cget("variable")) in (str(self.v_enhance_fixed), str(self.v_enhance_off)):
                 cb.configure(variable=self.v_enhance, state="normal")
         except tk.TclError:
             pass
@@ -419,7 +452,9 @@ class PromptMixin:
     def _reroll_wanted(self) -> bool:
         """"Reroll prompt" (user 18.11., choice A): wherever the "Enhance my Prompt with LLM" row is shown (MiniMax too), while
         Enhance is ticked, and only when the writer samples (Fibo's takes the likeliest words: a new seed would change nothing).
-        Sketch and Scribble: whenever their writer runs (_writer_only, user 25.11.)."""
+        Sketch and Scribble: whenever their writer runs (_writer_only, user 25.11.). Not on way K (Magic Prompt off there)."""
+        if hasattr(self, "fill_way_k") and self.fill_way_k():
+            return False
         if self._writer_only() or self._enhance_fixed():
             return True
         if not (self._llm_row_wanted() and bool(self.v_enhance.get())):
@@ -609,6 +644,7 @@ class PromptMixin:
             pass
 
     def _prompt_placeholder(self, focused: bool | None = None):
+        from .gui_common import PANEL
         t = self.t_prompt
         word = models.SKETCH_PLACEHOLDER if self.v_mode.get() == "sketch" else "Prompt"    # Sketch to image: plan B, 10.11.
         if self.v_mode.get() == "layout":       # the prompt is written in the Layout window (user 1.12.)
@@ -619,17 +655,21 @@ class PromptMixin:
             spec = m.modes.get("remove") if m else None
             if spec is not None and spec.remove_text:
                 word = models.REMOVE_PLACEHOLDER
-        if self.v_mode.get() == "inpaint":      # Fill with an empty field blends in (user 7.12.): Qwen and Flux 3 only
+        if self.v_mode.get() == "inpaint":      # Fill with an empty field blends in (user 7.12.), not on Edit (15.12.)
             m = self._model()
             spec = m.modes.get("inpaint") if m else None
             fill_ref = getattr(self, "_fill_ref_image", None)
             if fill_ref is not None and fill_ref():     # an image in Fill's slot (FR1, user 7.12.): the tag in the model's form
                 from . import refslots
-                word = models.FILL_REF_PLACEHOLDER.format(tag=refslots.to_style("image 2", (m.tag_style if m else "") or ""))
+                style = (m.tag_style if m else "") or ""
+                if hasattr(self, "fill_way_edit") and self.fill_way_edit():      # its own example with both images (G99)
+                    word = refslots.to_style(models.FILL_EDIT_REF_PLACEHOLDER, style)
+                else:
+                    word = models.FILL_REF_PLACEHOLDER.format(tag=refslots.to_style("image 2", style))
+            elif hasattr(self, "fill_way_edit") and self.fill_way_edit():
+                word = models.FILL_EDIT_PLACEHOLDER
             elif spec is not None and spec.fill_empty:
                 word = models.FILL_EMPTY_PLACEHOLDER
-            elif spec is not None:
-                word = models.FILL_PLACEHOLDER      # Flux 2, Fibo: a text is needed (G35)
         if self._ph.cget("text") != word:
             self._ph.configure(text=word)
         try:
@@ -638,7 +678,11 @@ class PromptMixin:
             empty = not t.get("1.0", "end-1c")
         except (tk.TclError, KeyError):
             return
-        want = empty and not focused
+        # a field that is off (Kandinsky, Remove without a name) looks off: no word in it, the colour of the window (user 15.12.)
+        off = str(t.cget("state")) == "disabled"
+        if str(t.cget("bg")) != (BG if off else PANEL):
+            t.configure(bg=BG if off else PANEL, cursor="arrow" if off else "xterm")
+        want = empty and not focused and not off
         if want and not self._ph_on:
             self._ph.place(x=0, y=0)       # Tk's place counts from inside the Text's border AND its padx / pady: 0, 0 is where typed text starts
             self._ph_on = True
@@ -671,6 +715,14 @@ class PromptMixin:
                 b.configure(text=models.FILL_REF_NEED_PROMPT, state="disabled", width=0)
             elif not want and now == models.FILL_REF_NEED_PROMPT:
                 b.configure(text="Generate", state="normal", width=GO_WIDTH_CH)
+        except (tk.TclError, AttributeError):
+            pass
+
+    def _fill_ref_grey_click(self):
+        """A click on the grey "Add a prompt first" (a grey ttk button calls no command): the status line says what to write."""
+        try:
+            if str(self.b_go.cget("text")) == models.FILL_REF_NEED_PROMPT and self._fill_ref_waiting():
+                self._status(self._fill_ref_say_what(), error=True)
         except (tk.TclError, AttributeError):
             pass
 
@@ -1252,7 +1304,7 @@ class PromptMixin:
         t.focus_set()
 
     def _sync_prompt_field(self, mode: str):
-        """Remove object ignores the text: the field is emptied and greyed out, the typed text comes back afterwards.
+        """Remove object and a model without a prompt (Kandinsky) ignore the text: the field is emptied and greyed out, the typed text comes back afterwards.
         Layout to Image: the field keeps its text, which is the prompt of the run, and takes typing (user 1.12., after a
         first try with a grey field); it and the Layout window's prompt field write into each other."""
         t = self.t_prompt
@@ -1261,7 +1313,7 @@ class PromptMixin:
         if getattr(self, "_prompt_layout_off", False) and mode != "layout":
             self._prompt_layout_off = False
             t.configure(state="normal", fg=FG)
-        if mode == "remove" and not (spec is not None and spec.remove_text):
+        if self._prompt_off(mode, spec):
             if str(t.cget("state")) != "disabled":
                 self._prompt_kept = t.get("1.0", "end").strip()
             t.configure(state="normal")
@@ -1281,6 +1333,7 @@ class PromptMixin:
                 self._ly_main_bound = True
                 for ev in ("<KeyRelease>", "<<Paste>>", "<<Cut>>", "<<Undo>>", "<<Redo>>"):
                     t.bind(ev, lambda e: idle(t, self._ly_main_prompt_changed), add="+")
+        self._prompt_placeholder()
         self._update_styles_button()        # Styles and Save are grey while the field is off
 
     def _show_negative(self):

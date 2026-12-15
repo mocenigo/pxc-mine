@@ -3,8 +3,11 @@
 
 - the settings of a run go into the saved file (PNG text chunk, JPG/WebP EXIF) and come back out (imagemeta.py);
 - the file name knows {model}, an automatic save ends in "-pxc";
-- the switch "Save every image from these modes automatically" covers only Text to image and Layout to image: the window
-  sends Request.autosave only then, and the bridge writes every result with its own seed;
+- "Save every image from these modes automatically": one tick per function (user 13.12.; 4.12. one switch for Text to
+  image and Layout to image, still read from old settings): Text to Image, Layout to Image, Edit (every tab), Expand Image,
+  Refine Image, Upscale; the new ones start off. The window sends Request.autosave only for a ticked function, the bridge
+  writes every result with its own seed; a result that goes back into a crop (Edit, Expand, Refine) is saved as the whole
+  picture with it in place, a batch saves its own files only;
 - "Set to ComfyUI output folder" points the save folder at ComfyUI's "output";
 - a dropped or picked picture: "Load only the prompt" or "Load all settings" (model, function, its seed; Layout to image
   also its boxes); a picture without PxC data only gets a note.
@@ -12,6 +15,7 @@ Hidden real Tk window for the window part; PhotoCraft and ComfyUI are faked.
 
     python tests/test_save_output.py
 """
+import contextlib
 import os
 import sys
 import tempfile
@@ -53,12 +57,44 @@ def meta_checks(tmp: Path):
     # {model} in the patterns, the default carries model and function (user 4.12.)
     assert "model" in savefile.PLACEHOLDERS and "{model}" in savefile.DEFAULT_PATTERN and "{function}" in savefile.DEFAULT_PATTERN
     assert savefile.model_label("Qwen Image 2.1") == "QwenImage2.1"
-    assert savefile.AUTO_MODES == ("txt2img", "layout") and savefile.AUTO_SUFFIX == "-pxc"
+    assert savefile.AUTO_SUFFIX == "-pxc"
+    auto_checks()
+
+
+def auto_checks():
+    """The ticks per function (user 13.12.): groups, start values, the old switch, the round trip."""
+    from pccomfy import gui_common
+    keys = [k for k, _l, _m in savefile.AUTO_GROUPS]
+    assert keys == ["txt2img", "layout", "edit", "inpaint", "remove", "outpaint", "refine", "upscale"], keys
+    assert dict((k, m) for k, _l, m in savefile.AUTO_GROUPS)["edit"] == gui_common.EDIT_MODES, "Edit covers every tab"
+    assert [lab for _k, lab, _m in savefile.AUTO_GROUPS] == ["Text to Image", "Layout to Image", "Edit (every tab)", "Fill Selection",
+                                                             "Remove Selection", "Expand Image", "Refine Image", "Upscale"]
+    assert savefile.auto_group_of("inpaint") == "inpaint" and savefile.auto_group_of("remove") == "remove"   # user 13.12.
+    assert savefile.auto_group_of("img2img") == "" and not savefile.auto_for("img2img")
+    # nothing saved: all off
+    assert savefile.auto_groups() == set() and not savefile.auto_on()
+    # settings of before 13.12.: the old switch on = Text to image and Layout to image, the new ones off
+    cfgmod.set_setting(savefile.SAVE_AUTO_KEY, True)
+    assert savefile.auto_groups() == {"txt2img", "layout"}
+    assert savefile.auto_for("txt2img") and savefile.auto_for("layout")
+    assert not any(savefile.auto_for(m) for m in ("edit", "multi_edit", "sketch", "scribble", "inpaint", "remove", "outpaint", "refine", "upscale"))
+    # a tick writes the whole list and drops the old key
+    savefile.set_auto_group("upscale", True)
+    assert cfgmod.get_setting(savefile.SAVE_AUTO_KEY) is None
+    assert cfgmod.get_setting(savefile.SAVE_AUTO_MODES_KEY) == ["txt2img", "layout", "upscale"]
+    savefile.set_auto_group("edit", True)
+    assert all(savefile.auto_for(m) for m in ("edit", "multi_edit", "sketch", "scribble", "upscale"))
+    for k in ("txt2img", "layout", "edit", "upscale"):
+        savefile.set_auto_group(k, False)
+    # an empty list stays: all off, the old switch does not come back
+    assert cfgmod.get_setting(savefile.SAVE_AUTO_MODES_KEY) == [] and not savefile.auto_on()
+    cfgmod.set_setting(savefile.SAVE_AUTO_KEY, True)
     assert not savefile.auto_on()
-    savefile.set_auto(True)
-    assert savefile.auto_on()
-    savefile.set_auto(False)
-    assert not savefile.auto_on() and cfgmod.get_setting(savefile.SAVE_AUTO_KEY) is None
+    cfgmod.set_setting(savefile.SAVE_AUTO_MODES_KEY, ["outpaint", "nonsense", "refine"])     # an unknown key is left out
+    assert savefile.auto_groups() == {"outpaint", "refine"}
+    cfgmod.set_setting(savefile.SAVE_AUTO_MODES_KEY, None)
+    cfgmod.set_setting(savefile.SAVE_AUTO_KEY, None)
+    assert not savefile.auto_on()
 
 
 def bridge_checks(tmp: Path):
@@ -82,9 +118,77 @@ def bridge_checks(tmp: Path):
         assert [imagemeta.read(p)["settings"]["seed"] for p in saved] == [5]
         assert all(p.name.endswith("-pxc.png") and p.name.startswith("Flux3-text2img-") for p in saved), saved
         assert all(imagemeta.read(p)["settings"]["prompt"] == "a cat" for p in saved)
+        crop_checks(tmp)
     finally:
         cfgmod.set_setting(savefile.SAVE_FOLDER_KEY, None)
         cfgmod.set_setting(savefile.SAVE_PATTERN_KEY, None)
+
+
+def crop_checks(tmp: Path):
+    """What an automatic save of a function that goes back into the picture writes (user 13.12., way B): the original with
+    the kept layer in place through its layer mask; saved only when the layer is kept (Apply, Keep all), never after
+    Discard all; Text to image and Upscale save the model's picture when the run ends."""
+    from pccomfy import bridge, imaging
+    from pccomfy.bridge import Request, placed_picture, saves_at_run
+    src = Image.new("RGB", (100, 80), (0, 0, 255))              # blue picture
+    layer = Image.new("RGB", (40, 30), (255, 0, 0))             # the red layer PxC puts in, at the crop's size
+    place = imaging.Box(20, 10, 40, 30)
+    # no layer mask: the whole crop red, the rest blue, the size of the document
+    out = placed_picture(src, layer, place, None)
+    assert out.size == (100, 80) and out.getpixel((21, 11)) == (255, 0, 0) and out.getpixel((61, 41)) == (0, 0, 255)
+    assert out.getpixel((5, 5)) == (0, 0, 255) and src.getpixel((30, 20)) == (0, 0, 255), "the original stays untouched"
+    # a layer mask: red only where it is white, the original where it is black (exactly the document's look)
+    lm = Image.new("L", (40, 30), 0)
+    lm.paste(255, (10, 5, 30, 25))
+    out = placed_picture(src, layer, place, lm)
+    assert out.getpixel((40, 25)) == (255, 0, 0) and out.getpixel((22, 12)) == (0, 0, 255)
+    # Edit keeps real transparency: a clear pixel of the layer shows the original
+    clear = Image.new("RGBA", (40, 30), (255, 0, 0, 255))
+    clear.paste((0, 0, 0, 0), (0, 0, 10, 30))
+    out = placed_picture(src, clear, place, None)
+    assert out.getpixel((25, 20)) == (0, 0, 255) and out.getpixel((40, 20)) == (255, 0, 0)
+    # which functions save when the run ends
+    assert saves_at_run(Request(mode="txt2img")) and saves_at_run(Request(mode="upscale")) and saves_at_run(Request(mode="layout"))
+    assert saves_at_run(Request(mode="edit", gen_mp=4.0, new_document=True))
+    assert not any(saves_at_run(Request(mode=m)) for m in ("edit", "inpaint", "outpaint", "refine", "scribble"))
+    # the bridge: a kept layer is saved in the background with the run's settings inside
+    b = bridge.Bridge.__new__(bridge.Bridge)
+    meta = imagemeta.make(model="qwen", model_label="Qwen Image 2.1", function="edit", settings={"prompt": "red"})
+    b._autosave_kept(meta, src, [(layer, place, lm, 9)])
+    b.autosave_wait()
+    path = Path(b.autosaved[-1])
+    with Image.open(path) as im:
+        assert im.size == (100, 80) and im.convert("RGB").getpixel((40, 25)) == (255, 0, 0)
+        assert im.convert("RGB").getpixel((22, 12)) == (0, 0, 255)
+    assert path.name.startswith("QwenImage2.1-edit-9") and path.name.endswith("-pxc.png"), path.name
+    assert imagemeta.read(path)["settings"]["seed"] == 9
+    n = len(b.autosaved)
+    b._autosave_kept(None, src, [(layer, place, lm, 9)])          # unticked: no file
+    b.autosave_wait()
+    assert len(b.autosaved) == n
+    # the picker window: Apply saves the shown one, Keep all every one, Discard all none
+    fmeta = imagemeta.make(model="qwen", model_label="Qwen Image 2.1", function="inpaint", settings={"prompt": "x"})
+    def choice():
+        items = [{"i": k, "name": f"v{k}", "im": Image.new("RGB", (40, 30), (0, 255 - k, 0)), "lm": None, "seed": 20 + k}
+                 for k in range(3)]
+        return {"doc": "d", "orig": 0, "place": place, "mode": "soft", "items": items, "shown": (1, 77), "placed": {},
+                "autosave": fmeta, "src": src}
+    b._choice = choice()
+    assert b.variant_apply() == 77
+    b.autosave_wait()
+    assert len(b.autosaved) == n + 1 and imagemeta.read(Path(b.autosaved[-1]))["settings"]["seed"] == 21
+    with Image.open(b.autosaved[-1]) as im:
+        assert im.convert("RGB").getpixel((30, 20)) == (0, 254, 0) and im.convert("RGB").getpixel((5, 5)) == (0, 0, 255)
+    b._choice = choice()
+    b._pc_lock = lambda: contextlib.nullcontext()
+    b.variant_tidy = lambda: None
+    b.variant_discard()
+    b.autosave_wait()
+    assert len(b.autosaved) == n + 1, "Discard all saves nothing"
+    b._choice = None
+    b._autosave_choice(choice(), range(3))       # what Keep all saves
+    b.autosave_wait()
+    assert sorted(imagemeta.read(Path(x))["settings"]["seed"] for x in b.autosaved[n + 1:]) == [20, 21, 22]
 
 
 def window_checks(tmp: Path):
@@ -125,10 +229,19 @@ def window_checks(tmp: Path):
         # ---- the settings section: the switch and the ComfyUI button ----
         frame = ttk.Frame(app.root)
         app._save_image_row(frame)
-        assert app.cb_save_auto.cget("text") == gui.SAVE_AUTO_LABEL and not app.v_save_auto.get()
+        assert app.lbl_save_auto.cget("text") == gui.SAVE_AUTO_LABEL
+        assert [app.cb_save_auto[k].cget("text") for k, _l, _m in savefile.AUTO_GROUPS] == [lab for _k, lab, _m in savefile.AUTO_GROUPS]
+        assert not any(v.get() for v in app.v_save_auto.values()), "every tick starts off"
         assert app.b_save_comfy.cget("text") == "Set to ComfyUI output folder"
-        app.cb_save_auto.invoke()
-        assert savefile.auto_on()
+        app.cb_save_auto["txt2img"].invoke()
+        assert savefile.auto_groups() == {"txt2img"}
+        app.cb_save_auto["layout"].invoke()
+        # old settings (the switch of 4.12.) show Text to Image and Layout to Image ticked, the new ones off
+        cfgmod.set_setting(savefile.SAVE_AUTO_MODES_KEY, None)
+        cfgmod.set_setting(savefile.SAVE_AUTO_KEY, True)
+        app._save_image_row(ttk.Frame(app.root))
+        assert {k for k, v in app.v_save_auto.items() if v.get()} == {"txt2img", "layout"}
+        assert savefile.auto_groups() == {"txt2img", "layout"}
         comfy_models = tmp / "ComfyUI" / "models"
         app._models_dir_now = lambda ask: comfy_models
         app.b_save_comfy.invoke()
@@ -138,7 +251,7 @@ def window_checks(tmp: Path):
         app.b_save_comfy.invoke()
         assert "not known" in app.status.cget("text") if hasattr(app, "status") else True
 
-        # ---- Request.autosave only for Text to image and Layout to image ----
+        # ---- Request.autosave only for a ticked function (old settings: Text to image and Layout to image) ----
         app.v_model.set("flux3")
         app._on_model()
         for mode, wanted in (("txt2img", True), ("edit", False), ("upscale", False), ("layout", True)):
@@ -149,7 +262,41 @@ def window_checks(tmp: Path):
             if meta:
                 assert meta["model"] == "flux3" and meta["model_label"] == "Flux 3" and meta["function"] == mode
                 assert ("layout" in meta) == (mode == "layout"), meta
-        savefile.set_auto(False)
+        # the new ticks (user 13.12.): each mode carries autosave when its tick is on, and not when it is off
+        new_modes = (("edit", "edit"), ("multi_edit", "edit"), ("sketch", "edit"), ("scribble", "edit"), ("inpaint", "inpaint"),
+                     ("remove", "remove"), ("outpaint", "outpaint"), ("refine", "refine"), ("upscale", "upscale"))
+        tested = set()
+        for model in ("qwen", "flux3", "flux2"):
+            app.v_model.set(model)
+            app._on_model()
+            for mode, key in new_modes:
+                app.v_mode.set(mode)
+                app._on_mode()
+                if app.v_mode.get() != mode:        # the model does not offer it
+                    continue
+                tested.add(mode)
+                for on in (False, True):
+                    if app.v_save_auto[key].get() != on:
+                        app.cb_save_auto[key].invoke()
+                    meta = app._autosave_meta()
+                    assert bool(meta) == on, (model, mode, on, meta)
+                    if meta:
+                        assert meta["function"] == mode and meta["model"] == model, meta
+                    assert bool(app._request().autosave) == on, (model, mode, on)
+                app.cb_save_auto[key].invoke()      # off again
+                assert not savefile.auto_for(mode)
+        assert {"edit", "multi_edit", "sketch", "scribble", "inpaint", "remove", "outpaint", "refine", "upscale"} <= tested, tested
+        # a batch saves its own files: no automatic save on top (user 13.12.)
+        app.v_model.set("flux3")
+        app._on_model()
+        app.v_mode.set("upscale")
+        app._on_mode()
+        app.cb_save_auto["upscale"].invoke()
+        assert app._request().autosave and app._batch_request()[0].autosave is None
+        app.cb_save_auto["upscale"].invoke()
+        for k in ("txt2img", "layout"):
+            app.cb_save_auto[k].invoke()
+        assert not savefile.auto_on()
         app.v_mode.set("txt2img")
         app._on_mode()
         assert app._autosave_meta() is None

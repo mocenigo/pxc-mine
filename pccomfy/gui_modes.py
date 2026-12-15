@@ -3,15 +3,48 @@ from __future__ import annotations
 
 from .gui_common import *  # noqa: F401,F403
 from .gui_common import __all__ as _ALL  # noqa: F401
-from .gui_theme import ICON_PX  # noqa: E402  (the head chips' list, 20.11.)
+from .gui_theme import ICON_PX, SMALL_ICON_PX  # noqa: E402  (the head chips' list, 20.11.)
 from .workflows import lora_subgraph as workflows_lora_subgraph, stage_subgraph as workflows_stage_subgraph
 from .workflows import writer_samples as workflows_writer_samples
 from .workflows import cfg_fixed as workflows_cfg_fixed
 from .workflows import IDEOGRAM_PRESETS
-from . import variants
+from . import kandinsky, variants
 
 
 TURBO_BASE_KEYS = ("steps", "cfg", "sampler", "scheduler")      # what the Turbo switch sets (_turbo_baseline)
+
+
+
+# Fill Selection with a text: two ways side by side over the prompt (user 12.12.: "das heißt es läuft auf einen schalter
+# hinaus, der im plugin bleibt, damit der user die settings per use case entscheiden kann ... mach diese buttons so wie
+# "draw layout", sie teilen sich dann die ganze breite des plugins. gib in tooltips was der unterschied ist"); wording to be approved
+FILL_WAY_ADD, FILL_WAY_EDIT = "add", "edit"
+# every opening of Fill starts with "Add something new" (user 15.12.; replaces way E of 13.12., "no button chosen"): with an empty
+# field it is the Fill without a prompt. "Edit what's there" is chosen on purpose and needs a text
+FILL_WAY_LABELS = {FILL_WAY_ADD: "Add something new", FILL_WAY_EDIT: "Edit what's there"}
+FILL_WAY_EDIT_GAP = 3        # px between the Edit icon and its text (G81, user 14.12.: "+3 px abstand")
+# left to right (user 15.12.: "add soll wieder links sein"): key, icon, gap between icon and text
+FILL_WAY_ORDER = ((FILL_WAY_ADD, "plus", 0), (FILL_WAY_EDIT, "fn-edit", FILL_WAY_EDIT_GAP))
+# G81 (user 14.12.: "immer einen beispielprompt mit bezug auf das basisbild machen!", "tooltips passen"): the example names the
+# picture as image 1; the image names are written in the chosen model's form (refslots.to_style), the sentence about a
+# reference image only for models that take one in Fill (models.Mode.fill_edit_ref)
+FILL_WAY_TIPS = {
+    FILL_WAY_ADD: "Adds something new to the selection, e.g. “add a floor lamp next to the sofa in image 1”.",
+    FILL_WAY_EDIT: "Changes or replaces what is in the selection, e.g. “make the table in image 1 marble” or “replace the "
+                   "bicycle in image 1 with a motorcycle”.",
+}
+FILL_WAY_REF_TIPS = {
+    FILL_WAY_ADD: " With a reference image: “add the chair from image 2 to image 1”.",
+    FILL_WAY_EDIT: " With a reference image: “give the jacket in image 1 the pattern of image 2”.",
+}
+
+
+def fill_way_tip(key: str, model) -> str:
+    """The tooltip of a Fill button for `model` (models.Model or None)."""
+    from . import refslots
+    spec = model.modes.get("inpaint") if model is not None else None
+    text = FILL_WAY_TIPS[key] + (FILL_WAY_REF_TIPS[key] if spec is not None and spec.fill_edit_ref else "")
+    return refslots.to_style(text, (model.tag_style if model is not None else "") or "")
 
 
 class ModeMixin:
@@ -45,13 +78,16 @@ class ModeMixin:
             self.f_gen.pack(fill="x", padx=10, pady=4, after=self._below_prompt())
         else:
             self.f_gen.pack_forget()
-        if mode in SCALE_MODES:              # also Fibo Refine, which runs as Edit (user 28.10.)
+        self._show_creativity()
+        if mode in SCALE_MODES and not self._picture_only():              # also Fibo Refine, which runs as Edit (user 28.10.)
             self._pack_post(self.f_detail)
         else:
             self.f_detail.pack_forget()
+        self._show_prompt_box()      # before the rows that take their margins from the field
         self._update_native_row()
         self.w_denoise.configure(state="disabled" if mode in T2I_MODES or self._ignores_mask() else "normal")   # an editor always runs at 1.0
         self._sync_start_denoise()
+        self._update_fill_way_row()
         self._update_layout_row()
         expand = mode == "outpaint"        # Expand image: the plugin's own defaults, none of the finishing options
         if self._run_mode() in ("txt2img", "edit") + SCALE_MODES or expand:    # nothing to blend into / a new document / the whole picture: no layer mask
@@ -81,6 +117,8 @@ class ModeMixin:
         if spec is None:
             return False
         try:
+            if spec.scales:
+                return float(str(key).lstrip("xX ").strip()) in spec.scales
             return not spec.max_scale or float(str(key).lstrip("xX ").strip()) <= spec.max_scale + 1e-9
         except ValueError:
             return True
@@ -164,7 +202,10 @@ class ModeMixin:
     def _update_native_row(self):
         """Show the "Use canvas size up to" / "Original size" row only where it does something."""
         self._update_native_text()
-        if self._native_wanted() and not self._gen_wanted() and self.v_mode.get() != "outpaint":    # Expand: fixed cap, no row (user 13.11.)
+        want = self._native_wanted() and not self._gen_wanted() and self.v_mode.get() != "outpaint"    # Expand: fixed cap, no row (user 13.11.)
+        for tt in getattr(self, "tt_context", ()):
+            tt.text = CONTEXT_TIP + (CONTEXT_TIP_NATIVE if want and self.v_mode.get() in NATIVE_SEL_MODES else "")
+        if want:
             self._pack_post(self.f_native)
         else:
             self.f_native.pack_forget()
@@ -231,6 +272,51 @@ class ModeMixin:
 
     def _model(self):
         return models.BY_KEY.get(self.v_model.get())
+
+    def _picture_only(self) -> bool:
+        """The function and model shown take nothing but the picture (models.Mode.picture_only: Kandinsky ImageSR)."""
+        m = self._model()
+        spec = m.modes.get(self.v_mode.get()) if m else None
+        return bool(spec is not None and spec.picture_only)
+
+    @staticmethod
+    def _prompt_off(mode: str, spec) -> bool:
+        """The prompt field is off: Remove object without a name, or a model without a prompt (Kandinsky)."""
+        return (mode == "remove" and not (spec is not None and spec.remove_text)) or bool(spec is not None and spec.picture_only)
+
+    def _creativity_wanted(self) -> bool:
+        """The model's mode has a Creativity (creativity in its start settings: Kandinsky ImageSR) and runs its own workflow."""
+        m = self._model()
+        spec = m.modes.get(self.v_mode.get()) if m else None
+        return bool(spec and "creativity" in spec.settings and self.v_workflow.get() == spec.workflow)
+
+    def _creativity(self) -> int:
+        try:
+            return kandinsky.clamp_creativity(self.v_creativity.get())
+        except tk.TclError:
+            return kandinsky.CREATIVITY_START
+
+    def _on_creativity(self, _value=None):
+        """The Creativity slider moved, or its box was typed in: whole numbers 0 to 8."""
+        v = self._creativity()
+        self.v_creativity.set(v)
+        box = getattr(self, "lbl_creativity", None)
+        if box is not None:
+            box.configure(text=str(v))
+
+    def _show_creativity(self):
+        """The Creativity row: in Upscale under the factors; in Refine Image, which has no row of its own, alone."""
+        if self.v_mode.get() == "refine":
+            if self._creativity_wanted():
+                for w in (self.lbl_fac, self.f_fac, self.lbl_refine, self.f_refine):
+                    w.grid_remove()
+                self.f_scale.pack(fill="x", padx=10, pady=4, after=self._below_prompt())
+            else:
+                self.f_scale.pack_forget()
+        if self._creativity_wanted():
+            self.f_creativity.grid()
+        else:
+            self.f_creativity.grid_remove()
 
     def _seam_mode(self) -> str:
         """The seam correction for the chosen model: "on" or "off" (a workflow of your own: off)."""
@@ -538,13 +624,17 @@ class ModeMixin:
     def _pick_mode(self, key: str):
         """A function was chosen in the list: what a click on its button did."""
         before = self.v_mode.get()
-        if key == "edit":
-            self._on_edit_fn()
-        elif key == "inpaint":
-            self._on_fill_fn()
-        else:
-            self.v_mode.set(key)
-            self._on_mode()
+        self._fn_from = before               # a click: _on_mode may choose the model (_click_model)
+        try:
+            if key == "edit":
+                self._on_edit_fn()
+            elif key == "inpaint":
+                self._on_fill_fn()
+            else:
+                self.v_mode.set(key)
+                self._on_mode()
+        finally:
+            self._fn_from = None
         self._choice_follow_mode(before)      # Fill / Remove start at ×3 (user 5.12.)
 
     def _model_menu(self):
@@ -797,9 +887,9 @@ class ModeMixin:
             # coming from Layout to Image: the field takes typing again and keeps the prompt written in the Layout window
             self._prompt_layout_off = False
             t.configure(state="normal", fg=FG)
-        if (changed and str(t.cget("state")) == "disabled" and not getattr(self, "_prompt_layout_off", False)
-                and not (mode == "remove" and not spec.remove_text)):
-            # coming from Remove object: its kept text is back in the field now, so the rules below see it as your text
+        if (str(t.cget("state")) == "disabled" and not getattr(self, "_prompt_layout_off", False)
+                and not self._prompt_off(mode, spec)):
+            # coming from Remove object, or from a model without a prompt (Kandinsky, also inside Upscale): its kept text is back in the field now, so the rules below see it as your text
             t.configure(state="normal")
             t.delete("1.0", "end")
             if getattr(self, "_prompt_kept", ""):
@@ -817,7 +907,8 @@ class ModeMixin:
         # next function that has no stock text; Expand (no text) does the same. Ctrl+Z in the field brings it back too.
         stock = self._stock_prompt(mode, spec)
         prev_stock = changed and getattr(self, "_prompt_stock", False)
-        self._prompt_stock = bool(stock)
+        if changed or not spec.picture_only:
+            self._prompt_stock = bool(stock)
         own = changed and cur and cur not in models.STOCK_PROMPTS and str(t.cget("state")) != "disabled"
         # the text of Sketch to image / Scribble on photo belongs to the scribble, edited or not: it waits aside and comes
         # back with its tab (user 10.11., P6)
@@ -826,6 +917,18 @@ class ModeMixin:
         # the text of Multi image edit names the reference images: it waits aside too and comes back with Multi image edit
         # (user 23.11.: "changing from multi image to another mode shouldn't keep the text"; choice A)
         multi_back = changed and mode == "multi_edit" and bool(aside.get(mode))
+        if spec.picture_only:
+            # Kandinsky takes no prompt: the field is off and empty by now (_sync_prompt_field). Coming from another function
+            # your text waits aside like with Upscale's stock text; a text typed in Upscale itself comes back with the next model
+            kept = getattr(self, "_prompt_kept", "")
+            if kept in models.STOCK_PROMPTS:
+                self._prompt_kept = ""
+            elif changed and kept:
+                if prev in ("sketch", "scribble", "multi_edit"):
+                    aside[prev] = kept
+                elif not (prev_stock and away):
+                    self._away_prompt = kept
+                self._prompt_kept = ""
         # to Multi image edit: its own text of this session, else an empty field (user 24.11. evening, "Letzter
         # Multi-Prompt"; the text of Scribble on photo had stayed); the text that was there waits aside as before
         to_multi = changed and mode == "multi_edit" and str(t.cget("state")) != "disabled"
@@ -1037,12 +1140,39 @@ class ModeMixin:
             self.v_detail.set(1.0)
             self._on_detail()
 
+    def _click_model(self, before: str, mode: str) -> str:
+        """The model a click on a function chooses by itself: Upscale always opens with Kandinsky when ComfyUI has it (user
+        15.12.: "nur als upscale model automatisch wählen, wenn upscale geklickt wird"); leaving Upscale brings back the model
+        from before. "" = the usual rule."""
+        key = self.v_model.get()
+        ok = getattr(self, "_model_usable", lambda k, md: True)
+        if mode == "upscale" and before != "upscale":
+            self._upscale_back = ""
+            if (key == kandinsky.KEY or getattr(self, "inv", None) is None or kandinsky.KEY in cfgmod.hidden_tabs()
+                    or not ok(kandinsky.KEY, mode)):
+                return ""
+            self._upscale_back = key
+            return kandinsky.KEY
+        if before == "upscale" and mode != "upscale":
+            back, self._upscale_back = getattr(self, "_upscale_back", ""), ""
+            m = models.BY_KEY.get(back)
+            if key == kandinsky.KEY and m is not None and mode in m.modes and back not in cfgmod.hidden_tabs() and ok(back, mode):
+                return back
+        return ""
+
     def _on_mode(self):
         """A function was clicked. When the chosen model cannot do it (or none is chosen yet), the function picks its model
         (_model_for_mode) and opens with that model's settings; otherwise the model stays."""
         m = self._model()
         mode = self.v_mode.get()
         self._written_for = ""              # another function: a loaded written prompt no longer counts (Sketch, user 10.11.)
+        before = getattr(self, "_fn_from", None)
+        if before is not None and not self._custom_workflow():
+            key = self._click_model(before, mode)
+            if key:
+                self.v_model.set(key)
+                self._on_model()
+                return
         if not getattr(self, "_booting", False) and not self._custom_workflow() and (m is None or mode not in m.modes):
             key = self._model_for_mode(mode)
             if key:
@@ -1105,6 +1235,9 @@ class ModeMixin:
         self.v_writer_seed.set(WRITER_SEED_DEFAULT)
         self.v_reroll_every.set(False)
         self.v_variants.set(int(d["variants"]))
+        from .gui_variants import CHOICE_MODES, choice_start
+        if self.v_mode.get() in CHOICE_MODES:      # Fill and Remove start with their ×n, also after Load defaults (G74, user 12.12.)
+            self.v_variants.set(choice_start())
         self.v_grow.set(int(d["mask_grow"]))
         self.v_blur.set(int(d["mask_blur"]))
         self.v_overlap.set(int(d["overlap"]))
@@ -1124,10 +1257,14 @@ class ModeMixin:
         self.v_cmp_res.set("")
         self.v_cmp_ctx.set("")
         self.v_scale.set(scale_text(1.5))
+        self.v_creativity.set(kandinsky.CREATIVITY_START)
+        self._on_creativity()
         # as a new window has them: the workflow's own sampler / scheduler follow below; a workflow without them (Ming Edit's
         # SamplerLCM, 30.11.) keeps the greyed field at the start value instead of the last one
         self.v_sampler.set(d["sampler"])
         self.v_scheduler.set(d["scheduler"])
+        self.v_steps.set(int(d["steps"]))      # the same for Steps and CFG (Kandinsky has no sampler at all, 15.12.)
+        self.v_cfg.set(float(d["cfg"]))
         self.t_neg.delete("1.0", "end")
         if str(self.t_prompt.cget("state")) != "disabled":
             self.t_prompt.delete("1.0", "end")
@@ -1279,7 +1416,8 @@ class ModeMixin:
         variant = self._variant()
         built_in = variant is not None and variant.lora_off        # Qwen Turbo: the LoRA box stays off and grey (user 20.11.)
         rows = [("turbo", self.cb_turbo, self.v_turbo, self.tt_turbo, self._has_lora_switch() and not built_in),
-                ("enhance", self.cb_enhance, self.v_enhance, self.tt_enhance, self._llm_row_wanted() and not self._enhance_fixed())]
+                ("enhance", self.cb_enhance, self.v_enhance, self.tt_enhance, self._llm_row_wanted() and not self._enhance_fixed()
+                 and not self.fill_way_k())]
         stages = self._stages()
         rows += [(f"stage{i}", cb, self.stage_vars[i], self.stage_tips[i], i < len(stages)) for i, cb in enumerate(self.stage_cbs)]
         for key, cb, var, tip, exists in rows:
@@ -1387,8 +1525,9 @@ class ModeMixin:
         self._show_context()
 
     def _show_context(self):
-        box = getattr(self, "lbl_context", None)
-        if box is not None:
+        for box in (getattr(self, "lbl_context", None), getattr(self, "lbl_context_go", None)):
+            if box is None:
+                continue
             try:
                 box.configure(text=f"{round(float(self.v_context.get()) * 100)} %")
             except (tk.TclError, ValueError):
@@ -1510,7 +1649,17 @@ class ModeMixin:
         on(self.w_denoise, not (mode in T2I_MODES or editor or scale))
         # grey while a run is on (part of Generate, also after Defaults or a tab change); Upscale and Refine run their variants one
         # after the other (Bridge._run_sequence, user 2.11.)
-        on(self.w_variants, not getattr(self, "_running", False))
+        alone = self._picture_only()           # Kandinsky: no variants, seed or LoRA (the same picture gives the same result)
+        on(self.w_variants, not getattr(self, "_running", False) and not alone)
+        on(self.w_seed, not alone)
+        on(self.b_random_seed, not alone)
+        self._sync_last_seed()
+        self._show_variants()
+        if alone != getattr(self, "_alone_shown", False):
+            self._alone_shown = alone
+            self._show_loras()
+            if getattr(self, "_sized", False):
+                self._fit_height()
         on(self.w_adv["Base res."], not scale)               # the picture goes in at its own size
         t2i = mode in T2I_MODES            # Context, Mask grow and Mask blur mean nothing without a picture: not shown
         for k in ("Context", "Mask grow", "Mask blur"):
@@ -1520,10 +1669,7 @@ class ModeMixin:
                 else:
                     w.grid()
         on(self.w_adv["Context"], masked)
-        if masked:                         # Context (under Edge feather) only where there is a selection around which to look
-            self._pack_post(self.f_ctx)
-        elif hasattr(self.f_ctx, "pack_forget"):
-            self.f_ctx.pack_forget()
+        self._place_context(masked)        # only where there is a selection around which to look
         on(self.w_adv["Mask grow"], masked and not editor)
         on(self.w_adv["Mask blur"], masked and not editor)
         on(self.cb_lm, mode != "upscale", "readonly")        # Upscale opens a new document: no layer to mask
@@ -1777,8 +1923,9 @@ class ModeMixin:
 
     def _llm_row_wanted(self) -> bool:
         """The "Enhance my Prompt with LLM" row is shown only where the workflow has a text model that writes the prompt and the
-        function takes the user's own prompt (not in NO_LLM_MODES)."""
-        return self.v_mode.get() not in NO_LLM_MODES and self._has_text_model()
+        function takes the user's own prompt (not in NO_LLM_MODES), and not for a model without it (Model.enhance: MiniMax)."""
+        m = self._model()
+        return self.v_mode.get() not in NO_LLM_MODES and (m is None or m.enhance) and self._has_text_model()
 
     def _has_text_model(self) -> bool:
         """True when the selected workflow (or one of a group) contains a text model that writes the prompt."""
@@ -1789,3 +1936,127 @@ class ModeMixin:
             return any(prompt_phase_nodes(load_template(w)) for w in resolve(self.workflows_dir / wf))
         except (OSError, ValueError, KeyError):
             return False
+
+    def _build_fill_way_row(self, parent):
+        """Fill Selection: the two ways as two buttons over the prompt, sharing its width like Draw layout (user 12.12.)."""
+        f = self.f_fill_way = ttk.Frame(parent)
+        f.columnconfigure(0, weight=1, uniform="fw")
+        f.columnconfigure(1, weight=1, uniform="fw")
+        # "Add something new" at the start, whatever the last session had (user 15.12.)
+        self.v_fill_way = tk.StringVar(value=FILL_WAY_ADD)
+        self.b_fill_way = {}
+        self.tt_fill_way = {}
+        # G81 (user 14.12.): off like Draw layout, on white on blue, the same size in both states; the icon white too (no
+        # hover colour), the Edit icon 3 px further from its text
+        for col, (key, icon, gap) in enumerate(FILL_WAY_ORDER):
+            px = round(SMALL_ICON_PX * 0.9)
+            off = self._icon(icon, px=px, gap=gap)
+            self._icons[f"fill_way_{key}"] = (off[0], "disabled", off[2], "selected", self._icon(icon, ON_ACCENT, px, gap)[0])
+            b = ttk.Radiobutton(f, text=FILL_WAY_LABELS[key], image=self._icons[f"fill_way_{key}"], compound="left",
+                                value=key, variable=self.v_fill_way, style="FillWay.Toolbutton",
+                                command=self._on_fill_way)
+            b.grid(row=0, column=col, sticky="ew", padx=(0, 3) if col == 0 else (3, 0))
+            self.tt_fill_way[key] = Tooltip(b, fill_way_tip(key, None))
+            self.b_fill_way[key] = b
+
+    def _on_fill_way(self):
+        """A click on Add something new / Edit what's there: the "Enhance my Prompt with LLM" row, its tooltip and Reroll, the
+        Context slider, the placeholder and the reference images follow at once (Ideogram 4.6: Magic Prompt fixed on Edit,
+        off on Add; review 12.12.)."""
+        self._show_enhance_box(self._llm_row_wanted())
+        self._on_workflow()                 # (the Context row too: _update_availability)
+        self._prompt_placeholder()
+        if hasattr(self, "_refs_update"):
+            self._refs_update()
+
+    def fill_ways_offered(self) -> bool:
+        """Fill Selection with a model probed with both buttons (models.Mode.fill_ways; user 14.12.: "nur für modelle, mit
+        denen es bereits getestet wurde und funktioniert"); any other Fill model works as before 12.12."""
+        if self.v_mode.get() != "inpaint" or getattr(self, "f_fill_way", None) is None:
+            return False
+        m = self._model()
+        spec = m.modes.get("inpaint") if m else None
+        return bool(spec is not None and spec.fill_ways)
+
+    def _fill_edit_waiting(self) -> bool:
+        """"Edit what's there" with an empty field: Generate says what is missing and does not run (user 15.12.: b)."""
+        return self.fill_way_edit() and not self.t_prompt.get("1.0", "end").strip()
+
+    def _context_under_go(self) -> bool:
+        """Fill "Add something new": the Context slider stands under Generate instead of in the Advanced settings (user 15.12.:
+        "unter dem generate button einblenden"; a new object's shadow or light often needs more of it)."""
+        v = getattr(self, "v_fill_way", None)
+        return bool(v is not None and v.get() == FILL_WAY_ADD and self.fill_ways_offered())
+
+    def _place_context(self, masked: bool):
+        """Context at one of its two places, or nowhere without a selection to look around."""
+        under = masked and self._context_under_go()
+        if masked and not under:
+            self._pack_post(self.f_ctx)
+        elif hasattr(self.f_ctx, "pack_forget"):
+            self.f_ctx.pack_forget()
+        row = getattr(self, "f_ctx_go", None)
+        if row is None:
+            return
+        try:
+            shown = bool(row.winfo_manager())
+            if under and not shown:
+                row.pack(fill="x", padx=10, pady=(4, 2), after=self.f_go)
+            elif not under and shown:
+                row.pack_forget()
+            if under != shown and getattr(self, "_sized", False):
+                self.root.after_idle(self._fit_height)
+        except (tk.TclError, AttributeError):
+            pass                     # the stubbed Tk of the tests
+
+    def _update_fill_way_row(self):
+        """The two Fill buttons only in Fill Selection with a model probed with both (fill_ways_offered), where the layout
+        row would stand (same margins)."""
+        from . import spacing
+        f = getattr(self, "f_fill_way", None)
+        if f is None:
+            return
+        want = self.fill_ways_offered()
+        for key, tt in getattr(self, "tt_fill_way", {}).items():
+            tt.text = fill_way_tip(key, self._model())          # the image names in the model's form (G81)
+        # every coming into Fill from another function starts with "Add something new" (user 15.12.; G85 user 14.12.: "bei jedem
+        # wechsel … zuverlässig"): the mode seen last is kept here, so it does not hang on the model or on how Fill opened
+        entering = self.v_mode.get() == "inpaint" and getattr(self, "_fill_way_mode", None) != "inpaint"
+        self._fill_way_mode = self.v_mode.get()
+        if want and (entering or not getattr(self, "_fill_open", False)):
+            self.v_fill_way.set(FILL_WAY_ADD)
+        self._fill_open = want                           # (kept here, not read from the packing: a model switch inside Fill keeps it)
+        try:
+            if want and not f.winfo_manager():
+                try:
+                    side = self.f_prompt.pack_info()["padx"]
+                    side = (int(side),) * 2 if isinstance(side, int) else tuple(int(v) for v in side)
+                    padx = tuple(spacing.Keep(v) for v in side)     # already pixels: not scaled again
+                except (tk.TclError, TypeError, KeyError, ValueError):
+                    padx = 10            # the stubbed Tk of the tests
+                f.pack(fill="x", padx=padx, pady=(0, 6), before=self.f_ptop)
+                if hasattr(self, "_refs_update"):
+                    self._refs_update()
+                if getattr(self, "_sized", False):
+                    self.root.after_idle(self._fit_height)
+            elif not want and f.winfo_manager():
+                f.pack_forget()
+                if getattr(self, "_sized", False):
+                    self.root.after_idle(self._fit_height)
+        except tk.TclError:
+            pass
+
+    def fill_way_k(self) -> bool:
+        """Fill "Add something new" with a model that runs way K there (models.Mode.fill_add_box, Ideogram 4.6, user 13.12.):
+        PxC writes the caption itself and the Magic Prompt stays off: Enhance shown unticked and grey (user 14.12.: "dann B")."""
+        v = getattr(self, "v_fill_way", None)
+        if v is None or v.get() != FILL_WAY_ADD or not self.fill_ways_offered():
+            return False
+        m = self._model()
+        spec = m.modes.get("inpaint") if m else None
+        return bool(spec is not None and spec.fill_add_box)
+
+    def fill_way_edit(self) -> bool:
+        """Fill with a text takes way P3 ("Edit what's there")."""
+        v = getattr(self, "v_fill_way", None)
+        return bool(v is not None and v.get() == FILL_WAY_EDIT and self.fill_ways_offered())

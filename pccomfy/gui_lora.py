@@ -15,6 +15,7 @@ LORA_WORD_TIP = "Trigger word from LoRA Manager. Click to add it to the prompt."
 LORA_TAG_TIP = "Trigger words of this LoRA (from LoRA Manager): click to pick one for the prompt."
 LORA_WORDS_MAX = 40           # words in the list at most
 LORA_WORDS_DELAY_MS = 400     # wait after the last key in the name box before asking
+LORAS_OFF = "custom_loras_off"         # setting: "Disable custom LoRAs in PxC" (user 12.12.): no fold-out, nothing sent
 LORA_WORDS_AUTO = "lora_words_auto"     # setting: add a picked LoRA's words to the prompt by itself (user 3.12., off at start)
 LORA_FILE_ENDINGS = (".safetensors", ".ckpt", ".pt", ".bin")
 LORA_ICON_SCALE = 0.85        # the icons of a LoRA row: list, trigger words, x (G42, user 8.12.: rows closer together)
@@ -42,7 +43,7 @@ def lora_word_present(text: str, word: str, siblings=()) -> bool:
 class LoraMixin:
     # ---------- extra LoRAs ----------
 
-    LORA_MAX = 6     # 4 -> 6 (user 29.11.)
+    # no upper limit for the rows (user 12.12.: "der user kann soviele ergänzen wie er möchte"; was 6 since 29.11.)
 
     LORA_HINTS = {"qwen": ("qwen",), "flux2": ("flux 2", "flux2", "flux_2"), "flux3": ("flux 3", "flux3", "flux_3"),
                   "moss": ("moss",), "fibo": ("fibo", "bria")}
@@ -55,8 +56,6 @@ class LoraMixin:
         return [n for n in names if all(w in n.lower() for w in words)]
 
     def _add_lora_row(self, name: str = "", strength: float = 1.0, on: bool = True):
-        if len(self.lora_rows) >= self.LORA_MAX:
-            return
         row = ttk.Frame(self.f_xl_rows)
         row.pack(fill="x", pady=1)         # G42 (user 8.12.): the rows closer together through LORA_ICON_SCALE and LoraIcon
         row.columnconfigure(1, weight=1)
@@ -97,13 +96,15 @@ class LoraMixin:
             sp.bind(ev, lambda e, r=rec: self._lora_strength_text(r), add="+")
         rm = ttk.Button(row, image=self._icon("remove", MUTED, px=round(ICON_PX * LORA_ICON_SCALE)), style="LoraIcon.TButton", command=lambda: self._remove_lora_row(rec))   # 85 % of the usual icon (user 29.11.)
         rm.grid(row=0, column=5)
+        # Shift+click on a × removes every row (user 12.12.)
+        rm.bind("<Shift-Button-1>", lambda e: (self._remove_all_loras(), "break")[1])
         # typing opens a list under the row that narrows with every key; a click (or Down, Enter) takes the entry
         ent.bind("<KeyRelease>", lambda e: self._lora_key(rec, e))
         ent.bind("<Down>", lambda e: self._lora_focus_list(rec))
         ent.bind("<Return>", lambda e: self._lora_take_first(rec))
         ent.bind("<Escape>", lambda e: (self._lora_hide(rec), "break")[1])
         ent.bind("<FocusOut>", lambda e: self._lora_left(rec), add="+")
-        Tooltip(rm, "Remove this LoRA")
+        Tooltip(rm, "Remove this LoRA. Shift+click: remove all LoRAs.")
         Tooltip(btn, "Show all LoRAs")
         # hovering shows the LoRA's full name, which the narrow box cuts off (user 27.11.); an empty box keeps the hint
         tip = rec["tip"] = Tooltip(ent, "")
@@ -116,7 +117,6 @@ class LoraMixin:
         self.lora_rows.append(rec)
         self._lora_words_later(rec, 0)
         self._lora_on_changed(rec)
-        self.b_addlora.configure(state="normal" if len(self.lora_rows) < self.LORA_MAX else "disabled")
         if len(self.lora_rows) == 1:
             self._show_loras()           # the first row: the head is no longer dimmed (user 3.12.)
 
@@ -463,7 +463,26 @@ class LoraMixin:
 
     # ---------- the fold-out "Custom LoRAs" (user 3.12.) ----------
 
+    def _loras_off(self) -> bool:
+        """"Disable custom LoRAs in PxC" is ticked in the settings (user 12.12.), or the model takes none (Kandinsky)."""
+        return bool(cfgmod.get_setting(LORAS_OFF)) or self._picture_only()
+
     def _show_loras(self):
+        parts = (self.sep_loras, self.f_lora_head, self.f_xl)
+        if self._loras_off():        # the whole fold-out goes; f_lora stays packed as the anchor of the rows above it
+            for w in parts:
+                w.pack_forget()
+            if self.f_lora.winfo_manager():
+                self.f_lora.pack_configure(pady=0)
+            self.f_lora.configure(height=1)      # an emptied frame keeps its old height: an empty line under Creativity (user 15.12.)
+            self._lora_count()
+            return
+        if not self.f_lora_head.winfo_manager():     # back after the setting was switched off: line and head in order
+            self.f_xl.pack_forget()
+            self.sep_loras.pack(fill="x", pady=(0, 2))
+            self.f_lora_head.pack(fill="x")
+            if self.f_lora.winfo_manager():
+                self.f_lora.pack_configure(pady=(2, 0))
         empty = not self.lora_rows
         if empty:
             self.v_lora_open.set(False)      # no LoRA, nothing to show: the fold stays closed (user 3.12.)
@@ -552,7 +571,10 @@ class LoraMixin:
         self._fit_height()
 
     def _loras(self) -> list[list]:
-        """What a run sends: [[file, strength], ...] for the ticked rows with a name."""
+        """What a run sends: [[file, strength], ...] for the ticked rows with a name; nothing while custom LoRAs are
+        disabled in the settings (the rows stay saved)."""
+        if self._loras_off():
+            return []
         return [x[:2] for x in self._lora_saved() if len(x) < 3 or x[2]]
 
     def _lora_saved(self) -> list[list]:
@@ -617,11 +639,16 @@ class LoraMixin:
             self._lora_by_model[self._lora_model] = self._lora_saved()
         return {k: v for k, v in getattr(self, "_lora_by_model", {}).items() if v}
 
+    def _remove_all_loras(self):
+        """Shift+click on a ×: every LoRA row of this model goes."""
+        for r in list(self.lora_rows):
+            self._remove_lora_row(r)
+
     def _set_loras(self, items):
         was_open = bool(self.v_lora_open.get())
         for r in list(self.lora_rows):
             self._remove_lora_row(r)
-        for item in (items or [])[: self.LORA_MAX]:
+        for item in items or []:
             n, st = item[0], item[1]
             self._add_lora_row(str(n), float(st), on=bool(item[2]) if len(item) > 2 else True)
         if self.lora_rows and was_open:      # emptying closed the fold on its way: a model with LoRAs keeps it as it was

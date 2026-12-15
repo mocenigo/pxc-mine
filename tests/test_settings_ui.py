@@ -46,6 +46,8 @@ def rows_text(app) -> str:
                        + (f"  (your file: {d['found']})" if d["other"] else "") + ("  linked" if d["linked"] else "")
                        + (f"  {d['size']}" if d["size"] else "")
 )
+        elif kind == "group":
+            out.append(("\u2717 " if row[2]["missing"] else "\u2713 ") + " ".join(row[2]["paths"]))
         elif kind == "node":
             out.append(f"node {row[1]}  {row[2]}")
         elif kind == "error":

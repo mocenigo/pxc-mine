@@ -1,5 +1,5 @@
 # tags: photocraft, window, undo
-"""The picker of Fill and Remove (user 5.12., docs/plan/ergebnis-vorschau.md WF1): with `choose` a run with variants puts no
+"""The picker of Fill and Remove (user 5.12., docs/archiv/ergebnis-vorschau.md WF1): with `choose` a run with variants puts no
 layer into PhotoCraft; variant_show(k) places exactly that variant (one visible at a time, the others stay hidden), variant_apply keeps
 it as a normal layer, variant_discard takes the shown one away again. A run without `choose`, or with one result, is as before.
 
@@ -211,6 +211,121 @@ def window_tests():
         assert go("remove", "inpaint") == 3 and go("inpaint", "edit") == 1
         app.v_variants.set(2)
         assert go("edit", "txt2img") == 2 and go("txt2img", "remove") == 3 and go("remove", "txt2img") == 1
+        for mode in ("inpaint", "remove"):     # "Load defaults" on Fill or Remove gives their ×3 again, not ×1 (G74, user 12.12.)
+            app.v_mode.set(mode)
+            app.v_variants.set(1)
+            app.reset_settings(factory=True)
+            assert app.v_variants.get() == 3, (mode, app.v_variants.get())
+        # Fill Selection: Add something new / Edit what's there over the prompt (user 12.12.), only in Fill; "Edit" = way P3;
+        # only with a model probed with both (user 14.12.): Flux 2 here (the window starts on MOSS, which has no Fill; Qwen
+        # would add its own "Mask follows object" to every Fill)
+        app.v_model.set("flux2")
+        app.v_mode.set("inpaint")
+        app._update_fill_way_row()
+        assert app.f_fill_way.winfo_manager() and set(app.b_fill_way) == {"add", "edit"}
+        # G81 (user 14.12.): off like Draw layout, on white on blue, the same size; the Edit icon 3 px from its text
+        from pccomfy import gui_modes as gm
+        from tkinter import ttk
+        st = ttk.Style(app.root)
+        assert all(str(b.cget("style")) == "FillWay.Toolbutton" for b in app.b_fill_way.values())
+        assert st.lookup("FillWay.Toolbutton", "background", ["selected"]) == gui.ACCENT
+        assert st.lookup("FillWay.Toolbutton", "foreground", ["selected"]) == gui.ON_ACCENT
+        assert {str(st.lookup("FillWay.Toolbutton", "relief", [x])) for x in ("selected", "!selected", "active")} == {"raised"}
+        assert gm.FILL_WAY_EDIT_GAP == 3
+        # the tooltips: an example with the picture as image 1, in the model's form; a reference sentence only where Fill takes one
+        assert app.tt_fill_way["edit"].text.startswith("Changes or replaces what is in the selection, e.g. “make the table in image 1 "
+                                                       "marble” or “replace the bicycle in image 1 with a motorcycle”."), app.tt_fill_way["edit"].text
+        assert "image 2" in app.tt_fill_way["edit"].text
+        assert "<ref_image_0>" in gm.fill_way_tip("add", gui.models.BY_KEY["flux3"])
+        assert "reference" not in gm.fill_way_tip("edit", gui.models.BY_KEY["fibo"])
+        # user 15.12. (replaces way E): Fill opens with "Add something new", on the left; an empty field is the Fill without a
+        # prompt, and no writer runs then
+        assert app.v_fill_way.get() == "add" and app.fill_ways_offered()
+        assert [int(app.b_fill_way[k].grid_info()["column"]) for k in ("add", "edit")] == [0, 1]
+        app._sync_prompt_field("inpaint")         # (the field comes from Remove greyed out, as the real switch frees it)
+        app.t_prompt.delete("1.0", "end")
+        app._prompt_placeholder(focused=False)
+        assert app._ph.cget("text") == gui.models.FILL_EMPTY_PLACEHOLDER
+        app.v_enhance.set(True)
+        row, app._llm_row_wanted = app._llm_row_wanted, lambda: True
+        r = app._request()
+        assert r.params.prompt == "" and not r.fill_plain and not r.enhance, "no text: nothing for the writer"
+        app.t_prompt.insert("1.0", "a red vase")
+        assert app._writer_runs() and app._request().params.prompt == "a red vase"
+        app._llm_row_wanted = row
+        app.v_enhance.set(False)
+        # Context: under Generate on Add, in the Advanced settings on Edit, the same value (user 15.12.)
+        app._update_availability()
+        order = app.f_go.master.pack_slaves()
+        assert order.index(app.f_ctx_go) == order.index(app.f_go) + 1 and not app.f_ctx.winfo_manager()
+        app.v_context.set(0.6)
+        assert app.lbl_context_go.cget("text") == app.lbl_context.cget("text") == "60 %"
+        # the tooltip names the original size only where that row is shown (user 15.12.)
+        for mode, hint in (("outpaint", False), ("inpaint", True)):
+            app.v_mode.set(mode)
+            app._update_native_row()
+            assert len(app.tt_context) == 4 and all(t.text.startswith("How much of the surroundings") for t in app.tt_context)
+            assert all(("“Send selection in original size”" in t.text) == hint for t in app.tt_context), (mode, app.tt_context[0].text)
+            assert bool(app.f_native.winfo_manager()) == hint, mode
+        app.b_fill_way["edit"].invoke()
+        assert app.v_fill_way.get() == "edit" and app.f_ctx.winfo_manager() and not app.f_ctx_go.winfo_manager()
+        app.b_fill_way["edit"].invoke()           # a second click does not switch it off
+        assert app.v_fill_way.get() == "edit"
+        # Edit with an empty field: its own placeholder, a message and no run (user 15.12.: b)
+        app.t_prompt.delete("1.0", "end")
+        app._prompt_placeholder(focused=False)
+        assert app._ph.cget("text") == "Describe what to change (e.g. “make the table marble”)"
+        said, keep_status, keep_req = [], app._status, app._request
+        app._status = lambda text, **k: said.append(text)
+        app._request = lambda: (_ for _ in ()).throw(AssertionError("a run was started"))
+        wf = app.v_workflow.get()
+        app.v_workflow.set("flux2-klein-edit.json")         # (the test's folder has no graphs; else that is the message)
+        app.generate()
+        app.v_workflow.set(wf)
+        app._status, app._request = keep_status, keep_req
+        assert said == ["Describe what to change."], said
+        app.t_prompt.insert("1.0", "a red vase")
+        assert app.fill_way_edit() and app._request().fill_plain
+        assert app._request().fill_object, "Edit what's there: way C, the mask follows the object (user 12.12.: A)"
+        app.v_fill_way.set("add")
+        assert not app.fill_way_edit() and not app._request().fill_plain
+        m = app._model()
+        assert app._request().fill_object == bool(m is not None and m.modes["inpaint"].fill_object_mask), "Add: only Qwen, as before"
+        # Ideogram 4.6 on "Edit what's there": Magic Prompt always, Enhance ticked and grey (user 12.12.: "1 passt")
+        from pccomfy import models as M
+        assert [k for k, m in M.BY_KEY.items() if "inpaint" in m.modes and m.modes["inpaint"].fill_edit_writer] == ["ideogram46"]
+        app._model = lambda: M.BY_KEY["ideogram46"]
+        app.v_fill_way.set("edit")
+        assert app._fill_edit_writer() and app._enhance_fixed()
+        app.v_fill_way.set("add")
+        assert not app._fill_edit_writer()
+        del app._model
+        app.v_mode.set("remove")
+        app._update_fill_way_row()
+        assert not app.f_fill_way.winfo_manager()
+        app._update_availability()
+        assert app.f_ctx.winfo_manager() and not app.f_ctx_go.winfo_manager(), "Remove: Context in the Advanced settings"
+        app.v_fill_way.set("edit")                 # chosen in Fill, then away and back: Add again
+        app.v_mode.set("inpaint")
+        app._update_fill_way_row()
+        assert app.v_fill_way.get() == "add"
+        # every way into Fill from another function gives Add, also when Fill was not left through the row (the mode seen last
+        # counts; G85 user 14.12.)
+        app.v_fill_way.set("edit")
+        app.v_mode.set("edit")
+        app._update_fill_way_row()
+        app._fill_open = True                      # a stale flag must not keep the old choice
+        app.v_mode.set("inpaint")
+        app._update_fill_way_row()
+        assert app.v_fill_way.get() == "add", app.v_fill_way.get()
+        app.v_fill_way.set("edit")                 # a model switch inside Fill keeps the choice
+        app.v_model.set("qwen")
+        app._update_fill_way_row()
+        assert app.v_fill_way.get() == "edit"
+        app.v_model.set("flux2")
+        app.v_mode.set("remove")
+        app._update_fill_way_row()
+        go("remove", "txt2img")
         host = tkinter.Frame(app.root)
         app._fill_variants_row(host)
         assert app.v_fill_start.get() == "3"

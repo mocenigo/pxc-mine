@@ -46,12 +46,12 @@ def main():
     assert out.getpixel((30, 50)) == (255, 0, 0) and out.getpixel((50, 50)) == (30, 60, 200) and out.getpixel((5, 5)) == (30, 60, 200)
     assert red(out) < 40 * 4 * 5 + 200
 
-    # Generative fill without text and an instruction editor: a clear error (Remove is for taking things away)
+    # Generative fill without text and an instruction editor: a clear error that names the two Fill buttons (G95, 15.12.)
     for wf in ("fibo2-edit.json", "fibo2-edit.json"):
         try:
             run(wf)
         except BridgeError as e:
-            assert "needs a text" in str(e) and "Remove" in str(e)
+            assert "needs a prompt for Fill" in str(e) and "Add something new" in str(e), str(e)
         else:
             raise AssertionError("expected error")
 

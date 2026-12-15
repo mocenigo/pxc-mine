@@ -1,4 +1,4 @@
-r"""Manual check (not part of run_all.py): LP5, Fill without a prompt = a neutral fill (docs/plan/fill-inpaint-lanpaint.md,
+r"""Manual check (not part of run_all.py): LP5, Fill without a prompt = a neutral fill (docs/archiv/fill-inpaint-lanpaint.md,
 section 5; user 5.12. evening: "pxc muss es dem user verlässlich ermöglichen, eine störung in einem bild einfach zu
 markieren und dort etwas zu generieren, das sich neutral einfügt"; "fill selection ohne prompt sollte das leisten").
 

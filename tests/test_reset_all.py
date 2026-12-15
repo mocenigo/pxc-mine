@@ -20,8 +20,9 @@ from pccomfy import models  # noqa: E402
 gui, cfgmod = t.gui, t.cfgmod
 KEPT = {"v_neg_open", "v_adv_open", "v_lora_open", "v_refs_open", "v_fill_refs_open", "v_ckpt", "v_top"}
 SHOWN = {"v_conn", "v_status", "v_pl", "v_pl_rest", "v_empty", "v_model", "v_mode", "v_workflow", "v_pick_mode",
-         "v_enhance_fixed"}   # display only / the tab (v_pick_mode: the dot in the function list, 20.11.; v_enhance_fixed: the
-#                           always ticked Enhance of Ideogram Text to image, 9.12.)
+         "v_enhance_fixed", "v_enhance_off", "v_fill_way"}   # display only / the tab (v_pick_mode: the dot in the function list, 20.11.; v_enhance_fixed: the
+#                           always ticked Enhance of Ideogram Text to image, 9.12.; v_enhance_off: the unticked grey one of way K, 14.12.;
+#                           v_fill_way: Add something new / Edit what's there, a choice per use case, not a page value, 12.12.)
 
 
 def make():
@@ -74,6 +75,9 @@ def main():
             fresh = make()
             go(fresh, m.key, mode)
             fresh._mode_denoise()       # a function chosen by hand also sets its Denoise (_on_mode)
+            from pccomfy.gui_variants import CHOICE_MODES, choice_start
+            if mode in CHOICE_MODES:      # Fill and Remove start at ×3, Load defaults gives it back (G74, user 12.12.)
+                fresh.v_variants.set(choice_start())
             want = snapshot(fresh)
             app = make()
             go(app, m.key, mode)

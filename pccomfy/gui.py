@@ -20,7 +20,7 @@ from .gui_queuewin import QueueWinMixin
 from .gui_variants import VariantChoiceMixin
 from . import clipboard
 from .popmenu import PopMenu
-from . import hostos, icons, jobqueue, savefile, sdxl, spacing, startlog, x11link
+from . import hostos, icons, jobqueue, kandinsky, savefile, sdxl, spacing, startlog, x11link
 from .appname import HEADER_TITLE, WINDOW_TITLE
 
 REVEAL_MS = 3000        # the window is shown at the latest this long after the start, linked to PhotoCraft or not (user 22.11.)
@@ -172,6 +172,7 @@ class App(SettingsMixin, SdxlMixin, RefSlotsMixin, ThemeMixin, PromptMixin, Lora
         self.v_sstr = [tk.DoubleVar(value=(sstr[i] if i < len(sstr) else 1.0)) for i in range(3)]   # strength of a stage that is a LoRA
         self._sstr_wf = g("workflow", "")   # the workflow the stage sliders were last set for (another one: its own strength)
         self.v_detail = tk.DoubleVar(value=g("detail", 1.0))
+        self.v_creativity = tk.IntVar(value=kandinsky.clamp_creativity(g("creativity", kandinsky.CREATIVITY_START)))     # Upscale with Kandinsky
         self._vals_key = None                # (workflow, speed LoRA on) the steps / CFG / denoise fields were last read for
         self._wf_vals: dict = {}
         self._lora_wf = g("workflow", "")   # the workflow the LoRA strength slider was last set for
@@ -510,6 +511,7 @@ class App(SettingsMixin, SdxlMixin, RefSlotsMixin, ThemeMixin, PromptMixin, Lora
         # restored (user 3.11.: after a start every prompt field is on its default)
         # "Sharpen result" removed everywhere (user 17.11.), Fibo Refine's 10 % too
         self._build_layout_row(r)          # Layout to Image (LB1): Draw layout, packed by _update_layout_row
+        self._build_fill_way_row(r)        # Fill Selection: Add something new / Edit what's there (user 12.12.)
         self.f_neg = ttk.Frame(r)
         self.f_neg.pack(fill="x")     # no negative prompt in the window (user 2.11.): an empty frame, only the others are packed after it
         self.f_enh.pack(fill="x", padx=10, pady=(6, 0))     # the LLM row: directly under the negative prompt (user 30.10.)
@@ -698,6 +700,21 @@ class App(SettingsMixin, SdxlMixin, RefSlotsMixin, ThemeMixin, PromptMixin, Lora
         self.f_refine.grid_remove()
         self.rb_refine = {}             # label -> button, built by _update_prompt_choices for the model
         self._rpick = ""                # the Refine button that was chosen ("" = the first one)
+        # Creativity 0 to 8 under the factor, only for a model that has it (Kandinsky ImageSR, 15.12.; _show_creativity)
+        fk = self.f_creativity = ttk.Frame(self.f_scale)
+        fk.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(4, 0))
+        self._slider_row(fk)
+        lb = ttk.Label(fk, text="Creativity")
+        lb.grid(row=0, column=0, sticky="w")
+        self.w_creativity = Slider(fk, scale=self.ui, from_=kandinsky.CREATIVITY_MIN, to=kandinsky.CREATIVITY_MAX,
+                                   variable=self.v_creativity, command=self._on_creativity, length=self._px(SLIDER_W))
+        self.w_creativity.grid(row=0, column=1, sticky="e", padx=8)
+        self.lbl_creativity = ValueBox(fk, self.w_creativity, self._on_creativity, step=1)
+        self.lbl_creativity.grid(row=0, column=2, sticky="e")
+        for w in (lb, self.w_creativity):
+            Tooltip(w, CREATIVITY_TIP)
+        self._on_creativity()
+        fk.grid_remove()
         self.f_scale.columnconfigure(0, weight=1)
         # MiniMax H3 Image (PLAN 2.0b, user 10.11.): one row (user 28.11.): "Size", a drop-down of the MP steps, and the tick
         # "Downsize to canvas" right beside it (off = a new document in the chosen size); only shown for a mode with gen_mp
@@ -748,8 +765,6 @@ class App(SettingsMixin, SdxlMixin, RefSlotsMixin, ThemeMixin, PromptMixin, Lora
         self.f_img = ttk.LabelFrame(self.adv_body, text="Image and mask")
         tips = {
             "Base res.": "Size (px) the model works at. Higher = more detail, slower.",
-            "Context": "How much of the surroundings the model sees around your selection, on each side. More often fits "
-                       "the new part better, but it takes longer.",
             "Mask grow": "Grows the model's mask by this many px (mask workflows only).",
             "Mask blur": "Softens the model's mask edge (mask workflows only).",
         }
@@ -781,8 +796,7 @@ class App(SettingsMixin, SdxlMixin, RefSlotsMixin, ThemeMixin, PromptMixin, Lora
         self.lbl_context = ValueBox(fc, sc, self._on_context, factor=100, step=5)
         self.lbl_context.grid(row=0, column=2, sticky="e")
         self.w_adv["Context"], self.l_adv["Context"] = sc, lb
-        for w in (lb, sc):
-            Tooltip(w, tips["Context"])
+        self.tt_context = [Tooltip(w, CONTEXT_TIP) for w in (lb, sc)]      # the rest of it: _update_native_row
         try:
             self.v_context.trace_add("write", lambda *a: self._show_context())   # also after Reset, presets, a tab change
         except (AttributeError, tk.TclError):
@@ -831,6 +845,21 @@ class App(SettingsMixin, SdxlMixin, RefSlotsMixin, ThemeMixin, PromptMixin, Lora
         self.b_go = ttk.Button(bf, text="Generate", width=GO_WIDTH_CH, style="Accent.TButton", command=self.generate)
         self.b_go.grid(row=0, column=0, sticky="nsew")
         self.tt_go = Tooltip(self.b_go, GO_TIP)
+        # grey with a reference image and an empty field in Fill: a click says what to write (user 15.12.)
+        self.b_go.bind("<ButtonRelease-1>", lambda e: self._fill_ref_grey_click(), add="+")
+        # Context once more, right under Generate: shown for Fill "Add something new" in place of the row in the Advanced
+        # settings (user 15.12., _place_context); the same value
+        cg = self.f_ctx_go = ttk.Frame(r)
+        self._slider_row(cg)
+        lb = ttk.Label(cg, text="Context", style="Muted.TLabel")
+        lb.grid(row=0, column=0, sticky="w")
+        sc = self.w_context_go = Slider(cg, scale=self.ui, from_=0.0, to=1.0, variable=self.v_context, command=self._on_context,
+                                        length=self._px(SLIDER_W))
+        sc.grid(row=0, column=1, sticky="e", padx=8)
+        self.lbl_context_go = ValueBox(cg, sc, self._on_context, factor=100, step=5)
+        self.lbl_context_go.grid(row=0, column=2, sticky="e")
+        self.tt_context += [Tooltip(w, CONTEXT_TIP) for w in (lb, sc)]
+        self._show_context()
         # Variants are part of Generate (user 29.10.): a narrow piece on its right, like a split button, grey like the function
         # and model chips (user 20.11., was blue); a click opens the choice 1 to 8. It shows "×n ▾", also at 1
         self.w_variants = ttk.Button(bf, style="Split.Pick.TButton", width=0, command=self._variants_menu)
@@ -842,7 +871,7 @@ class App(SettingsMixin, SdxlMixin, RefSlotsMixin, ThemeMixin, PromptMixin, Lora
         # another (variants of Upscale / Refine, a comparison) it says "Stop run" and "Stop batch" shows up beside it
         self.b_stop_all = ttk.Button(bf, text=STOP_BATCH_TEXT, style="Fit.TButton", command=lambda: self._stop_click(True))
         Tooltip(self.b_stop_all, STOP_ALL_TIP)      # since 1.12. (A2) the running run and everything of the window that waits
-        # while Generate is "Add to queue" (a run is on, the function can wait in the queue; docs/plan/generate-queue.md,
+        # while Generate is "Add to queue" (a run is on, the function can wait in the queue; docs/archiv/generate-queue.md,
         # Variant 1): a grey "Stop run" of its own between the variants piece and "Stop batch"
         self.b_stop_run = ttk.Button(bf, text=GO_STOP_RUN_TEXT, style="Fit.TButton", command=lambda: self._stop_click(False))
         Tooltip(self.b_stop_run, STOP_RUN_TIP)

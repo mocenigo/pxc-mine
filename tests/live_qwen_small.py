@@ -1,4 +1,4 @@
-r"""Manual check (not part of run_all.py): QS1, does Qwen Fill still fail on small selections (docs/plan/qwen-fill-klein.md;
+r"""Manual check (not part of run_all.py): QS1, does Qwen Fill still fail on small selections (docs/archiv/qwen-fill-klein.md;
 user 7.12.: "Der Hinweis „Small selections don't work well with Qwen.“ … können wir den prüfen?").
 
 9 photos, in each a small selection he marks in PhotoCraft for something new, x 3 forms x 2 seeds = up to 54 pictures

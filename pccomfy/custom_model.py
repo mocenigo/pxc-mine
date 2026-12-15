@@ -1,4 +1,4 @@
-"""Custom model: any model file the user brings, with presets per model family (user 4.12.; docs/plan/custom-model.md).
+"""Custom model: any model file the user brings, with presets per model family (user 4.12.; docs/archiv/custom-model.md).
 
 CM3, the detection: which family a file of ComfyUI's ``checkpoints`` or ``diffusion_models`` folder belongs to, read from the
 header of the safetensors file only (``sthead.read_header``: 8 bytes length + the JSON list of the weights, never the

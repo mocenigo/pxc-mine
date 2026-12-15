@@ -1,5 +1,5 @@
 # tags: zimage, t2i, prompt, models
-"""Z-Image Turbo, Text to image (ZI2, user 3.12.; docs/plan/z-image.md).
+"""Z-Image Turbo, Text to image (ZI2, user 3.12.; docs/archiv/z-image.md).
 
 - the graph follows ComfyUI's template as probed on PC B (ZI1): UNETLoader, ModelSamplingAuraFlow shift 3, KSampler 8 steps
   CFG 1 res_multistep simple, CLIPLoader lumina2, ConditioningZeroOut as the negative, EmptySD3LatentImage, VAE ae; core

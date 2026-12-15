@@ -51,10 +51,12 @@ def cases(slice_only: bool = False):
             wf = ROOT / "workflows" / mode.workflow
             stages = [nid for nid, _ in workflows.stage_switches(workflows.load_template(wf))]
             factors = FACTORS if key == "upscale" else (1.0,)
+            if mode.scales:          # a model with factors of its own (Kandinsky): the others are refused
+                factors = tuple(f for f in FACTORS if f in mode.scales)
             for factor, turbo, stage_bits, variants, (plabel, prompt), steps in itertools.product(
                     factors, (True, False), itertools.product((True, False), repeat=len(stages)), (1, 3),
                     prompts_of(mode), (None, 12)):
-                if slice_only and (factor not in (1.5, 1.0) or steps or not turbo or plabel != "default"):
+                if slice_only and (factor not in (1.5, 1.0) + mode.scales[:1] or steps or not turbo or plabel != "default"):
                     continue
                 yield dict(model=model.key, mode=key, run_mode=run_mode, factor=factor, turbo=turbo, stages=dict(zip(stages, stage_bits)),
                            variants=variants, prompt=plabel, steps=steps), mode, prompt

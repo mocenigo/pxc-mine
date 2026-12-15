@@ -157,8 +157,8 @@ def main():
     tabs.open_list()
     win.update()
     assert [e["label"] for e in tabs.menu.entries] == [m.label for m in gui.models.PICK_ORDER] + ["Cut out & Preview"]
-    assert [e["label"] for e in tabs.menu.entries][:11] == [      # user 22.11.: the order of the model chip; alphabetical, Your models last (8.12.)
-        "Fibo 2.0 Edit Turbo", "Flux 2 Klein Edit", "Flux 3 Klein Edit", "Ideogram 4", "Ideogram 4.6", "Krea 2 Turbo",
+    assert [e["label"] for e in tabs.menu.entries][:12] == [      # user 22.11.: the order of the model chip; alphabetical, Your models last (8.12.)
+        "Fibo 2.0 Edit Turbo", "Flux 2 Klein Edit", "Flux 3 Klein Edit", "Ideogram 4", "Ideogram 4.6", "Kandinsky ImageSR", "Krea 2 Turbo",
         "MiniMax H3 Image", "MOSS Image", "Qwen Image 2.1", "Z-Image", "Your models"]    # no Ming: hidden for 1.3.0 (user 8.12. late)
     assert all(e["icon"] for e in tabs.menu.entries[:-1] if app.inv.tab_status(next(m.key for m in gui.models.MODELS if m.label == e["label"])).state != "ready")
     tabs.menu.unpost()
@@ -171,7 +171,7 @@ def main():
     assert all("Insert reference" not in v for v in shown.values()), shown
     assert "Scribble with reference" in shown["flux3"] and "Scribble with reference" in shown["flux2"]
     assert "Scribble with reference" not in shown["fibo"]                      # Fibo: no reference at the scribble
-    assert shown["minimax"] == ["Text to Image", "Expand Image", "Edit image", "Multi image edit", "Sketch to image", "Scribble on photo", "Refine Image"], shown["minimax"]   # step 8 (21.11.), Refine 22.11., Expand 4.12.
+    assert shown["minimax"] == ["Text to Image", "Expand Image", "Fill Selection", "Edit image", "Multi image edit", "Sketch to image", "Scribble on photo", "Refine Image"], shown["minimax"]   # step 8 (21.11.), Refine 22.11., Expand 4.12.
     assert ui_settings.MODES_HEAD == "Supported Modes"
     assert "Edit" not in shown["flux3"] and "Multi Image Edit" not in shown["flux3"]
 

@@ -1,16 +1,22 @@
-# Model downloads (direct links)
+# Model downloads
 
-The same lists as in the README section "Model downloads", written by `tools/update_readme_downloads.py` from the
-plugin's own file list (do not edit by hand). The plugin's gear window shows the same files with a download button.
+[← Back to the README](../README.md)
 
-Put each file into the folder named below it, inside your ComfyUI folder (for example `ComfyUI/models/diffusion_models`; a folder
-like `loras/Flux 3` is a sub-folder you create), then restart ComfyUI. You only need the files of the models you want.
-"Optional" files switch extra features on; without them the model still works. Files marked "needs a free Hugging Face
-login" answer with an error until you log in and accept the licence on the model page. Each model has its own licence
-on its page; the plugin ships no model.
+**Starter pack:** we recommend **Qwen Image 2.1** for editing and **MOSS Image** for Text to Image; the lists below are
+sorted alphabetically. **You do not have to sort anything yourself.** Each model is one pack: the **Download missing files**
+button (gear window ▸ the model) downloads all missing files of that model and puts each one into the right ComfyUI
+folder automatically, sub-folders included; then restart ComfyUI.
 
-**Custom nodes.** [ComfyUI-KJNodes](https://github.com/kijai/ComfyUI-KJNodes) is needed for Flux 2 and some Upscale
-cases (see the notes under each model). Install it from the ComfyUI Manager or the link, then restart ComfyUI.
+The lists below are the same pack for downloading by hand: put each file into the folder named below it, inside your
+ComfyUI folder (for example `ComfyUI/models/diffusion_models`; a folder like `loras/Flux 3` is a sub-folder you create),
+then restart ComfyUI. You only need the files of the models you want. "Optional" files switch extra features on; without
+them the model still works. Files marked "needs a free Hugging Face login" answer with an error until you log in and
+accept the licence on the model page. Each model has its own licence on its page; PxC ships no model.
+
+**Custom nodes.** Some models need a custom node pack, named under the model:
+[ComfyUI-KJNodes](https://github.com/kijai/ComfyUI-KJNodes) (Flux 2, Ideogram 4, Layout to Image, Upscale with Flux 3 and
+the tiles of Upscale with Fibo) and [kandinsky-imagesr](https://github.com/kandinskylab/kandinsky-image-sr) (Kandinsky
+ImageSR 2.0). Install them from the ComfyUI Manager or the link, then restart ComfyUI.
 
 <!-- model-downloads:start -->
 
@@ -109,6 +115,19 @@ Optional (the model works without them, the named feature is greyed out):
 </details>
 
 <details>
+<summary><b>Kandinsky ImageSR 2.0</b>: about 2.4 GB needed</summary>
+
+| File and its ComfyUI folder | Needed for | Size | Download |
+|---|---|---|---|
+| `Kandinsky-ImageSR-2.0-W4A8-ConvRot.safetensors`<br>`models/diffusion_models` | all functions | 2.3 GB | [Hugging Face: kandinskylab/Kandinsky-ImageSR-2.0-W4A8-ConvRot](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0-W4A8-ConvRot/resolve/main/Kandinsky-ImageSR-2.0-W4A8-ConvRot.safetensors) |
+| `diffusion_pytorch_model.safetensors`<br>`models/kandinsky-sr-bundle/vae` | all functions | 168 MB | [Hugging Face: kandinskylab/Kandinsky-ImageSR-2.0](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0/resolve/main/vae/diffusion_pytorch_model.safetensors) |
+| 3 settings files:<br>`models/kandinsky-sr-bundle/model_index.json`<br>`models/kandinsky-sr-bundle/transformer/config.json`<br>`models/kandinsky-sr-bundle/vae/config.json` | all functions | 2 KB | [model_index.json](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0/resolve/main/model_index.json) · [transformer/config.json](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0/resolve/main/transformer/config.json) · [vae/config.json](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0/resolve/main/vae/config.json) |
+
+**Custom node:** Needs the custom node pack [kandinsky-imagesr](https://github.com/kandinskylab/kandinsky-image-sr), diffusers 0.41.0 or newer in ComfyUI's Python, and an NVIDIA graphics card. Install the pack from the ComfyUI Manager or the link, then restart ComfyUI. Keep the folder `kandinsky-sr-bundle` as listed. ComfyUI must run on the same computer as PxC.
+
+</details>
+
+<details>
 <summary><b>Krea 2 Turbo</b>: about 18.6 GB needed</summary>
 
 | File and its ComfyUI folder | Needed for | Size | Download |
@@ -144,8 +163,8 @@ Optional (the model works without them, the named feature is greyed out):
 
 | File and its ComfyUI folder | Feature | Size | Download |
 |---|---|---|---|
-| `qwen3.5_9b_w4a8_gptq.safetensors`<br>`models/text_encoders` | Enhance my Prompt with LLM, Describe Canvas, Describe Multi Image Slot | 7.3 GB | [Hugging Face: Comfy-Org/MOSS-Image](https://huggingface.co/Comfy-Org/MOSS-Image/resolve/main/text_encoders/qwen3.5_9b_w4a8_gptq.safetensors) |
-| `minimax-h3-image-outpaint.safetensors`<br>`models/loras/MiniMax` | Expand Image | 155 MB | [Hugging Face: ausboss/MiniMax-H3-Image-Outpaint-LoRA](https://huggingface.co/ausboss/MiniMax-H3-Image-Outpaint-LoRA/resolve/main/minimax-h3-image-outpaint.safetensors) |
+| `qwen3.5_9b_w4a8_gptq.safetensors`<br>`models/text_encoders` | Describe Canvas, Describe Multi Image Slot | 7.3 GB | [Hugging Face: Comfy-Org/MOSS-Image](https://huggingface.co/Comfy-Org/MOSS-Image/resolve/main/text_encoders/qwen3.5_9b_w4a8_gptq.safetensors) |
+| `minimax-h3-image-outpaint.safetensors`<br>`models/loras/MiniMax` | Expand Image, Fill Selection | 155 MB | [Hugging Face: ausboss/MiniMax-H3-Image-Outpaint-LoRA](https://huggingface.co/ausboss/MiniMax-H3-Image-Outpaint-LoRA/resolve/main/minimax-h3-image-outpaint.safetensors) |
 
 </details>
 

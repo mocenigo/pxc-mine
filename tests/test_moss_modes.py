@@ -51,7 +51,7 @@ def main():
     _, b, _ = run(enhance=False)
     g = b.comfy.graphs[0]
     assert "11" not in g and g["4"]["inputs"]["text"] == "a cat on a sofa"
-    for kw, msg in (({"enhance": False}, "Describe the picture"), ({}, "Type an instruction")):
+    for kw, msg in (({"enhance": False}, "Describe the picture"), ({}, "Type a short prompt")):
         try:
             run(prompt="", **kw)
             raise AssertionError("empty prompt accepted")

@@ -20,8 +20,24 @@ DEFAULT_FORMAT = "png"
 SAVE_FOLDER_KEY = "save_folder"
 SAVE_FORMAT_KEY = "save_format"
 SAVE_PATTERN_KEY = "save_pattern"
-SAVE_AUTO_KEY = "save_auto"          # "Save every image from these modes automatically" (user 4.12.)
-AUTO_MODES = ("txt2img", "layout")   # the modes it covers (user 4.12.: "Nur für Text2image und Layout to image")
+SAVE_AUTO_KEY = "save_auto"          # "Save every image from these modes automatically" (user 4.12.): until 13.12. one switch
+                                     # for Text to image and Layout to image; still read when SAVE_AUTO_MODES_KEY is missing
+SAVE_AUTO_MODES_KEY = "save_auto_modes"   # since 13.12.: the list of ticked AUTO_GROUPS keys (an empty list: all off)
+# one tick per function (user 13.12.: "enable 'save every image in folder' also for the following modes: refine, edit image
+# (alle funktionen), expand image, upscale. make tickboxes in the settings for each mode"): (key, label, window modes).
+# Edit covers every tab of the Edit function (gui_common.EDIT_MODES: Edit image, Multi image edit, Sketch to image, both
+# Scribble tabs); Fill and Remove are functions of their own with a tick each (user 13.12.: "fill und remove auch anbieten").
+# Every tick starts off (user 13.12.: "die settings sind standardmäßig aus")
+AUTO_GROUPS = (("txt2img", "Text to Image", ("txt2img",)),
+               ("layout", "Layout to Image", ("layout",)),
+               ("edit", "Edit (every tab)", ("edit", "multi_edit", "sketch", "scribble")),
+               ("inpaint", "Fill Selection", ("inpaint",)),
+               ("remove", "Remove Selection", ("remove",)),
+               ("outpaint", "Expand Image", ("outpaint",)),
+               ("refine", "Refine Image", ("refine",)),
+               ("upscale", "Upscale", ("upscale",)))
+AUTO_LEGACY = ("txt2img", "layout")  # what the old switch save_auto covered (user 4.12.: "Nur für Text2image und Layout to image")
+AUTO_MODES = tuple(m for _k, _l, modes in AUTO_GROUPS for m in modes)   # every window mode a tick can cover
 AUTO_SUFFIX = "-pxc"                 # the end of an automatically saved file's name (user 4.12.)
 MAX_STEM = 150
 _RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
@@ -88,12 +104,38 @@ def model_label(label) -> str:
     return _clean(str(label or "").replace(" ", ""))
 
 
+def auto_groups() -> set[str]:
+    """The ticked AUTO_GROUPS keys. Settings of before 13.12. (no save_auto_modes) keep the old switch: on = Text to image
+    and Layout to image; an unknown key in the list is left out."""
+    keys = {k for k, _l, _m in AUTO_GROUPS}
+    saved = config.get_setting(SAVE_AUTO_MODES_KEY, None)
+    if isinstance(saved, list):
+        return {str(k) for k in saved} & keys
+    return set(AUTO_LEGACY) if config.get_setting(SAVE_AUTO_KEY, False) else set()
+
+
+def set_auto_group(key: str, on: bool) -> None:
+    """Ticks or unticks one group; writes the whole list (the old key goes, the list now says it all)."""
+    now = auto_groups()
+    now = (now | {key}) if on else (now - {key})
+    config.set_setting(SAVE_AUTO_MODES_KEY, [k for k, _l, _m in AUTO_GROUPS if k in now])
+    config.set_setting(SAVE_AUTO_KEY, None)
+
+
+def auto_group_of(mode) -> str:
+    """The AUTO_GROUPS key a window mode belongs to ("" for a mode no tick covers, e.g. Fill)."""
+    return next((k for k, _l, modes in AUTO_GROUPS if str(mode) in modes), "")
+
+
+def auto_for(mode) -> bool:
+    """True when every picture of this window mode is saved automatically."""
+    key = auto_group_of(mode)
+    return bool(key) and key in auto_groups()
+
+
 def auto_on() -> bool:
-    return bool(config.get_setting(SAVE_AUTO_KEY, False))
-
-
-def set_auto(on: bool) -> None:
-    config.set_setting(SAVE_AUTO_KEY, bool(on) or None)
+    """True when any tick is on."""
+    return bool(auto_groups())
 
 
 def render_name(pattern, *, name="", function="", seed=None, now=None, counter=1, model="") -> str:

@@ -1,7 +1,8 @@
 # tags: release, models
-"""README download menus (7.11.2026): the block between the model-downloads markers is exactly what
-tools/update_readme_downloads.py makes from manifest.py and models.json, every model has a menu, every download link
-of the manifest appears, and the custom node packs are named with their links.
+"""Download menus (7.11.2026; since 1.3.5 on the page docs/model-downloads.md, the README only links it): the block between
+the model-downloads markers is exactly what tools/update_readme_downloads.py makes from manifest.py and models.json, every
+model has a menu, every download link of the manifest appears, every file link of the README and the pages is listed there,
+and the custom node packs are named with their links.
 
     python tests/test_readme_downloads.py
 """
@@ -18,13 +19,14 @@ import update_readme_downloads as u  # noqa: E402
 from pccomfy import manifest  # noqa: E402
 
 text = (ROOT / "README.md").read_text(encoding="utf-8")
-assert u.START in text and u.END in text, "markers missing"
-assert u.update(text) == text, "README download menus are out of date: run python tools/update_readme_downloads.py"
-doc = u.DOC.read_text(encoding="utf-8")     # the public copy for the export (user 16.11.: up to date, written by the tool)
+assert u.START not in text and u.END not in text, "the download lists live on docs/model-downloads.md only (1.3.5)"
+assert "(docs/model-downloads.md)" in text, "the README must link the downloads page"
+doc = u.DOC.read_text(encoding="utf-8")     # the public page (user 16.11.: up to date, written by the tool)
 assert u.START in doc and u.END in doc, "markers missing in docs/model-downloads.md"
 assert u.update(doc) == doc, "docs/model-downloads.md is out of date: run python tools/update_readme_downloads.py"
+assert "[← Back to the README](../README.md)" in doc
 
-block = text[text.index(u.START):text.index(u.END)]
+block = doc[doc.index(u.START):doc.index(u.END)]
 from pccomfy import models  # noqa: E402
 for key, title in u.TITLES.items():
     # a model hidden for the release (Ming, user 8.12. late) has no menu; every other one has
@@ -47,8 +49,22 @@ for n in sorted(used):
 
 # the custom node packs, named with a link
 for name, url in (("ComfyUI-KJNodes", "https://github.com/kijai/ComfyUI-KJNodes"), ("ComfyUI-GGUF", "https://github.com/city96/ComfyUI-GGUF")):
-    assert f"[{name}]({url})" in text, f"custom node {name} without a link"
+    assert f"[{name}]({url})" in text + doc + (ROOT / "docs" / "usage-tips.md").read_text(encoding="utf-8"), f"custom node {name} without a link"
 assert any(url == "https://github.com/kijai/ComfyUI-KJNodes" for _p, _n, url in manifest.NODE_PACKS)
+for _p, _n, url in manifest.NODE_PACKS:
+    if url == "https://github.com/comfyanonymous/ComfyUI":
+        continue      # ComfyUI itself: named as "ComfyUI 0.4x or newer" under the models
+    assert url in doc, f"the downloads page does not link the node pack {url}"
+
+# every file download link anywhere in the README or a public page is listed on the downloads page
+import re  # noqa: E402
+file_url = re.compile(r"\]\((https://(?:huggingface\.co/[^)]+/resolve/|civitai\.com/api/download/|raw\.githubusercontent\.com/)[^)]*)\)")
+for page in ["README.md", *(f"docs/{n}" for n in ("install-windows.md", "install-linux.md", "install-macos.md", "update.md", "help.md",
+                                                  "manual-install.md", "styles.md", "usage-tips.md"))]:
+    f = ROOT / page
+    if f.exists():
+        for url in file_url.findall(f.read_text(encoding="utf-8")):
+            assert url in doc, f"{page} links a download that the downloads page does not list: {url}"
 
 # the smaller variants (user 22.11.): only tested ones that unlock the model alone, each with its link, the base in the needed list
 from pccomfy import variants  # noqa: E402

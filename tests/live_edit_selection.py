@@ -17,6 +17,11 @@ tone_offset, as Remove C8), next to "roh". The model's whole output is kept as w
     python tests\live_edit_selection.py run --boxes --dry    (fixed boxes of the script, fake ComfyUI: checks the code)
     python tests\live_edit_selection.py view <folder>
     python tests\live_edit_selection.py rate <folder>       (rating page with A/B, http://127.0.0.1:8772/, bewertung.json)
+    python tests\live_edit_selection.py recompose <folder> [--cases r1 r2a]   (no GPU: A laid back in the shape of the
+       selection, <model>-<case>-A-sel.png; P1 showed that crop_fade lets the model's changes through up to the crop's side)
+    python tests\live_edit_selection.py snapback <folder> [--cases ...]   (no GPU: A and G laid back like ComfyUI's
+       Ideogram46Snapback, <model>-<case>-A-snap.png / -G-snap.png; rate them with --only snap)
+    python tests\live_edit_selection.py rate <folder> --only sel --cases r1 r2a   (rate just those cards)
 
 Output: data\edit-auswahl\<time>\ (eingabe\, bilder\, records.json, vergleich.html). The GPU run: remind the user first.
 Nothing in the plugin changes.
@@ -347,7 +352,12 @@ def write_view(out: Path) -> Path:
 
 # ---------- rating page (served; every mark saved at once into bewertung.json; user 12.12.) ----------
 CARDS = (("A", "ausgl", "A Ausschnitt, ausgeglichen"), ("A", "roh", "A Ausschnitt, roh"),
-         ("G", "ausgl", "G ganzes Bild, ausgeglichen"), ("G", "roh", "G ganzes Bild, roh"), ("F", "roh", "F Fill wie heute"))
+         ("G", "ausgl", "G ganzes Bild, ausgeglichen"), ("G", "roh", "G ganzes Bild, roh"), ("F", "roh", "F Fill wie heute"),
+         ("A", "sel", "A Ausschnitt, nur die Auswahl zurückgesetzt"),
+         ("A", "snap", "A Ausschnitt, Snapback"), ("G", "snap", "G ganzes Bild, Snapback"))
+SNAP = {"change_threshold": 15.0, "blur": 8.0, "feather": 60.0}   # the defaults of ComfyUI's Ideogram46Snapback
+ONLY: set[str] = set()          # rate --only: card suffixes to show (empty = all)
+CASES_ONLY: set[str] = set()    # rate --cases
 FAULTS = (("1", "Auftrag nicht erfüllt / falsches Ziel"), ("2", "am Auswahlrand abgeschnitten"),
           ("3", "Rand / Naht sichtbar"), ("4", "Versatz / Doppelkontur"), ("5", "unscharf / matschig"),
           ("6", "Farbe / Helligkeit passt nicht"), ("7", "rote Reste / leere Fläche"))
@@ -400,9 +410,15 @@ h3{font-size:14px;color:#9cf;margin:14px 0 4px}.row{display:flex;flex-wrap:wrap;
 .note{width:100%;box-sizing:border-box;margin-top:5px;font:inherit;padding:3px;background:#1e1e1e;color:#e8e8e8;border:1px solid #555;border-radius:4px}"""
 RATE_JS = r"""
 const D=window.DATA;let R={};const $=s=>document.querySelector(s);let hover=null;
-async function load(){try{R=await (await fetch('ratings')).json()}catch(e){R={}}draw()}
+// only the pictures still unrated when the page opened (user 12.12.: "zeig mir immer nur die neu zu bewertenden bilder");
+// fixed at load, so a card does not vanish while it is being rated; the box shows the rated ones again
+let OPEN=new Set(),ALL=false;const vis=k=>ALL||OPEN.has(k.id);
+const view=()=>D.cases.map(c=>({...c,models:c.models.map(m=>({...m,cards:m.cards.filter(vis)})).filter(m=>m.cards.length)})).filter(c=>c.models.length);
+async function load(){try{R=await (await fetch('ratings')).json()}catch(e){R={}}
+ OPEN=new Set(D.cases.flatMap(c=>c.models.flatMap(m=>m.cards.map(k=>k.id))).filter(i=>!(R[i]&&R[i].wahl)));if(!OPEN.size)ALL=true;
+ const b=$('#all');if(b){b.checked=ALL;b.onchange=()=>{ALL=b.checked;draw()}}draw()}
 function save(id){fetch('rate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,v:R[id]||{}})});count()}
-function count(){for(const c of D.cases){const ids=c.models.flatMap(m=>m.cards.map(k=>k.id));const n=ids.filter(i=>R[i]&&R[i].wahl).length;
+function count(){for(const c of view()){const ids=c.models.flatMap(m=>m.cards.map(k=>k.id));const n=ids.filter(i=>R[i]&&R[i].wahl).length;
  const t=document.querySelector(`[data-tab="${c.id}"] .n`);if(t)t.textContent=` ${n}/${ids.length}`}}
 function card(c,m,k){const r=R[k.id]||{};const best=(R[c.id+'-'+m.key]||{}).best===k.id;
  const w=v=>`<button class="w ${r.wahl===v?'sel':''}" data-id="${k.id}" data-w="${v}">${v}</button>`;
@@ -414,10 +430,11 @@ function card(c,m,k){const r=R[k.id]||{};const best=(R[c.id+'-'+m.key]||{}).best
  <div class=meta>${k.meta}</div><div>${w('gut')}${w('gut mit Fehler')}${w('schlecht')}
  <button class="b ${best?'sel':''}" data-best="${k.id}" data-grp="${c.id}-${m.key}">bestes</button></div><div class=f>${f}</div>
  <input class=note data-id="${k.id}" placeholder="Notiz" value="${(r.notiz||'').replace(/"/g,'&quot;')}"></div>`}
-function draw(){const s=$('#cases');s.innerHTML=D.cases.map(c=>`<section id="s-${c.id}" hidden><h2>${c.head}</h2><div class=what>${c.what}</div>
+function draw(){const V=view();document.querySelectorAll('.tab').forEach(x=>x.hidden=!V.some(c=>c.id===x.dataset.tab));
+ const s=$('#cases');if(!V.length){s.innerHTML='<p>Alles bewertet.</p>';return}s.innerHTML=V.map(c=>`<section id="s-${c.id}" hidden><h2>${c.head}</h2><div class=what>${c.what}</div>
  ${c.models.map(m=>`<h3>${m.label}</h3><div class=row>${m.cards.map(k=>card(c,m,k)).join('')}</div>`).join('')}</section>`).join('');
- count();tab(localStorage.getItem('es-tab')||D.cases[0].id)}
-function tab(id){if(!D.cases.some(c=>c.id===id))id=D.cases[0].id;document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.tab===id));
+ count();tab(localStorage.getItem('es-tab')||V[0].id)}
+function tab(id){const V=view();if(!V.some(c=>c.id===id))id=V[0].id;document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.tab===id));
  document.querySelectorAll('section').forEach(x=>x.hidden=x.id!=='s-'+id);try{localStorage.setItem('es-tab',id)}catch(e){}}
 function show(im,ab){im.src=ab==='A'?im.dataset.a:im.dataset.b;im.dataset.s=ab;
  im.parentNode.querySelectorAll('[data-ab]').forEach(b=>b.classList.toggle('on',b.dataset.ab===ab))}
@@ -430,11 +447,90 @@ document.addEventListener('click',e=>{const t=e.target;
  if(t.classList.contains('w')){const r=R[t.dataset.id]||(R[t.dataset.id]={});r.wahl=r.wahl===t.dataset.w?'':t.dataset.w;save(t.dataset.id);redraw(t)}
  if(t.dataset.best){const g=R[t.dataset.grp]||(R[t.dataset.grp]={});g.best=g.best===t.dataset.best?'':t.dataset.best;save(t.dataset.grp);redraw(t)}});
 function redraw(t){const y=window.scrollY;draw();window.scrollTo(0,y)}
-document.addEventListener('change',e=>{const t=e.target;const r=R[t.dataset.id]||(R[t.dataset.id]={});
+document.addEventListener('change',e=>{const t=e.target;if(!t.dataset.id)return;const r=R[t.dataset.id]||(R[t.dataset.id]={});
  if(t.type==='checkbox'){const f=r.fehler||(r.fehler=[]);const i=f.indexOf(t.dataset.c);if(t.checked&&i<0)f.push(t.dataset.c);if(!t.checked&&i>=0)f.splice(i,1);save(t.dataset.id)}
  if(t.classList.contains('note')){r.notiz=t.value;save(t.dataset.id)}});
 load();
 """
+
+
+def cmd_recompose(a) -> int:
+    """A again without GPU: the model's crop (A-modell) laid in with the soft edge of G (imaging.outer_feather), so
+    nothing outside the selection changes."""
+    from pccomfy import imaging
+    out = Path(a.folder).resolve()
+    n = 0
+    for cid in (a.cases or CASES):
+        src = out / "eingabe" / f"{cid}.png"
+        if not src.exists():
+            continue
+        pic = Image.open(src).convert("RGB")
+        sel = Image.open(out / "eingabe" / f"{cid}-auswahl.png").convert("L").resize(pic.size)
+        bbox = imaging.mask_bbox(sel)
+        lm = imaging.outer_feather(sel, imaging.feather_radius(bbox.w, bbox.h, FEATHER_PCT))
+        for mk in MODELS:
+            f = out / "bilder" / f"{mk}-{cid}-A-modell.png"
+            if not f.exists():
+                continue
+            Image.composite(Image.open(f).convert("RGB"), pic, lm).save(out / "bilder" / f"{mk}-{cid}-A-sel.png")
+            n += 1
+    print(f"{n} pictures recomposed in {out / 'bilder'} (*-A-sel.png).")
+    return 0
+
+
+def snapback(image: Image.Image, ref: Image.Image, sel: Image.Image, limit: Image.Image | None = None) -> Image.Image:
+    """ComfyUI's Ideogram46Snapback (comfy_extras/nodes_ideogram4.py) in numpy: keep what the model changed (mean RGB
+    difference >= threshold after a Gaussian blur) plus the selection, fade over `feather` px to the original, shift the
+    colours to the original in the ring just outside (in RGB here, the node does it in Lab)."""
+    import numpy as np
+    from pccomfy import fillmask
+    im = np.asarray(image.convert("RGB"), dtype=np.float32)
+    rf = np.asarray(ref.convert("RGB"), dtype=np.float32)
+    diff = Image.fromarray(np.clip(np.abs(im - rf).mean(-1), 0, 255).astype(np.uint8))
+    diff = np.asarray(diff.filter(ImageFilter.GaussianBlur(SNAP["blur"])), dtype=np.float32)
+    core = (diff >= SNAP["change_threshold"]) | (np.asarray(sel.convert("L")) > 127)
+    if not core.any():
+        return ref.copy()
+    dist = np.array(fillmask._distance(core), dtype=np.float32)
+    dist[core] = 0.0
+    a = np.clip(1.0 - dist / SNAP["feather"], 0.0, 1.0)
+    a = a * a * (3 - 2 * a)
+    if limit is not None:                       # form A: never past the crop, fading out towards its sides
+        a = np.minimum(a, np.asarray(limit.convert("L"), dtype=np.float32) / 255.0)
+    ring = (dist > 0) & (dist <= SNAP["feather"])
+    if ring.sum() > 50:
+        im = np.clip(im + (rf[ring] - im[ring]).mean(0), 0, 255)
+    out = rf + (im - rf) * a[..., None]
+    return Image.fromarray(out.round().astype(np.uint8))
+
+
+def cmd_snapback(a) -> int:
+    """A and G again without GPU: the saved model output (A-modell, G-modell) laid back with snapback()."""
+    out = Path(a.folder).resolve()
+    n = 0
+    for cid in (a.cases or CASES):
+        src = out / "eingabe" / f"{cid}.png"
+        if not src.exists():
+            continue
+        pic = Image.open(src).convert("RGB")
+        sel = Image.open(out / "eingabe" / f"{cid}-auswahl.png").convert("L").resize(pic.size)
+        from pccomfy import fillmask, imaging
+        W, H = pic.size
+        region = imaging.grow_box(imaging.mask_bbox(sel), (W, H), CONTEXT)       # the crop of form A, as in form_a
+        inner = (region.x > 0, region.y > 0, region.x + region.w < W, region.y + region.h < H)
+        fade = fillmask.crop_fade(sel.crop(region.pil()), 0, inner)
+        limit = Image.new("L", pic.size, 0)
+        limit.paste(fade, (region.x, region.y))
+        for mk in MODELS:
+            for form in ("A", "G"):
+                f = out / "bilder" / f"{mk}-{cid}-{form}-modell.png"
+                if f.exists():
+                    snapback(Image.open(f).convert("RGB").resize(pic.size), pic, sel,
+                             limit if form == "A" else None).save(
+                        out / "bilder" / f"{mk}-{cid}-{form}-snap.png")
+                    n += 1
+    print(f"{n} pictures laid back with snapback in {out / 'bilder'} (*-snap.png).")
+    return 0
 
 
 def rate_data(out: Path) -> dict:
@@ -442,12 +538,14 @@ def rate_data(out: Path) -> dict:
     recs = json.loads((out / "records.json").read_text(encoding="utf-8"))
     cases = []
     for cid, (_n, prompt, what, risk, _b) in CASES.items():
-        if not (out / "eingabe" / f"{cid}.png").exists():
+        if not (out / "eingabe" / f"{cid}.png").exists() or (CASES_ONLY and cid not in CASES_ONLY):
             continue
         mods = []
         for mk in MODELS:
             cards = []
             for form, suffix, label in CARDS:
+                if ONLY and suffix not in ONLY:
+                    continue
                 r = recs.get(f"{mk}-{cid}-{form}")
                 f = out / "bilder" / f"{mk}-{cid}-{form}-{suffix}.png"
                 if r is None or "error" in r or not f.exists():
@@ -473,7 +571,7 @@ def write_rate_page(out: Path) -> Path:
     page = out / "bewertung.html"
     page.write_text("<!doctype html><html lang=de><head><meta charset=utf-8><title>Edit mit Auswahl bewerten</title>"
                     f"<style>{RATE_CSS}</style></head><body><h1>Edit mit Auswahl, Probe P1: bewerten</h1>"
-                    f"<details class=crit open><summary><b>Erklärung und Kriterien</b> (Klick: zu- / aufklappen)</summary>{CRITERIA}</details><div class=tabs>{tabs}</div><div id=cases></div>"
+                    f"<details class=crit open><summary><b>Erklärung und Kriterien</b> (Klick: zu- / aufklappen)</summary>{CRITERIA}</details><div class=tabs>{tabs}<label style=margin-left:8px><input type=checkbox id=all> auch schon bewertete zeigen</label></div><div id=cases></div>"
                     f"<script>window.DATA={data};</script><script>{RATE_JS}</script></body></html>", encoding="utf-8")
     return page
 
@@ -483,6 +581,8 @@ def cmd_rate(a) -> int:
     import http.server
     import webbrowser
     out = Path(a.folder).resolve()
+    ONLY.update(a.only or ())
+    CASES_ONLY.update(a.cases or ())
     page = write_rate_page(out)
     rfile = out / "bewertung.json"
 
@@ -557,9 +657,21 @@ def main(argv=None) -> int:
     b.add_argument("folder")
     b.add_argument("--port", type=int, default=8772)
     b.add_argument("--no-open", action="store_true")
+    b.add_argument("--only", nargs="*", help="card suffixes to show, e.g. sel")
+    b.add_argument("--cases", nargs="*", choices=list(CASES))
+    sn = sub.add_parser("snapback")
+    sn.add_argument("folder")
+    sn.add_argument("--cases", nargs="*", choices=list(CASES))
+    c = sub.add_parser("recompose")
+    c.add_argument("folder")
+    c.add_argument("--cases", nargs="*", choices=list(CASES))
     a = ap.parse_args(argv)
     if a.cmd == "rate":
         return cmd_rate(a)
+    if a.cmd == "recompose":
+        return cmd_recompose(a)
+    if a.cmd == "snapback":
+        return cmd_snapback(a)
     if a.cmd == "open":
         return cmd_open(a)
     if a.cmd == "take":

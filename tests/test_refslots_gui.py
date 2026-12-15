@@ -38,6 +38,18 @@ def main():
 
     pick("qwen", "multi_edit")
     assert app.f_refs is not None
+    # the reference box always under the Enhance / Magic Prompt row, without it under the negative prompt (user 12.12.)
+    placed, row = {}, {"on": True}
+    app.f_refs.pack = lambda *a, **k: placed.update(k)
+    real_mgr = app.f_enh.winfo_manager
+    app.f_enh.winfo_manager = lambda: "pack" if row["on"] else ""
+    app._refs_update()
+    assert placed.get("after") is app.f_enh and "before" not in placed, placed
+    row["on"] = False
+    app._refs_update()
+    assert placed.get("after") is app.f_neg, placed
+    app.f_enh.winfo_manager = real_mgr
+    del app.f_refs.pack
     app.f_refs.pack = lambda *a, **k: log.append("on")
     app.f_refs.pack_forget = lambda: log.append("off")
     pick("qwen", "inpaint")
@@ -49,7 +61,7 @@ def main():
     # no reference image in a slot: no run (user 3.11.)
     assert not app.refslots.active
     app.generate()
-    assert "at least one reference image" in app.v_status.get() and not getattr(app, "_running", False), app.v_status.get()
+    assert "needs a reference image" in app.v_status.get() and not getattr(app, "_running", False), app.v_status.get()
     pick("qwen", "remove")
     assert log[-1] == "off"                                  # Remove Selection takes no references
     pick("qwen", "multi_edit")

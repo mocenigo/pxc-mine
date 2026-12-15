@@ -33,7 +33,7 @@ Flux 3 and Flux 2 x 2 wordings x 8 x 2 = 64, Qwen 8 x 2 = 16, together 80 pictur
     python tests\\live_fill_flux.py run --images "<testpics magnific>\\2MP" --round 8 [--dry]   (round 8, REPLACING
                                                                        objects: 10 cases x Qwen, Flux 2, Flux 3 x H (the plugin's
                                                                        sentence today) and R (replace-aware), 60 pictures; then
-                                                                       "edges", "rate", "summary"; docs/plan/fill-inpaint-lanpaint.md)
+                                                                       "edges", "rate", "summary"; docs/archiv/fill-inpaint-lanpaint.md)
     python tests\\live_fill_flux.py run --images "<testpics magnific>\\2MP" --round 9 [--dry]   (round 9, LanPaint LP2:
                                                                        the 10 cases of round 8, Qwen with R against LanPaint
                                                                        with 2 and 5 thinking steps (L2, L5), 30 pictures;
@@ -173,7 +173,7 @@ RUNS7 = {("flux3", "B2"): (tuple(range(len(CASES7))), (11, 12)),
          ("qwen", "A"): (ROUND7_SAMPLE, (11,)),
          ("fibo", "fit"): (ROUND7_SAMPLE, (11,))}
 ROUND7_EDGES = ("heute", "groesser")                  # "edges" in round 7: Flux 3 (box) with both, the others "heute" only
-# Round 8 (user 4.12., docs/plan/fill-inpaint-lanpaint.md, block LP1a): REPLACING what is in the selection, the main use of
+# Round 8 (user 4.12., docs/archiv/fill-inpaint-lanpaint.md, block LP1a): REPLACING what is in the selection, the main use of
 # Fill ("replace the woman with a blonde woman", head selected). Every earlier round placed a new object into an empty
 # place. Two findings from reading the plugin's code, which this round checks:
 #   * Qwen and Flux 2 wrap the typed text as "<text>. Make it as large as the red outline, filling it from edge to edge ..."
@@ -201,7 +201,7 @@ CASES8 = [
 RUNS8 = [("qwen", "H"), ("qwen", "R"), ("flux2", "H"), ("flux2", "R"), ("flux3", "HB"), ("flux3", "RB")]
 ROUND8_SEEDS = (11,)
 BOX8 = ("HB", "RB")
-# Round 9 (LP2, 5.12. evening, docs/plan/fill-inpaint-lanpaint.md): the cases of round 8 with Qwen only. R is round 8's
+# Round 9 (LP2, 5.12. evening, docs/archiv/fill-inpaint-lanpaint.md): the cases of round 8 with Qwen only. R is round 8's
 # replace-aware sentence with the red outline (today's graph); L2 and L5 run the same Qwen graph with LanPaint: the mask goes
 # into the latent (LanPaint_ImageEncode), the KSampler becomes LanPaint_KSampler with 2 or 5 thinking steps per step, the
 # crop is sent WITHOUT the red outline (LanPaint keeps the unmasked pixels, an outline there would stay in the picture)

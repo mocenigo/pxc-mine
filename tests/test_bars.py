@@ -59,6 +59,18 @@ app._model = lambda: _N()
 app._set_progress(0.7, "Sampling 7/10…", "image", 0.7, 10)
 assert app.v_pl.v == "Qwen Image 2.1 is generating · Sampling 7/10", app.v_pl.v
 app._running = False
+# G65 (user 9.12.): Your models says "The model is generating", every other model its name
+from pccomfy import models as _models
+class _Y:
+    label = _models.SDXL.label
+    chip_word = ""
+app._model = lambda: _Y()
+assert app._generating_word() == "The model is generating", app._generating_word()
+class _F:
+    label = "Flux 3"
+    chip_word = ""
+app._model = lambda: _F()
+assert app._generating_word() == "Flux 3 is generating", app._generating_word()
 app._model = lambda: None
 
 # a new run starts from zero, a finished one is full

@@ -1,5 +1,5 @@
 {
- "about": "The model files of the plugin and where to get them. Read at start by pccomfy/manifest.py. Per file: name (as ComfyUI lists it; a LoRA carries its sub-folder), kind (unet, clip, vae, lora, preview, bg_removal, upscale_model), url (direct download link, empty = no public source), note (licence, gated ...), aliases, size in bytes, sha256 as the source publishes it. Which model needs which file is not here (manifest.py TABS).",
+ "about": "The model files of the plugin and where to get them. Read at start by pccomfy/manifest.py. Per file: name (as ComfyUI lists it; a LoRA carries its sub-folder), kind (unet, clip, vae, lora, preview, bg_removal, upscale_model, checkpoint, bundle), url (direct download link, empty = no public source), note (licence, gated ...), aliases, size in bytes, sha256 as the source publishes it. Which model needs which file is not here (manifest.py TABS).",
  "files": [
   {
    "name": "flux3-image-klein-int8-convrot.safetensors",
@@ -388,6 +388,55 @@
    "note": "gated: Hugging Face login and accepting the Ideogram 4.6 non-commercial licence",
    "size": 840052936,
    "sha256": "6619532aa6cd3ee869a5efeb7f808b35fbdf48c0e96e52bcba24fdcedf2670c0"
+  },
+  {
+   "name": "Kandinsky-ImageSR-2.0-INT8-ConvRot.safetensors",
+   "kind": "unet",
+   "url": "https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0-INT8-ConvRot/resolve/main/Kandinsky-ImageSR-2.0-INT8-ConvRot.safetensors",
+   "note": "licence: MIT",
+   "size": 4002479920,
+   "sha256": "0235bdb16fa3c6c1169975b247f70f52127ceecae76b58399955a2172ddaf084"
+  },
+  {
+   "name": "Kandinsky-ImageSR-2.0-W4A8-ConvRot.safetensors",
+   "kind": "unet",
+   "url": "https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0-W4A8-ConvRot/resolve/main/Kandinsky-ImageSR-2.0-W4A8-ConvRot.safetensors",
+   "note": "licence: MIT",
+   "size": 2282267860,
+   "sha256": "230402d7e2fb34a3b1babc8bb2f6df7cf4a5e001f72f2a9f063cc4fae6d064fd"
+  },
+  {
+   "name": "model_index.json",
+   "kind": "bundle",
+   "url": "https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0/resolve/main/model_index.json",
+   "note": "licence: MIT",
+   "size": 477,
+   "sha256": "30b0f0c5820935680b243b3b1e388cc57db06f2cfa2d41f091ebcb99b29bbab7",
+   "comment": "The small JSON files have no SHA-256 at Hugging Face: their git blob hash matched, the SHA-256 is of that file (15.12.)."
+  },
+  {
+   "name": "transformer\\config.json",
+   "kind": "bundle",
+   "url": "https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0/resolve/main/transformer/config.json",
+   "note": "licence: MIT",
+   "size": 737,
+   "sha256": "6ea93df1a9e2279ca858862bbe1b03b1c3fa4568c1c26961022005b0b550bf9f"
+  },
+  {
+   "name": "vae\\config.json",
+   "kind": "bundle",
+   "url": "https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0/resolve/main/vae/config.json",
+   "note": "licence: MIT",
+   "size": 824,
+   "sha256": "d37d708148a6d63f00080f2e9ab67904de8a52cb75b2601b1ca9dbd3674850a1"
+  },
+  {
+   "name": "vae\\diffusion_pytorch_model.safetensors",
+   "kind": "bundle",
+   "url": "https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0/resolve/main/vae/diffusion_pytorch_model.safetensors",
+   "note": "licence: MIT",
+   "size": 167666902,
+   "sha256": "f5b59a26851551b67ae1fe58d32e76486e1e812def4696a4bea97f16604d40a3"
   }
  ]
 }

@@ -73,8 +73,9 @@ def main():
                 app.root.update_idletasks()
                 order = [w for w in app.f_go.master.pack_slaves()]
                 i_go = order.index(app.f_go)
-                assert order.index(app.grip) < i_go, (m.key, mode)
-                assert app.sep_prompt in order and order.index(app.sep_prompt) < order.index(app.grip)
+                top = app.f_hint if m.modes[mode].picture_only else app.grip      # Kandinsky: no prompt box, only its tip (15.12.)
+                assert order.index(top) < i_go, (m.key, mode)
+                assert app.sep_prompt in order and order.index(app.sep_prompt) < order.index(top)
                 for w in (app.f_hint, app.b_describe):
                     if w in order:
                         assert order.index(w) < i_go, (m.key, mode, w)

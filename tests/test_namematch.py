@@ -86,7 +86,8 @@ def main():
     assert hints["moss_image_sft_fp8.safetensors"] == ui_settings.HINT_SIMILAR and "aaa.safetensors" not in pinned
     from pccomfy import linkpicker
     shown = linkpicker.rows(cands, pinned, "")
-    assert shown[0] == "flux/" + moss and None in shown and shown[shown.index(None) + 1:] == ["aaa.safetensors", "zzz.safetensors"], shown
+    assert shown[0] == "flux/" + moss and None in shown and shown[shown.index(None) + 1:] == ["aaa.safetensors", "flux/" + moss, "moss_image_sft_fp8.safetensors",
+                                                                                       "moss_image_sft_int8.safetensors", "zzz.safetensors"], shown   # all of them again (12.12.)
     lists["unet"] = ["flux/flux-2-klein-9b-fp8.safetensors", "flux/" + moss]
     s2.inv = inventory.Inventory(lists)
     assert s2._is_other_file(f, "flux/" + moss) and "flux/" + moss in str(s2._file_data(f, "flux/" + moss, "required")["found"])

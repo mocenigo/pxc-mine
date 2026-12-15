@@ -1,5 +1,5 @@
 """Manual check (not part of run_all.py): GPU round I4 of Denoise in Text to image (image to image; user 26.11., GitHub issue
-pxc #2, docs/plan/image-to-image.md, test plan docs/tests/img2img-testplan.md). Every model's Text to image with its start
+pxc #2, docs/plan/image-to-image.md, test plan docs/archiv/tests/img2img-testplan.md). Every model's Text to image with its start
 settings, the photo open in PhotoCraft as the start, Denoise 0.3 / 0.5 / 0.7, one prompt per photo, seed 1234: 7 models x
 3 values x 3 photos = 63 pictures. The round machinery (window request, bridge with the PhotoCraft simulator, the real
 ComfyUI, blind rating, summary) is the one of live_minimax_edit.py.
@@ -34,7 +34,7 @@ if ONLY:
     PHOTOS = {k: v for k, v in PHOTOS.items() if k in ONLY.split(",")}
     EDITS = [e for e in EDITS if e[1] in PHOTOS]
 MODELS = ["flux3", "flux2", "qwen", "fibo", "krea2", "moss", "minimax", "zimage", "ideogram", "ming", "sdxl", "anima"]   # every Text to image (G32 rest 4.12.)
-SDXL_CKPT = os.environ.get("IMG2IMG_SDXL", "")     # the SDXL checkpoint by name (no names in here, docs/plan/sdxl-varianten.md)
+SDXL_CKPT = os.environ.get("IMG2IMG_SDXL", "")     # the SDXL checkpoint by name (no names in here, docs/archiv/sdxl-varianten.md)
 VALUES = [0.3, 0.5, 0.7, 0.9]       # 0.9: G32 (4.12.), it was a full run on samplers with 8 steps or fewer
 PASSES = {f"{m}-{round(v * 10):02d}": (m, {"start_denoise": v}) for m in MODELS for v in VALUES}
 PASSES.update({f"ideogram-{round(v * 10):02d}-nw": ("ideogram", {"start_denoise": v, "enhance": False}) for v in VALUES})   # without its writer (G32 rest 4.12.)

@@ -83,6 +83,37 @@ def bridge_tests():
     assert b.comfy.graphs[-1] and WRITTEN in json.dumps(b.comfy.graphs[-1])
 
 
+class WritesNothing(StopAfterWriter):
+    """The text model runs and its preview reports an empty text (MiniMax, user 15.12.: thinking up to max_length)."""
+    def wait(self, pid, on_progress=None, cancelled=None, timeout=0, on_preview=None, on_output=None):
+        g = self.graphs[-1]
+        vgl = [nid for nid, n in g.items() if "vgl" in workflows._tags(n)]
+        self.wrote.append(bool(workflows.prompt_writers(g)))
+        return {"outputs": {vgl[0]: {"text": [""]}} if vgl else {}}
+
+
+def empty_tests():
+    """Nothing written: the writer does not run again for variant 2 and 3 nor for the next Generate, only the seed changes;
+    "Reroll prompt" (a new writer seed) lets it write again."""
+    typed = "turn the dogs around"
+    for wf in ("minimax-h3-image-edit.json", "flux3-klein-t2i.json"):
+        pc, _, b = T.make(tempfile.mkdtemp(), with_sel=False)
+        b.comfy = WritesNothing(b, set())
+        mode = "txt2img" if "t2i" in wf else "edit"
+
+        def go(writer_seed=0, variants=3):
+            req = Request(mode=mode, workflow=str(ROOT / "workflows" / wf), enhance=True, variants=variants, one_by_one=True)
+            req.params = workflows.GenParams(prompt=typed, seed=7, writer_seed=writer_seed)
+            b.run(req)
+        go()
+        assert b.comfy.wrote == [True, False, False], (wf, b.comfy.wrote)
+        assert all(typed in json.dumps(g) for g in b.comfy.graphs[1:]), wf
+        go(variants=1)
+        assert b.comfy.wrote[3:] == [False], (wf, b.comfy.wrote)
+        go(writer_seed=5, variants=1)
+        assert b.comfy.wrote[4:] == [True], (wf, b.comfy.wrote)
+
+
 class FakeWS:
     def __init__(self, msgs):
         self.msgs = list(msgs)
@@ -111,6 +142,7 @@ def wait_tests():
 def main():
     wait_tests()
     bridge_tests()
+    empty_tests()
     print("ALL OK (written prompt kept on stop)")
 
 

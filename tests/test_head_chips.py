@@ -174,7 +174,8 @@ def main():
         app._pick_mode(mode)
         app.root.update()
         above = app.f_edtabs if app.f_edtabs.winfo_manager() else app.f_tabs     # Flux 3 Fill has its tabs too
-        return app.f_prompt.winfo_rooty() - (above.winfo_rooty() + above.winfo_height())
+        below = app.f_fill_way if app.f_fill_way.winfo_manager() else app.f_prompt     # Fill: its two buttons first (12.12.)
+        return min(below.winfo_rooty(), app.f_prompt.winfo_rooty()) - (above.winfo_rooty() + above.winfo_height())
 
     with_list = gap("edit")
     assert app.f_edtabs.winfo_manager()

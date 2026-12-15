@@ -1193,10 +1193,12 @@ def main():
                    "self._update_check_row(parent)", "self._update_note_row(parent)", "self._other_sep(parent)",
                    'self._other_head(parent, "Connection")', "self._comfy_address_row(parent)",
                    "self._owner_name_row(parent)", "self._other_sep(parent)",
+                   'self._other_head(parent, "Start ComfyUI")', "self._comfy_start_row(parent)", "self._other_sep(parent)",   # its own section (user 12.12.)
                    "self._fill_variants_row(parent)", "self._other_sep(parent)",     # G44 (user 7.12.): Fill & Remove, Appearance, Save image, LoRA Manager last
                    'self._other_head(parent, "Appearance & Maintenance")', "self._ui_scale_row(parent)",
                    "self._tips_setting_row(parent, pady=(10, 0))", "self._maintenance_row(parent)", "self._other_sep(parent)",
                    "self._save_image_row(parent)", "self._other_sep(parent)",
+                   'self._other_head(parent, "Custom LoRAs")', "self._loras_off_row(parent)", "self._other_sep(parent)",   # user 12.12.
                    'self._other_head(parent, "LoRA Manager")', "self._lora_manager_rows(parent)"], seq     # one section (user 28.11.)
     assert [m[0] for m in ui_settings.SettingsMixin.MAINTENANCE][-1] == "Copy report"
 

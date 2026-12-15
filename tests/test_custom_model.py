@@ -1,5 +1,5 @@
 # tags: custom, models
-"""Custom model (user 4.12.; docs/plan/custom-model.md), CM3: the family of a model file from its safetensors header.
+"""Custom model (user 4.12.; docs/archiv/custom-model.md), CM3: the family of a model file from its safetensors header.
 
 - SD 1.5 (UNet, 768 wide text), SDXL (second text encoder, or a bare UNet with label_emb and 2048 wide text, v_pred mark),
   SD 3.5 (joint_blocks), Flux 1 (double_blocks + img_in), Chroma (distilled_guidance_layer), Anima (llm_adapter), each as a

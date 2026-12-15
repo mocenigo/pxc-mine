@@ -77,9 +77,10 @@ def hue_image(w: int, h: int):
 
 class ColorPicker:
     """The picker inside `parent` (a ttk frame). `start`: the colour it opens with; `on_done(color or None)`: called once,
-    with the colour on OK / Enter, None on Cancel / Escape. `recent`: the colours used last; `px`: scales a size."""
+    with the colour on OK / Enter, None on Cancel / Escape. `recent`: the colours used last; `px`: scales a size;
+    `note`: a grey line over the field, wrapped to its width."""
 
-    def __init__(self, parent, start: str, on_done, recent: list | None = None, px=lambda n: n):
+    def __init__(self, parent, start: str, on_done, recent: list | None = None, px=lambda n: n, note: str = ""):
         import tkinter as tk
         from tkinter import ttk
         from PIL import ImageTk
@@ -93,6 +94,10 @@ class ColorPicker:
         self.W, self.H = px(SV_SIZE[0]), px(SV_SIZE[1])
         self.HH = px(HUE_H)
 
+        self.l_note = None
+        if note:
+            self.l_note = tk.Label(parent, text=note, bg=BG, fg=MUTED, font=font(9), justify="left", anchor="w", wraplength=self.W)
+            self.l_note.pack(anchor="w", pady=(0, px(8)))
         self.cv_sv = tk.Canvas(parent, width=self.W, height=self.H, highlightthickness=1, highlightbackground="#5c5c5c",
                                bg=BG, cursor="crosshair", takefocus=0)
         self.cv_sv.pack(anchor="w")

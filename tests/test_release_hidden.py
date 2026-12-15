@@ -23,7 +23,7 @@ def run(show):
 
 hidden = run(False)
 assert "ming" not in hidden[0].split(",") and "ming" not in hidden[1].split(","), hidden
-assert hidden[0].split(",") == ["flux3", "flux2", "qwen", "fibo", "krea2", "moss", "minimax", "zimage", "ideogram", "ideogram46", "sdxl"], hidden
+assert hidden[0].split(",") == ["flux3", "flux2", "qwen", "fibo", "krea2", "moss", "minimax", "zimage", "ideogram", "ideogram46", "kandinsky", "sdxl"], hidden
 assert hidden[2:] == ["1", "False", "True"], hidden          # graph not offered, opens no tab, the code still knows Ming
 shown = run(True)
 assert "ming" in shown[0].split(",") and "ming" in shown[1].split(","), shown

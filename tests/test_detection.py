@@ -18,7 +18,7 @@ except ImportError:  # the checks below do not read toml
     sys.modules["tomllib"] = types.SimpleNamespace(load=lambda f: {})
 sys.path.insert(0, str(ROOT))
 
-from pccomfy import comfy, config as cfgmod, inventory, manifest, models, workflows  # noqa: E402
+from pccomfy import bridge, comfy, config as cfgmod, inventory, kandinsky, manifest, models, workflows  # noqa: E402
 
 LOADERS = {cls: (kind, fld) for kind, (cls, fld, _f) in manifest.KINDS.items()}
 LOADERS["LoraLoader"] = ("lora", "lora_name")      # a LoRA on model and text encoder (Ideogram 4.6's Magic Prompt LoRA, 9.12.)
@@ -34,6 +34,9 @@ def workflow_files(name):
             v = (n.get("inputs") or {}).get(fld)
             if isinstance(v, str):
                 out.add((kind, v))
+        elif isinstance(n, dict) and n.get("class_type") == kandinsky.LOADER:      # paths instead of a list (15.12.)
+            assert n["inputs"]["model"] == kandinsky.BUNDLE and n["inputs"]["transformer_weights"] in (kandinsky.INT8, kandinsky.W4A8)
+            out |= set(kandinsky.loader_files(n))
         elif isinstance(n, dict) and n.get("class_type") == "AUSBOSS_NODES_LoraLoader":
             # AusBoss' LoRA loader keeps its LoRAs as a JSON list (the Flux 3 Restore LoRA was missed before, 30.10.)
             for lo in json.loads((n.get("inputs") or {}).get("loras") or "[]"):
@@ -102,6 +105,8 @@ def test_workflows_covered():
                 assert name in known, (m.key, mode, name, "loaded by the workflow but not listed for this tab/mode")
             # and nothing the manifest calls required is unknown to the workflow
             loaded = {n for _k, n in workflow_files(mo.workflow)}
+            if getattr(mo, "blend_grey", False):     # MiniMax Fill with an empty field runs the outpaint graph (way M3, 15.12.)
+                loaded |= {n for _k, n in workflow_files(bridge.BLEND_GREY_WORKFLOWS[mo.workflow])}
             # Remove with a named object (16.11.): its writer runs in the describe graph, not in the edit workflow
             writers = set(manifest.describe_writers(m.key)) if getattr(mo, "remove_style", "") else set()
             for name in manifest.mode_required(m.key, mode):

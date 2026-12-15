@@ -1,5 +1,5 @@
 """Custom model in the main window (CM4, user 4.12.: the SDXL model of SX5 became "Custom model", its key stays "sdxl";
-docs/plan/custom-model.md). What follows says "checkpoint" for any model file it runs: an SD 1.5, SDXL, SD 3.5, Flux 1,
+docs/archiv/custom-model.md). What follows says "checkpoint" for any model file it runs: an SD 1.5, SDXL, SD 3.5, Flux 1,
 Chroma or Anima file; the list offers only the files that run (choice A, 4.12.), Clip skip and Prediction only for SD 1.5
 and SDXL. Since SX5 (user 30.11.; the gear window part is in ui_settings.py):
 

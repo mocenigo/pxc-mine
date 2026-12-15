@@ -56,6 +56,8 @@ def main():
     # the rule as numbers: the content's height, at most 85 % of the area, at least the smallest height
     ch = ui_settings.content_height
     assert ui_settings.SET_MAX_SHARE == 0.85
+    assert ui_settings.SET_MAX_H == 600 and ch(1275, 2000, 300, max_h=1050) == 1050 and ch(542, 2000, 300, max_h=1050) == 542   # 600 px at 175 % (user 12.12.)
+    keep_max, ui_settings.SET_MAX_H = ui_settings.SET_MAX_H, 10 ** 5      # the 85 % rule first, without the fixed cap
     assert ch(600, 1040) == 600 and ch(1200, 1040) == 884 and ch(120, 1040, 300) == 300
     assert ch(1000, 1040 * 1.5 / 1.5) == 884          # 150 % on Full HD: the work area in pixels is what counts
 
@@ -163,6 +165,21 @@ def main():
     app.nb_settings.select(0)
     settle(app)
     assert grip.winfo_manager() == "place"
+    # the fixed cap (user 12.12.: "beide reiter 600 px, aber kurze seiten haben keinen leerraum"): Other settings and Flux 3
+    # stop at 600 px (scaled) and scroll, Ming stays as high as its content
+    ui_settings.SET_MAX_H = keep_max
+    cap = app._px(keep_max)
+    app._select_model_tab("ming")
+    settle(app)
+    assert height(app) == max(short, app._px(ui_settings.SET_MIN_H)) < cap, (height(app), cap)
+    app._select_model_tab("flux3")
+    settle(app)
+    assert height(app) == cap and app._set_pages["flux3"]["sb"].shown, (height(app), cap)
+    app.nb_settings.select(1)
+    settle(app)
+    assert height(app) == cap and app._other_page["sb"].shown, (height(app), cap, other)
+    app.nb_settings.select(0)
+    settle(app)
     app._settings_close()
     assert cfgmod.get_setting(ui_settings.SET_WIDTH_KEY) == w0 + 60 and app._settings_width() == w0 + 60
     src = (ROOT / "pccomfy" / "ui_settings.py").read_text(encoding="utf-8")

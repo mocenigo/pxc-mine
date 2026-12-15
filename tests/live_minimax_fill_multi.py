@@ -1,5 +1,5 @@
 r"""Manual check (not part of run_all.py): MiniMax H3 Image Fill/Remove (A) and Multi image edit (B), user 21.11.
-"erstmal A und B" (docs/tests/minimax-fill-multi-testplan.md; idea from the Pixaroma workflows EP43).
+"erstmal A und B" (docs/archiv/tests/minimax-fill-multi-testplan.md; idea from the Pixaroma workflows EP43).
 
 A  Fill and Remove through our MiniMax Edit graph, the way Qwen runs them (a crop around the selection, a soft layer mask
    back, the writer off). The two Modes are added to models.MINIMAX for this run only; nothing in the plugin changes.

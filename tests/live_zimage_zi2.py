@@ -1,4 +1,4 @@
-"""Manual check (not part of run_all.py): the ZI2 comparison of Z-Image Turbo (docs/plan/z-image.md, user 3.12.: "fp8,
+"""Manual check (not part of run_all.py): the ZI2 comparison of Z-Image Turbo (docs/archiv/z-image.md, user 3.12.: "fp8,
 promptschreiber aktivierbar (den fp8 mit 2 bildern vergleichen)"). It sends the shipped graph workflows/z-image-t2i.json
 (text encoder qwen_3_4b_fp8_mixed) to ComfyUI: two prompts of the ZI1 probe (photo, text in the picture), each once with the
 prompt writer off (the typed text straight into the encoder, as PxC sends it with Enhance off) and once with it on

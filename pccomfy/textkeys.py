@@ -11,6 +11,9 @@ layout, AltGr is Ctrl+Alt on Windows) is left alone.
 Right-click in an Entry, Text, Spinbox or editable Combobox: a menu Cut, Copy, Paste, Select all with the shortcut beside it;
 Cut and Copy are grey without a selection, Cut and Paste in a field that cannot be typed into, Paste without text on the
 clipboard.
+
+In every tk.Text (G97, user 14.12.): a double-click selects a word without spaces or the line break around it, and Copy and
+Cut never take the line break a Text widget keeps after its last line.
 """
 from __future__ import annotations
 
@@ -63,8 +66,89 @@ def install(root: tk.Misc, menu_factory) -> None:
     except (AttributeError, tk.TclError):
         return                              # a stand-in window of a test
     root.bind_all("<Control-KeyPress>", lambda e: translate(e, windowing), add="+")
-    for cls in FIELD_CLASSES:
+    for cls in FIELD_CLASSES + ("Label",):      # Label: the grey placeholder that lies over an empty field (G86)
         hostos.bind_right_click(root, lambda e: field_menu(e, menu_factory), add="+", cls=cls)
+    root.bind_class("Text", "<Double-Button-1>", trim_word_selection, add="+")      # after Tk's own word selection
+    root.bind_class("Text", "<B1-Motion>", _trim_word_drag, add="+")
+    root.bind_class("Text", "<<Copy>>", copy_text)                                  # in place of tk_textCopy / tk_textCut
+    root.bind_class("Text", "<<Cut>>", cut_text)
+
+
+def trim_word_selection(e) -> None:
+    """After Tk's word selection: no white space and no line break at either end. A double-click on a gap or behind the end
+    of a line selects the word left of it in that line, or nothing when there is none."""
+    w = e.widget
+    if isinstance(w, str):
+        return
+    try:
+        if w.tag_ranges("sel"):
+            first, data = w.index("sel.first"), w.get("sel.first", "sel.last")
+            if data.strip():
+                start = f"{first}+{len(data) - len(data.lstrip())}c"
+                end = f"{first}+{len(data.rstrip())}c"
+            else:
+                point = w.index(f"@{e.x},{e.y}")
+                left = w.get(f"{point} linestart", point).rstrip()
+                start = end = point
+                if left:
+                    last = f"{point} linestart+{len(left) - 1}c"
+                    start = w.tk.call("tk::TextPrevPos", w, f"{last}+1c", "tcl_wordBreakBefore")
+                    end = f"{last}+1c"
+            start, end = w.index(start), w.index(end)
+            w.tag_remove("sel", "1.0", "end")
+            if w.compare(start, "<", end):
+                w.tag_add("sel", start, end)
+            w.mark_set("insert", start)
+    except tk.TclError:
+        pass
+
+
+def _trim_word_drag(e) -> None:
+    """Dragging on after a double-click: Tk selects by words again, so trim again."""
+    try:
+        if not isinstance(e.widget, str) and str(e.widget.tk.globalgetvar("tk::Priv", "selectMode")) == "word":
+            trim_word_selection(e)
+    except tk.TclError:
+        pass
+
+
+def _to_clipboard(w) -> bool:
+    """The selection onto the clipboard, without the line break after the last line; False when nothing is selected."""
+    if not w.tag_ranges("sel"):
+        return False
+    data = w.get("sel.first", "sel.last")
+    if w.compare("sel.last", "==", "end") and data.endswith("\n"):
+        data = data[:-1]
+    if data:                                # only that line break selected: the clipboard stays as it is
+        w.clipboard_clear()
+        w.clipboard_append(data)
+    return True
+
+
+def copy_text(e) -> None:
+    if not isinstance(e.widget, str):
+        try:
+            _to_clipboard(e.widget)
+        except tk.TclError:
+            pass
+
+
+def cut_text(e) -> None:
+    w = e.widget
+    if isinstance(w, str):
+        return
+    try:
+        if not _to_clipboard(w):
+            return
+        # one step of its own on the undo stack, as in Tk's tk_textCut
+        own_step = str(w.cget("state")) == "normal" and w.getboolean(w.cget("autoseparators"))
+        if own_step:
+            w.edit_separator()
+        w.delete("sel.first", "sel.last")
+        if own_step:
+            w.edit_separator()
+    except tk.TclError:
+        pass
 
 
 # A triple click always selects the paragraph, also right after the click that brought the focus into the field (user
@@ -112,6 +196,13 @@ def field_menu(event, menu_factory):
     w = event.widget
     if isinstance(w, str):
         return None
+    if isinstance(w, tk.Label):
+        # the grey placeholder of an empty field is a Label inside it: the menu of that field (G86, user 14.12.: "geht das
+        # rechtsklick-menü … erst wenn ich etwas tippe. das soll überall einheitlich sein."); any other label has none
+        parent = w.master
+        if not (isinstance(parent, tk.Misc) and parent.winfo_class() in FIELD_CLASSES):
+            return None
+        w = parent
     if isinstance(w, tk.Misc) and w.winfo_class() == "TCombobox" and not _editable(w):
         return None                         # a pick list: nothing to type, its own click opens it
     try:

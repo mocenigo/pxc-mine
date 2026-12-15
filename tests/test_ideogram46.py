@@ -76,6 +76,14 @@ def common(g):
     s = by_class(g, "Ideogram4Scheduler")
     assert (s["steps"], s["mu"], s["std"], s["alpha"]) == (12, 1.25, 2.25, 0.25), s
     assert workflows.prompt_writers(g) and workflows.writer_samples(g) is not None
+    # Reroll (review 12.12.: it changed nothing): the Magic Prompt samples, a writer seed reaches its "seed"; 0 keeps 42
+    import copy
+    g2 = copy.deepcopy(g)
+    assert workflows.writer_samples(g2), "Magic Prompt samples: Reroll is shown"
+    workflows.set_writer_seed(g2, 0)
+    assert by_class(g2, "Ideogram46MagicPrompt")["seed"] == 42, "the start value keeps the graph's own seed"
+    workflows.set_writer_seed(g2, 777)
+    assert by_class(g2, "Ideogram46MagicPrompt")["seed"] == 777 and "sampling_mode.seed" not in by_class(g2, "Ideogram46MagicPrompt")
     vals = workflows.sampler_values(g)
     assert vals["steps"] == 12 and vals["sampler"] == "euler" and "scheduler" not in vals, vals   # no Ideogram 4 presets
     assert vals["cfg"] == 1 and workflows.cfg_fixed(g) and by_class(g, "CFGGuider")["model"][0] == "1"
@@ -172,7 +180,7 @@ def main():
     fill = m.modes["inpaint"]      # Fill (user 9.12.: "Flux 3 + leeres Feld")
     assert fill.workflow == WF_EDIT.name and fill.fill_empty == "flat" and not fill.fill_box and not fill.fill_object_mask
     assert {k: fill.settings[k] for k in ("base_res", "context", "feather_pct", "layer_mask")} == {
-        "base_res": 1536, "context": 0.4, "feather_pct": 10.0, "layer_mask": "soft"}, fill.settings
+        "base_res": 1536, "context": 0.5, "feather_pct": 10.0, "layer_mask": "soft"}, fill.settings
     assert LORA in manifest.mode_required("ideogram46", "inpaint")
     assert m.modes["layout"].workflow == WF_LAY.name and m.modes["layout"].run_as == "txt2img"
     assert layout.BUILDERS["ideogram46"] == BUILDER and layout.MODEL_TYPES["ideogram46"] == ("object", "text")

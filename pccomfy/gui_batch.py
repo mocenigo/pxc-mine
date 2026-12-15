@@ -104,7 +104,7 @@ class BatchMixin:
                     self._go_stop(False)
             widgets = (self.w_variants,) if getattr(self, "_go_stopping", False) else (self.b_go, self.w_variants)   # "Stop" stays usable
             if getattr(self, "_go_queueing", False):
-                widgets = ()            # "Add to queue" and ×n stay usable (docs/plan/generate-queue.md) ...
+                widgets = ()            # "Add to queue" and ×n stay usable (docs/archiv/generate-queue.md) ...
                 locked = self._queue_row_kind() == "locked"     # ... or grey for Fill, Remove, Expand (user 23.11.)
                 for w in (self.b_go, self.w_variants):
                     if str(w.cget("state")) != ("disabled" if locked else "normal"):
@@ -281,7 +281,7 @@ class BatchMixin:
         counts = (b.get("progress") or {}).get("counts") or {}
         done, failed = int(counts.get(jobqueue.DONE, 0)), int(counts.get(jobqueue.ERROR, 0))
         total = int((b.get("progress") or {}).get("total") or b.get("total") or 0)
-        if b.get("kind") == jobqueue.K_GENERATE:     # a queued Generate (docs/plan/generate-queue.md)
+        if b.get("kind") == jobqueue.K_GENERATE:     # a queued Generate (docs/archiv/generate-queue.md)
             label = str(b.get("label") or "queued run")
             if b.get("state") == jobqueue.B_CANCELLED:
                 self._reset_progress()
@@ -989,13 +989,14 @@ class BatchMixin:
             return inventory.short_message(lines, m.label if m else "")
         slots = getattr(self, "refslots", None)
         if self._refs_wanted() and (slots is None or not slots.active):
-            return "Multi image edit needs at least one reference image: drop, paste or add one in a slot."
+            return "Multi image edit needs a reference image. Drop or paste one in a slot."
         return ""
 
     def _batch_request(self):
         """The settings of the batch: the request Generate would send now (RunMixin._request plus what generate() adds:
         the layer name and the running number). Returns (request, the new run counters for the state)."""
         req = self._request()
+        req.autosave = None       # a batch saves its files itself (savefile.save_batch_result): no second file of each picture
         req.preset = self._layer_prefix()
         runs = dict(self.state.get("runs", {}))
         if req.preset:

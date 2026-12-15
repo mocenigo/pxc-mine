@@ -197,6 +197,7 @@
    "title": "pc:prompt",
    "pc_prompt_key": "replace",
    "pc_prompt_out": "26",
+   "pc_empty_fallback": true,
    "pc_llm_name": "Qwen 3.5 9B",
    "pc_llm_tip": "MiniMax prompt writer: Qwen 3.5 9B with the official MiniMax task prompt."
   }

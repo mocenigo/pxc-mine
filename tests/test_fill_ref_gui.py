@@ -33,6 +33,7 @@ def main():
         app._on_model()
 
     pick("qwen", "inpaint")
+    assert app.v_fill_way.get() == "add"                   # Fill opens with Add something new (user 15.12.)
     assert app._fill_ref() and app.f_refs is not None and app.refslots.max_refs == 1
     # user 8.12.: the heading says the image may be left out
     assert app.lbl_refs["text"] == "Reference images (optional, max: 1)" == refslots.FILL_REF_HEAD.format(n=1), app.lbl_refs["text"]
@@ -71,11 +72,25 @@ def main():
     assert app.b_go.cget("text") == models.FILL_REF_NEED_PROMPT and str(app.b_go.cget("state")) == "disabled"
     msgs = []
     app._status = lambda text, **k: msgs.append(text)
+    say = "Say what to do with the image, e.g. “place the vase from <image2> on the table in <image1>”."     # user 15.12.
     app.generate()
-    assert msgs and msgs[-1] == models.FILL_REF_NEED_PROMPT            # no run without words
+    assert msgs == [say], msgs                                         # no run without words
+    app._fill_ref_grey_click()                                         # a click on the grey button says it too
+    assert msgs == [say, say], msgs
+    app.v_fill_way.set("edit")                                         # Edit with an image: its own example with both images (G99, user 15.12.)
+    app._prompt_placeholder()
+    edit = "Describe what to change, e.g. “replace the bicycle in <image1> with the motorcycle from <image2>”"
+    assert app._ph.cget("text") == edit, app._ph.cget("text")
+    app.generate()
+    assert msgs[-1] == edit + "." and len(msgs) == 3, msgs
+    app.v_fill_way.set("add")
+    app._prompt_placeholder()
+    assert "place the cup from <image2>" in app._ph.cget("text")
 
     app.t_prompt.insert("1.0", "place the cup from <image2> on the table")
     assert not app._fill_ref_waiting()
+    app._fill_ref_grey_click()
+    assert len(msgs) == 3, "with a text the click says nothing"
     app._fill_ref_go()
     assert app.b_go.cget("text") == "Generate" and str(app.b_go.cget("state")) == "normal"
     req = app._request()

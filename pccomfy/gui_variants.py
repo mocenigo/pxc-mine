@@ -1,4 +1,4 @@
-"""The window to choose one variant of a Fill or Remove run (user 5.12., docs/plan/ergebnis-vorschau.md WF3).
+"""The window to choose one variant of a Fill or Remove run (user 5.12., docs/archiv/ergebnis-vorschau.md WF3).
 
 A Fill or Remove run with ×2 or more hands its variants to this window (Request.choose, Bridge.variant_*). When all are done
 they go into PhotoCraft as layers at once, #1 visible (user 7.12., in place of "davor keine ebenen einfügen": placing one at
@@ -100,6 +100,8 @@ class VariantChoiceMixin:
     def _choice_limit(self) -> int:
         """The most ×n the function can have now (Fill and Remove 3, the others 8); a larger one (an old saved state, a run
         loaded from the history) comes down to it."""
+        if self._picture_only():        # one result per run; the ×n of the other models stays as it is
+            return 1
         top = CHOICE_START_MAX if self.v_mode.get() in CHOICE_MODES else 8
         try:
             if int(self.v_variants.get()) > top:

@@ -1,5 +1,5 @@
 """Manual check (not part of run_all.py): C1 of the test day 1.12., which language model writes Ideogram 4's JSON prompt
-(docs/plan/testplan-2026-12-01.md, block C; decision 30.11. spät in docs/plan/entscheidungen.md: "testen wir dann 3
+(docs/archiv/tests/testplan-2026-12-01.md, block C; decision 30.11. spät in docs/plan/entscheidungen.md: "testen wir dann 3
 verschiedene gegeneinander"). Ideogram 4 needs a full JSON caption; plain prompts give the safety filter or random
 pictures (30.11.), so PxC will always put a writer in front. Three writers, the same system text, the same prompts:
 

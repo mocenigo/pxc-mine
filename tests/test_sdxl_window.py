@@ -1,5 +1,5 @@
 # tags: sdxl, settings, window
-"""SDXL in the window (user 30.11.; docs/plan/sdxl-varianten.md), hidden Tk window, a fake ComfyUI models folder:
+"""SDXL in the window (user 30.11.; docs/archiv/sdxl-varianten.md), hidden Tk window, a fake ComfyUI models folder:
 
 SX4, the gear window: SDXL stands in the list of main models; its page has one row per checkpoint (dropdown with the SDXL
 checkpoints only, shown without .safetensors; "Hide in PxC"; x), "Add" adds a row; every SDXL checkpoint found is entered

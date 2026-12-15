@@ -16,9 +16,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 def press(win, key):
     """A key on the dialog: Tk sends key events to the window with the focus, and in a parallel test run another
     window can have it (red twice in run_all -j 6, 27.11.); so the dialog takes the focus first."""
-    win.focus_force()
-    win.update()
-    win.event_generate(key, when="tail")
+    # (and once more on 3.12. and 14.12. with -j 6 despite focus_force: the focus came back too late; so up to five
+    # tries, each after taking the focus again; a dialog that closed ends it, a second press on a closed one is no-op)
+    for _ in range(5):
+        win.focus_force()
+        win.update()
+        win.event_generate(key, when="tail")
+        win.update()
+        if not win.winfo_exists():
+            return
 
 
 def main():

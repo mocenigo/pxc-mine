@@ -90,6 +90,21 @@ def main():
     cmds = [c for c, _ in pc.log]
     dup = next(p for c, p in pc.log if c == "image.duplicate")
     assert dup["mergedOnly"] is False and any(c == "layer.delete" for c in cmds)       # the hidden layer was dropped
+    # a hidden group goes with its contents and without PhotoCraft's "Group and Contents / Group Only" question (14.12.)
+    assert all(p.get("groupOnly") is False for c, p in pc.log if c == "layer.delete" and "layer" in p), pc.log
+    from pccomfy.photocraft import PhotoCraftError
+
+    class OldPC:          # a PhotoCraft that does not know groupOnly yet gets the plain command
+        def __init__(self):
+            self.sent = []
+
+        def execute(self, cmd, params):
+            self.sent.append(params)
+            if "groupOnly" in params:
+                raise PhotoCraftError("`layer.delete`: invalid parameters: unknown parameter `groupOnly`")
+    old = OldPC()
+    bridge.drop_layer(old, 7)
+    assert old.sent == [{"layer": 7, "groupOnly": False}, {"layer": 7}], old.sent
     first_copy = cmds.index("layer.copyToDocument")
     assert any(c == "layer.select" and p.get("layer") == top_id for c, p in pc.log[:first_copy]), "result not placed on top"
     # the result is copied straight across as a layer of its own (an adjustment layer on top once took a paste into its

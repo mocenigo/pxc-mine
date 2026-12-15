@@ -17,7 +17,7 @@ def main():
     seen = {(S.json.loads(k)["model"], S.json.loads(k)["mode"]) for k in a}
     assert seen == {("qwen", "upscale"), ("qwen", "refine"), ("flux2", "upscale"), ("flux2", "refine"),
                     ("flux3", "upscale"), ("flux3", "refine"), ("fibo", "refine"), ("fibo", "upscale"),
-                    ("minimax", "refine")}, seen                       # MiniMax Refine since 22.11.
+                    ("minimax", "refine"), ("kandinsky", "upscale"), ("kandinsky", "refine")}, seen        # Kandinsky: Upscale and Refine (15.12.); MiniMax Refine since 22.11.
     k = next(k for k in a if '"mode": "refine"' in k and '"model": "flux3"' in k)
     assert len(a[k]["graphs"]) == 1 and a[k]["layers"] == 1, a[k]["layers"]
     k = next(k for k in a if '"mode": "upscale"' in k and '"model": "qwen"' in k)

@@ -54,10 +54,15 @@ def main():
     assert used["4"]["inputs"]["text"] == "WRITTEN"
     assert g[end]                                   # the original graph is untouched
 
-    # Reference at scribble: a sentence is appended behind the writer, the preview shows the joined text: nothing kept
+    # Reference at scribble: a sentence is appended behind the writer, the joined text is the writer's end and is kept too
+    # (user 15.12.: only the seed changes from picture to picture); the sentence is in the key, and not sent twice
     g = graph("moss-image-t2i.json")
     workflows.append_to_writer(g, "with the cup from <ref>")
-    assert workflows.writer_key(g) == ""
+    kr = workflows.writer_key(g)
+    assert kr and kr != workflows.writer_key(graph("moss-image-t2i.json"))
+    used = workflows.use_written(g, "WRITTEN with the cup from <ref>")
+    assert used["4"]["inputs"]["text"] == "WRITTEN with the cup from <ref>" and not workflows.prompt_writers(used)
+    assert not any(n["class_type"] == "StringConcatenate" for n in used.values())
     # a graph without a writer
     assert workflows.writer_key(workflows.bypass_prompt_writer(graph("moss-image-t2i.json"), "x")) == ""
 

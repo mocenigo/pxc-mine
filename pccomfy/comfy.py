@@ -397,8 +397,21 @@ class ComfyUI:
             "upscale_model": self._choices("UpscaleModelLoader", "model_name"),
             "checkpoint": self._choices("CheckpointLoaderSimple", "ckpt_name"),     # SAM 3 for Pick object (25.11.)
         }
+        out.update(self._kandinsky_folders())
         out["nodes"] = NodeProbe(self, classes)
         return out
+
+    def _kandinsky_folders(self) -> dict:
+        """The folders Kandinsky ImageSR needs (kandinsky.read). ComfyUI names them at /experiment/models; asked only when it
+        runs on this computer: PxC looks into them."""
+        from . import comfyaddr, kandinsky
+        local, listing = comfyaddr.is_local(self.url), None
+        if local:
+            try:
+                listing = self._json("/experiment/models")
+            except (ComfyError, ValueError, AttributeError, TypeError):
+                pass            # an old ComfyUI without that list: the model counts as missing
+        return kandinsky.read(listing, local)
 
     # ---------- image I/O ----------
 
@@ -648,7 +661,7 @@ class ComfyUI:
                             except Exception:
                                 pass
                         elif m["type"] == "execution_error":
-                            raise ComfyError(f"Error in node {d.get('node_type')}: {d.get('exception_message')}")
+                            raise ComfyError(self._node_error(d.get("exception_message"), f"Error in node {d.get('node_type')}: "))
                         elif m["type"] == "executing" and d.get("node") is None:
                             break
                         elif m["type"] == "execution_success":
@@ -677,8 +690,15 @@ class ComfyUI:
         status = h.get("status", {})
         if status.get("status_str") == "error":
             msgs = [m[1].get("exception_message") for m in status.get("messages", []) if m[0] == "execution_error"]
-            raise ComfyError("ComfyUI reported an error: " + ("; ".join(x for x in msgs if x) or "unknown"))
+            raise ComfyError(self._node_error("; ".join(x for x in msgs if x) or "unknown", "ComfyUI reported an error: "))
         return h
+
+    @staticmethod
+    def _node_error(message, lead: str) -> str:
+        """The text of a run that failed in a node: ComfyUI's message behind `lead`, or PxC's own words where it has some."""
+        from . import kandinsky
+        own = kandinsky.explain(message)
+        return own if own != str(message or "") else f"{lead}{message}"
 
     def _settled_history(self, prompt_id: str) -> dict:
         """The /history entry of a finished run, asked again until ComfyUI has written it (see HISTORY_SETTLE_S). The

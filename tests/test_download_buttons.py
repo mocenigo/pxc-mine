@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_settings_ui as ts  # noqa: E402  (installs the Tk stub)
 
 t, td = ts.t, ts.td
-from pccomfy import comfydir, downloads, inventory, manifest, ui_downloads  # noqa: E402
+from pccomfy import comfydir, downloads, inventory, kandinsky, manifest, ui_downloads  # noqa: E402
 
 gui = t.gui
 NODES = ts.NODES
@@ -111,7 +111,7 @@ def main():
     os.environ["PCCOMFY_MODELS_DIR"] = str(mdir)
     app = ts.make_app()
     lists = td.full_lists()
-    lists["preview"] = []
+    lists["preview"], lists["bundle"] = [], []
     lists["vae"].remove("flux2-vae_small.safetensors")
     lists["unet"].remove("moss_image_sft_int8_convrot.safetensors")
     lists["lora"].remove(ULTRA)
@@ -198,6 +198,22 @@ def main():
         assert "open in your browser" in asked[0] and ULTRA in asked[0] and "flux2-vae.safetensors" in asked[0]
         drain(app, until=lambda: not app._dl)
         assert (mdir / "vae" / "flux2-vae.safetensors").exists()
+
+        # Kandinsky: the VAE has its own row and button, the three settings files share one (user 15.12.); each lands in its folder
+        kan = app._settings_sections(app._settings_rows())[1]["kandinsky"]
+        groups = [r for r in kan if r[0] == "group"]
+        small = list(kandinsky.SETTINGS_FILES)
+        assert len(small) == 3 and len(groups) == 1 and groups[0][2]["names"] == groups[0][2]["missing"] == small
+        single = {r[1]["name"]: r[1]["kind"] for r in kan if r[0] == "file"}
+        assert single["vae\\diffusion_pytorch_model.safetensors"] == "VAE" and not set(small) & set(single)
+        app.download_missing("kandinsky", only=tuple(small))
+        assert set(app._dl) == set(small)
+        app._settings_close()
+        app.open_settings(focus="kandinsky")          # the row draws while loading, and after
+        drain(app, until=lambda: not app._dl)
+        base_k = mdir / kandinsky.BUNDLE
+        assert all((base_k / n.replace("\\", "/")).exists() for n in small)
+        assert not (base_k / "vae" / "diffusion_pytorch_model.safetensors").exists()
 
         # the tabs: rows split per model, the functions each model covers
         top, per, extra = app._settings_sections(app._settings_rows())

@@ -21,7 +21,7 @@ class OtherSettingsMixin:
     def _other_settings(self, parent):
         """The tab "Other settings" (user 1.11.; sections since 20.11.): the section PxC version (user 29.11.: the version line,
         "Check for updates" and "Check now" with the answer beside it, then "Update X available" while one is known), then
-        Connection, Save image, Appearance & Maintenance (one section, user 28.11.), one line between two sections."""
+        Connection, Start ComfyUI, Save image, Appearance & Maintenance (one section, user 28.11.), one line between two sections."""
         self._other_head(parent, "PxC version", first=True)     # its own section (user 29.11.; the tick and Check now sat in the chip row)
         self._versions_row(parent)            # "Current version: PxC 1.2.0 · PhotoCraft 0.23.1" (user 28.11., choice A)
         self._update_check_row(parent)        # Check for updates, Check now and its answer right beside it (user 29.11.)
@@ -31,6 +31,9 @@ class OtherSettingsMixin:
         self._comfy_address_row(parent)
         self._owner_name_row(parent)
         self._other_sep(parent)
+        self._other_head(parent, "Start ComfyUI")      # its own section (user 12.12.), was under Connection
+        self._comfy_start_row(parent)
+        self._other_sep(parent)
         self._fill_variants_row(parent)       # Fill / Remove with several variants: the choice window or layers (user 7.12.)
         self._other_sep(parent)
         self._other_head(parent, "Appearance & Maintenance")      # one section (user 28.11.)
@@ -39,6 +42,9 @@ class OtherSettingsMixin:
         self._maintenance_row(parent)
         self._other_sep(parent)
         self._save_image_row(parent)
+        self._other_sep(parent)
+        self._other_head(parent, "Custom LoRAs")      # user 12.12.: "ermögliche eine option disable custom loras in pxc"
+        self._loras_off_row(parent)
         self._other_sep(parent)
         self._other_head(parent, "LoRA Manager")      # user 3.12.: status, the auto tick, Open LoRA Manager; at the bottom (G44, user 7.12.)
         self._lora_manager_rows(parent)
@@ -174,13 +180,32 @@ class OtherSettingsMixin:
         self.lbl_save_example.pack(anchor="w", pady=(4, 0))
         if custom:
             self.f_save_custom.pack(fill="x", before=self.lbl_save_example)
-        # every picture of Text to image and Layout to image as a file, its settings inside (user 4.12.)
-        self.v_save_auto = tk.BooleanVar(value=savefile.auto_on())
-        cb = self.cb_save_auto = ttk.Checkbutton(box, text=SAVE_AUTO_LABEL, variable=self.v_save_auto, style="SetText.TCheckbutton",
-                                                 command=lambda: savefile.set_auto(bool(self.v_save_auto.get())))
-        cb.pack(anchor="w", pady=(6, 0))
-        Tooltip(cb, SAVE_AUTO_TIP)
+        self._save_auto_rows(box)
         self._save_example_update()
+
+    def _save_auto_rows(self, box):
+        """Every picture of the ticked functions as a file, its settings inside (user 4.12. Text to image and Layout to image;
+        13.12. one tick per function, also Edit with every tab, Fill, Remove, Expand Image, Refine Image, Upscale): the head line, then the
+        ticks in two columns (savefile.AUTO_GROUPS; the new ones start off)."""
+        lbl = self.lbl_save_auto = ttk.Label(box, text=SAVE_AUTO_LABEL, style="SetText.TLabel")
+        lbl.pack(anchor="w", pady=(6, 0))
+        Tooltip(lbl, SAVE_AUTO_TIP)
+        grid = ttk.Frame(box)
+        grid.pack(anchor="w", padx=(12, 0))
+        on = savefile.auto_groups()
+        self.v_save_auto, self.cb_save_auto = {}, {}
+        for n, (key, label, _modes) in enumerate(savefile.AUTO_GROUPS):
+            var = self.v_save_auto[key] = tk.BooleanVar(value=key in on)
+            cb = self.cb_save_auto[key] = ttk.Checkbutton(
+                grid, text=label, variable=var, style="SetText.TCheckbutton",
+                command=lambda k=key, v=var: savefile.set_auto_group(k, bool(v.get())))
+            cb.grid(row=n // 2, column=n % 2, sticky="w", padx=(0, 16), pady=1)
+            tip = SAVE_AUTO_TIP
+            if key == "edit":
+                tip = f"{SAVE_AUTO_EDIT_TIP} {SAVE_AUTO_CROP_TIP}"
+            elif key in ("inpaint", "remove", "outpaint", "refine"):
+                tip = SAVE_AUTO_CROP_TIP
+            Tooltip(cb, tip)
 
     def _save_pattern_now(self) -> str:
         """The pattern the section shows right now (the picked one, or the text of the custom field)."""
@@ -327,6 +352,23 @@ class OtherSettingsMixin:
             return "Not installed in ComfyUI (optional): it keeps the trigger words of your LoRAs."
         return "Not checked yet: pick a custom LoRA, then PxC asks ComfyUI."
 
+    def _loras_off_row(self, parent):
+        """"Disable custom LoRAs in PxC" (user 12.12.: Settings, hides): the fold-out goes in every function and no custom
+        LoRA is sent; each model's list stays saved and comes back when the tick is off."""
+        from .gui_lora import LORAS_OFF
+        self.v_loras_off = tk.BooleanVar(value=bool(cfgmod.get_setting(LORAS_OFF)))
+        cb = self.cb_loras_off = ttk.Checkbutton(parent, text="Disable custom LoRAs in PxC", variable=self.v_loras_off,
+                                                 style="SetText.TCheckbutton", command=self._loras_off_changed)
+        cb.pack(side="top", anchor="w", padx=14, pady=(8, 0))
+        Tooltip(cb, LORAS_OFF_TIP)
+
+    def _loras_off_changed(self):
+        from .gui_lora import LORAS_OFF
+        cfgmod.set_setting(LORAS_OFF, True if self.v_loras_off.get() else None)
+        self._show_loras()
+        if getattr(self, "_sized", False):
+            self._fit_height()
+
     def _lora_manager_rows(self, parent):
         from .gui_lora import LORA_WORDS_AUTO
         self.lbl_lm_status = ttk.Label(parent, text=self.lora_manager_status(), style=SET_STYLES["note"])
@@ -430,7 +472,6 @@ class OtherSettingsMixin:
         self.lbl_comfy_note = ttk.Label(box, text="", style=SET_STYLES["muted"], justify="left", wraplength=self._px(520))
         self._comfy_seq = 0      # the note below is packed only while it has text (no empty line, user 6.11.)
         self._comfy_address_check(apply=False)          # shows at once whether the address in use answers
-        self._comfy_start_row(parent)
 
     # ---- the ComfyUI start file (user 11.12., "A: Startdatei wählen") ----
 
@@ -454,16 +495,22 @@ class OtherSettingsMixin:
         self.b_comfy_start.pack(side="left", padx=(8, 0))
         Tooltip(self.b_comfy_start, "Runs the start file now. PxC connects as soon as ComfyUI answers. Only for ComfyUI on this computer.")
         self.v_comfy_auto = tk.BooleanVar(value=comfystart.autostart_on())
-        cb = ttk.Checkbutton(box, text="Start ComfyUI when PxC starts (if it is not running)", variable=self.v_comfy_auto,
-                             style="SetText.TCheckbutton", command=self._comfy_start_save)
+        cb = self.cb_comfy_auto = ttk.Checkbutton(box, text="Start ComfyUI when PxC starts (if it is not running)",
+                                                  variable=self.v_comfy_auto, style="SetText.TCheckbutton",
+                                                  command=self._comfy_start_save)
         cb.pack(anchor="w", pady=(6, 0))
+        # the note ("Start file found" …) right under the path row, over the tick (G88, user 14.12.), packed only while it
+        # has text (G72, user 12.12.: no empty line)
         self.lbl_comfy_start = ttk.Label(box, text="", style=SET_STYLES["muted"], justify="left", wraplength=self._px(520))
-        self.lbl_comfy_start.pack(anchor="w", pady=(4, 0))
         self._comfy_start_show()
 
     def _comfy_start_show(self, text: str = "", bad: bool = False):
         try:
             self.lbl_comfy_start.configure(text=text, style=SET_STYLES["red" if bad else "muted"])
+            if text:
+                self.lbl_comfy_start.pack(anchor="w", pady=(4, 0), before=self.cb_comfy_auto)
+            else:
+                self.lbl_comfy_start.pack_forget()
         except (tk.TclError, AttributeError):
             pass
 
