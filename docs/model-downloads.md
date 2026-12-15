@@ -14,7 +14,7 @@ them the model still works. Files marked "needs a free Hugging Face login" answe
 accept the licence on the model page. Each model has its own licence on its page; PxC ships no model.
 
 **Custom nodes.** Some models need a custom node pack, named under the model:
-[ComfyUI-KJNodes](https://github.com/kijai/ComfyUI-KJNodes) (Flux 2, Ideogram 4, Layout to Image, Upscale with Flux 3 and
+[ComfyUI-KJNodes](https://github.com/kijai/ComfyUI-KJNodes) (Flux 2, Ideogram 4 and 4.6, Layout to Image, Upscale with Flux 3 and
 the tiles of Upscale with Fibo) and [kandinsky-imagesr](https://github.com/kandinskylab/kandinsky-image-sr) (Kandinsky
 ImageSR 2.0). Install them from the ComfyUI Manager or the link, then restart ComfyUI.
 
@@ -110,7 +110,7 @@ Optional (the model works without them, the named feature is greyed out):
 | `flux2-vae.safetensors`<br>`models/vae` | all functions | 336 MB | [Hugging Face: Comfy-Org/Flux-2-Dev](https://huggingface.co/Comfy-Org/Flux-2-Dev/resolve/main/split_files/vae/flux2-vae.safetensors) |
 | `qwen3vl_8b_ideogram_4.6_magic_prompt_lora_bf16.safetensors`<br>`models/loras` | Text to Image, Edit, Fill Selection, Multi image edit, Remove Selection, Expand Image | 840 MB | [Hugging Face: ideogram-ai/Ideogram-4.6-dev-Comfy](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev-Comfy/resolve/main/loras/qwen3vl_8b_ideogram_4.6_magic_prompt_lora_bf16.safetensors) (needs a free Hugging Face login and acceptance of the licence) |
 
-**Custom node:** All functions need ComfyUI 0.48 or newer (Magic Prompt and Snapback nodes); Layout to Image also a recent [ComfyUI-KJNodes](https://github.com/kijai/ComfyUI-KJNodes) (Ideogram 4 prompt builder). Update both, then restart ComfyUI.
+**Custom node:** All functions need ComfyUI 0.48 or newer (Magic Prompt and Snapback nodes). The model also needs a recent [ComfyUI-KJNodes](https://github.com/kijai/ComfyUI-KJNodes) (Ideogram 4 prompt builder, used by Layout to Image); without it Ideogram 4.6 is locked. Update both, then restart ComfyUI.
 
 </details>
 

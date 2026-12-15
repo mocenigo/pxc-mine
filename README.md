@@ -114,11 +114,11 @@ You need:
 
 - **Windows 10/11, Linux or macOS (beta)** with a GPU with at least 8 GB VRAM (only tested on NVIDIA).
 - **[PhotoCraft](https://github.com/storytold/photocraft/releases) 0.23.1 or newer**: the image editor where you work.
-- **[ComfyUI](https://github.com/comfyanonymous/ComfyUI#installing)**: runs the AI models; leave it running while you work. Flux 2, Ideogram 4, Layout to Image, Upscale with Flux 3 and the tiles option of Upscale with Fibo also need the add-on [ComfyUI-KJNodes](https://github.com/kijai/ComfyUI-KJNodes) ([ComfyUI Easy Install](https://github.com/Tavris1/ComfyUI-Easy-Install) recommended, it includes that). Kandinsky ImageSR needs the node pack [kandinsky-imagesr](https://github.com/kandinskylab/kandinsky-image-sr) ([details](docs/model-downloads.md)).
+- **[ComfyUI](https://github.com/comfyanonymous/ComfyUI#installing)**: runs the AI models; leave it running while you work. Flux 2, Ideogram 4 and 4.6, Layout to Image, Upscale with Flux 3 and the tiles option of Upscale with Fibo also need the add-on [ComfyUI-KJNodes](https://github.com/kijai/ComfyUI-KJNodes) ([ComfyUI Easy Install](https://github.com/Tavris1/ComfyUI-Easy-Install) recommended, it includes that). Kandinsky ImageSR needs the node pack [kandinsky-imagesr](https://github.com/kandinskylab/kandinsky-image-sr) ([details](docs/model-downloads.md)).
 - **[Python](https://www.python.org/downloads/windows/) 3.10 or newer**. No Python yet? On Windows the setup offers to install it for you, or take the portable ZIP, which brings its own.
-- **About 12 to 20 GB of free disk space per model you want to use, Ideogram 4 about 29 GB, MiniMax about 38 GB (about 30 GB with its smaller variant), Kandinsky ImageSR about 2.5 GB**.
+- **About 12 to 20 GB of free disk space** for most models; the exact size of each one is in [Model downloads](docs/model-downloads.md).
 
-On a Mac (beta) ComfyUI can also run on another computer in your network.
+ComfyUI can also run on another computer in your network (Windows, Linux and macOS; not for Kandinsky ImageSR): start it there with `--listen`, then enter its address in PxC under gear ▸ **Other settings** ▸ **ComfyUI address**.
 
 Then follow [Install on Windows](docs/install-windows.md), [Install on Linux](docs/install-linux.md) or [Install on macOS (beta)](docs/install-macos.md).
 
