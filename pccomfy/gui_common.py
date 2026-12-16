@@ -789,7 +789,8 @@ REROLL_EVERY_TIP = "The text model writes a new prompt in every run. Each run ta
 ENHANCE_FIXED_TIP = "Ideogram 4 always writes its prompt with the LLM: this stays on."   # user 9.12.
 LORAS_OFF_TIP = ("Hides “Custom LoRAs” in every function and sends none of them. Each model keeps its list: it comes back "
                  "when you switch this off.")     # user 12.12.
-FILL_EDIT_FIXED_TIP = "Edit what's there: Ideogram 4.6 always rewrites your text with Magic Prompt here, so this stays on."   # user 12.12.: "A"
+FILL_EDIT_WRITER_TIP = ("Magic Prompt looks at the picture and rewrites your text. It usually helps, but can change more than you "
+                        "asked for. Unticked, your text is sent as it is, and some edits then fail.")   # user 16.12.
 FILL_K_OFF_TIP = "Add something new: PxC tells Ideogram 4.6 where to place it, so Magic Prompt stays off here."   # way K, user 14.12.: "dann B"
 REROLL_GAP_PX = 10       # px between ↻ and "Reroll every run" (window test 1.12.: more room; was 4)
 
@@ -1457,7 +1458,7 @@ __all__ = [
     "REROLL_TIP",
     "REROLL_EVERY_TIP",
     "ENHANCE_FIXED_TIP",
-    "FILL_EDIT_FIXED_TIP",
+    "FILL_EDIT_WRITER_TIP",
     "FILL_K_OFF_TIP",
     "LORAS_OFF_TIP",
     "REROLL_GAP_PX",

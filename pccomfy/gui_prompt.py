@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import random
 
-from . import custom_prompts, hostos, manifest, spacing, styles, workflows
+from . import custom_prompts, fill_templates, hostos, manifest, spacing, styles, workflows
 from .popmenu import PopMenu
 from .stylegrid import StyleGrid
 from .refslots import BBOX_TIP, MULTI_MODE, SCRIBBLE_MODE, TAB_MODE, retag
@@ -102,7 +102,7 @@ class PromptMixin:
         # no Enhance tick (user 25.11., "Nur Reroll-Knopf zeigen")
         fixed = self._enhance_fixed()
         only = self._writer_only() and not fixed      # Ideogram: the tick stays, ticked and grey (user 9.12.)
-        on = on or only or fixed
+        on = on or only or fixed or self._fill_edit_writer()
         if only and self.cb_enhance.winfo_manager():
             self.cb_enhance.pack_forget()
         elif not only and not self.cb_enhance.winfo_manager():
@@ -403,11 +403,11 @@ class PromptMixin:
     def _enhance_fixed(self) -> bool:
         """Ideogram Text to image: its writer always runs, so "Enhance my Prompt with LLM" is shown ticked and cannot be
         switched off, with "Reroll prompt" and "Reroll every run" always beside it (user 9.12.). Not Sketch / Scribble."""
-        return (self._writer_always_mode() and self.v_mode.get() not in ("sketch", "scribble")) or self._fill_edit_writer()
+        return self._writer_always_mode() and self.v_mode.get() not in ("sketch", "scribble")
 
     def _fill_edit_writer(self) -> bool:
-        """Fill "Edit what's there" with a model whose writer must run there (models.Mode.fill_edit_writer; Ideogram 4.6's
-        Magic Prompt, user 12.12.): Enhance shown ticked and grey like Ideogram Text to image."""
+        """Fill "Edit what's there" with a model whose writer belongs there (models.Mode.fill_edit_writer; Ideogram 4.6's
+        Magic Prompt): the tick has its own variable, on at every start and free to untick (user 16.12.; fixed before)."""
         if self.v_mode.get() != "inpaint" or not (hasattr(self, "fill_way_edit") and self.fill_way_edit()):
             return False
         m = self._model()
@@ -427,13 +427,16 @@ class PromptMixin:
         try:
             if self._enhance_fixed():
                 cb.configure(variable=self.v_enhance_fixed, state="disabled")
-                self.tt_enhance.text = FILL_EDIT_FIXED_TIP if self._fill_edit_writer() else ENHANCE_FIXED_TIP
+                self.tt_enhance.text = ENHANCE_FIXED_TIP
+            elif self._fill_edit_writer():
+                cb.configure(variable=self.v_enhance_fill, state="normal")
+                self.tt_enhance.text = FILL_EDIT_WRITER_TIP
             elif hasattr(self, "fill_way_k") and self.fill_way_k():
                 # way K (Ideogram 4.6 "Add something new", user 14.12.: "dann B"): shown unticked and grey, the counterpart
                 # of "Edit what's there" (ticked and grey); PxC writes the caption with the box itself
                 cb.configure(variable=self.v_enhance_off, state="disabled")
                 self.tt_enhance.text = FILL_K_OFF_TIP
-            elif str(cb.cget("variable")) in (str(self.v_enhance_fixed), str(self.v_enhance_off)):
+            elif str(cb.cget("variable")) != str(self.v_enhance):
                 cb.configure(variable=self.v_enhance, state="normal")
         except tk.TclError:
             pass
@@ -457,7 +460,8 @@ class PromptMixin:
             return False
         if self._writer_only() or self._enhance_fixed():
             return True
-        if not (self._llm_row_wanted() and bool(self.v_enhance.get())):
+        tick = self.v_enhance_fill if self._fill_edit_writer() else self.v_enhance
+        if not (self._llm_row_wanted() and bool(tick.get())):
             return False
         try:
             return any(workflows.writer_samples(load_template(w)) for w in resolve(self.workflows_dir / self.v_workflow.get()))
@@ -753,7 +757,27 @@ class PromptMixin:
         if m is None or str(self.t_prompt.cget("state")) == "disabled":
             return
         self._refresh_custom_menu(mode)
-        self._style_grid_open(mode, self._styles.get(mode, []))    # without styles: the picker on Custom prompts (21.11., 2A)
+        groups = self._fill_template_groups() if mode == "inpaint" else self._styles.get(mode, [])
+        self._style_grid_open(mode, groups)    # without styles: the picker on Custom prompts (21.11., 2A)
+
+    def _fill_template_groups(self) -> list:
+        """Fill Selection's templates (fill_templates.py, 16.12.) for the button that is down, in the model's image names."""
+        m = self._model()
+        way = "edit" if self.fill_way_edit() else "add"
+        return fill_templates.groups(way, models.offers_fill_ref(m), (m.tag_style if m else "") or "")
+
+    def _select_template_mark(self, text: str):
+        """A template of Fill just went in: its first word in capitals is selected, so typing replaces it (16.12.)."""
+        span = fill_templates.first_mark(text)
+        if span is None or self.v_mode.get() != "inpaint":
+            return
+        t = self.t_prompt
+        at = f"end-1c-{len(text)}c"          # both Replace and Append leave the template at the end
+        start, end = f"{at}+{span[0]}c", f"{at}+{span[1]}c"
+        t.tag_remove("sel", "1.0", "end")
+        t.tag_add("sel", start, end)
+        t.mark_set("insert", end)
+        t.see(start)
 
     def _style_grid_open(self, mode: str, groups: list):
         """The style picker under the button (user 20.11., stylegrid.py): the groups as chips, the styles as square pictures;
@@ -979,11 +1003,11 @@ class PromptMixin:
         def done(new_name, new_text):
             entries = self._cp_load()
             r = custom_prompts.add(entries, new_name, new_text, model, fn, context=ctx)
+            ok_text = f"Prompt saved as “{new_name.strip()[:custom_prompts.MAX_NAME]}”. Find it under Prompt Templates > Custom prompts."
             if r == "exists":
-                if not messagebox.askyesno("Save prompt", f"“{new_name.strip()}” exists. Replace it?", parent=self.root):
-                    return False
-                r = custom_prompts.add(entries, new_name, new_text, model, fn, replace=True, context=ctx)
-            return self._cp_finish(r, entries, f"Prompt saved as “{new_name.strip()[:custom_prompts.MAX_NAME]}”. Find it under Prompt Templates > Custom prompts.")
+                return self._cp_ask_replace("Save prompt", new_name, ok_text, lambda es: custom_prompts.add(
+                    es, new_name, new_text, model, fn, replace=True, context=ctx))
+            return self._cp_finish(r, entries, ok_text)
         self._cp_dialog("Save prompt", name, text, done)
 
     def save_prompt(self):
@@ -1001,11 +1025,11 @@ class PromptMixin:
         def done(name, _text):
             entries = self._cp_load()
             r = custom_prompts.add(entries, name, text, model, fn, context=ctx)
+            ok_text = f"Prompt saved as “{name.strip()[:custom_prompts.MAX_NAME]}”. Find it under Prompt Templates > Custom prompts."
             if r == "exists":
-                if not messagebox.askyesno("Save prompt", f"“{name.strip()}” exists. Replace it?", parent=self.root):
-                    return False
-                r = custom_prompts.add(entries, name, text, model, fn, replace=True, context=ctx)
-            return self._cp_finish(r, entries, f"Prompt saved as “{name.strip()[:custom_prompts.MAX_NAME]}”. Find it under Prompt Templates > Custom prompts.")
+                return self._cp_ask_replace("Save prompt", name, ok_text, lambda es: custom_prompts.add(
+                    es, name, text, model, fn, replace=True, context=ctx))
+            return self._cp_finish(r, entries, ok_text)
         self._cp_dialog("Save prompt", "", None, done)
 
     def _cp_edit(self, name: str):
@@ -1020,16 +1044,75 @@ class PromptMixin:
             if j < 0:
                 return True
             r = custom_prompts.edit(entries, j, new_name, new_text)
+            ok_text = f"Prompt “{new_name.strip()[:custom_prompts.MAX_NAME]}” changed."
             if r == "exists":
-                if not messagebox.askyesno("Edit prompt", f"“{new_name.strip()}” exists. Replace it?", parent=self.root):
-                    return False
-                r = custom_prompts.edit(entries, j, new_name, new_text, replace=True)
-            return self._cp_finish(r, entries, f"Prompt “{new_name.strip()[:custom_prompts.MAX_NAME]}” changed.")
+                def redo(es):
+                    k = custom_prompts.find(es, name)
+                    return "" if k < 0 else custom_prompts.edit(es, k, new_name, new_text, replace=True)
+                return self._cp_ask_replace("Edit prompt", new_name, ok_text, redo)
+            return self._cp_finish(r, entries, ok_text)
         self._cp_dialog("Edit prompt", entries[i]["name"], entries[i]["text"], done)
 
     def _cp_delete(self, name: str):
-        if not messagebox.askyesno("Delete prompt", f"Delete “{name}”?", parent=self.root):
-            return
+        self._cp_ask("Delete prompt", f"Delete “{name}”?", "Delete", lambda: self._cp_remove(name))
+
+    def _cp_ask_replace(self, title: str, name: str, ok_text: str, change) -> bool:
+        """The name is taken: asks over the name dialog. Replace runs `change(entries)` and closes the dialog. False: the
+        dialog stays open meanwhile (and after Cancel)."""
+        dlg = self._cp_win
+
+        def replace():
+            entries = self._cp_load()
+            if self._cp_finish(change(entries), entries, ok_text) and self._cp_win is dlg and dlg is not None:
+                dlg.close()
+        self._cp_ask(title, f"“{name.strip()}” exists. Replace it?", "Replace", replace, over=dlg)
+        return False
+
+    def _cp_ask(self, title: str, text: str, ok: str, on_ok, over=None):
+        """A small PxC window instead of a Windows box (user 16.12.): `ok` is blue and takes Enter, Cancel. `over`: the
+        dialog it belongs to and lies on; without it, beside the plugin window."""
+        attr = "_cp_del_win" if over is None else "_cp_repl_win"     # only the first is sorted with the small windows
+        old = getattr(self, attr, None)
+        if self._alive(old):
+            old.destroy()
+
+        def close():
+            win = getattr(self, attr, None)
+            setattr(self, attr, None)
+            if self._alive(win):
+                win.destroy()
+
+        def go(_e=None):
+            close()
+            on_ok()
+            return "break"
+        win, body = self._small_window(title, close, at="beside", keys=False)
+        setattr(self, attr, win)
+        ttk.Label(body, text=text, style="SetText.TLabel", justify="left", wraplength=self._px(300)).pack(anchor="w")
+        row = self._button_row(body)
+        win.b_ok = ttk.Button(row, text=ok, style="SetAccent.TButton", command=go)
+        win.b_ok.pack(side="left")
+        win.b_cancel = ttk.Button(row, text="Cancel", style="SetSmall.TButton", command=close)
+        win.b_cancel.pack(side="left", padx=(8, 0))
+        win.bind("<Return>", go)
+        win.bind("<KP_Enter>", go)
+        if over is None:
+            self._place_beside(win)
+        else:
+            try:
+                stay_above(win, over)
+                win.update_idletasks()
+                x = over.winfo_rootx() + max(0, (over.winfo_width() - win.winfo_reqwidth()) // 2)
+                y = over.winfo_rooty() + max(0, (over.winfo_height() - win.winfo_reqheight()) // 2)
+                win.geometry(f"+{x}+{y}")
+                win.deiconify()
+                win.lift()
+                win.focus_force()
+            except tk.TclError:
+                pass
+        idle(win, win.b_ok.focus_set)
+
+    def _cp_remove(self, name: str):
         entries = self._cp_load()
         i = custom_prompts.find(entries, name)
         if i < 0:
@@ -1055,6 +1138,8 @@ class PromptMixin:
         """A small window in the style of the gear windows: Name (40 characters at most) and, when `text` is not None, the
         text; Save / Cancel. `done(name, text)` returns False to keep it open. It does not block (the tests drive
         self._cp_win.ok())."""
+        if self._alive(getattr(self, "_cp_repl_win", None)):
+            self._cp_repl_win.destroy()
         old = getattr(self, "_cp_win", None)
         if old is not None:
             try:
@@ -1088,6 +1173,8 @@ class PromptMixin:
 
         def close():
             self._cp_win = None
+            if self._alive(getattr(self, "_cp_repl_win", None)):
+                self._cp_repl_win.destroy()
             try:
                 win.destroy()
             except tk.TclError:
@@ -1103,8 +1190,8 @@ class PromptMixin:
             if done(v_name.get(), t.get("1.0", "end").strip() if t is not None else ""):
                 close()
         win.ok, win.close, win.v_name, win.t_text = ok, close, v_name, t     # for the tests
-        ttk.Button(row, text="Cancel", command=close, style="TipOk.TButton").pack(side="right")
-        ttk.Button(row, text="Save", command=ok, style="TipOk.TButton").pack(side="right", padx=(0, self._keep(8)))
+        ttk.Button(row, text="Cancel", command=close, style="SetSmall.TButton").pack(side="right")
+        ttk.Button(row, text="Save", command=ok, style="SetAccent.TButton").pack(side="right", padx=(0, self._keep(8)))
         win.protocol("WM_DELETE_WINDOW", close)
         win.bind("<Escape>", lambda ev: close())
         focus_on_click(win)           # Escape works after a click into another window and back (user 25.11.)
@@ -1175,6 +1262,7 @@ class PromptMixin:
         self._update_prompt_hint()
         self._remember_pxc_text()
         self._quiet_status()
+        self._select_template_mark(text)
 
     def _set_style(self, text: str, name: str = ""):
         """Edit image and Sketch to image (plan B, 10.11.): the style replaces the whole field; what was typed for SUBJECT

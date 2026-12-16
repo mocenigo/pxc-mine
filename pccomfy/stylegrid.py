@@ -4,7 +4,8 @@ as square thumbnails, five to a row (user 25.11.; four until then) in equal colu
 a thumbnail or a saved prompt shows the whole text beside the popup; a click puts it in (the window's _apply_style / Use) and closes
 the popup; a right-click keeps it open (user 21.11.) and hands the item to on_menu (the window opens Append / Replace / Copy text / Save as custom
 prompt for a style, Use / Append / Edit / Delete for a saved prompt; user 21.11., choices 2A and 4A). A style without a picture yet
-shows its initials on a grey square. A function without styles opens straight on Custom prompts.
+shows its initials on a grey square. A function without styles opens straight on Custom prompts. A group with "rows" shows its
+entries as text lines instead (the templates of Fill Selection, fill_templates.py, 16.12.).
 
 Closing: Escape, a click outside (a grab sits on the popup, as with the menus of popmenu.py), or the window losing the focus.
 The pictures come from styles.thumb_path (pccomfy/assets/style-thumbs/<name>.png, one per name
@@ -21,6 +22,7 @@ from .gui_common import ACCENT, BG, FG, MUTED, ON_ACCENT, PANEL, cancel_later, f
 COLS = 5             # five to a row, the box wider (user 25.11.; four since 21.11.)
 TILE = 88             # px of a thumbnail at 100 % (was 84 with GAP 8: the box keeps its width, user 21.11., choice 5A)
 GAP = 3
+LINES_WIDTH = 230     # px at 100 % of a box of text lines only (Fill's templates): narrow (user 16.12.: "so breit")
 NOTE_GAP = 6          # px above the grey line under the tiles (user 25.11.: "eine spur weiter runter"; was GAP)
 CUSTOM = -1           # the "group" number of Custom prompts
 CUSTOM_HOVER = "#cfcfcf"   # a saved prompt's line under the mouse (user 28.11.: "mach sie nur hellgrau", was ACCENT)
@@ -257,8 +259,14 @@ class StyleGrid:
     # ---- the parts ----
 
     def _width(self) -> int:
-        """The width of a row of tiles, their highlight rings included."""
+        """The width of a row of tiles, their highlight rings included; of a box of text lines only: narrow."""
+        if self._lines_only():
+            return self._px(LINES_WIDTH)
         return COLS * (self._px(TILE) + 2 * self._px(2)) + (COLS - 1) * self._px(GAP)
+
+    def _lines_only(self) -> bool:
+        """Every group is a list of text lines (Fill's templates): the box is narrow and the chips stand in one column."""
+        return bool(self.groups) and all(g.get("rows") for g in self.groups)
 
     def _chip(self, text: str, on: bool, command) -> tk.Label:
         c = tk.Label(self.f_chips, text=text, bg=ACCENT if on else PANEL, fg=ON_ACCENT if on else FG,
@@ -279,7 +287,7 @@ class StyleGrid:
         x = y = line_h = 0
         for c in self.chips:
             w, h = c.winfo_reqwidth(), c.winfo_reqheight()
-            if x and x + w > width:
+            if x and (x + w > width or self._lines_only()):
                 x, y, line_h = 0, y + line_h + gap, 0
             c.place(x=x, y=y)
             x, line_h = x + w + gap, max(line_h, h)
@@ -298,9 +306,13 @@ class StyleGrid:
         for t in self.tiles + self.rows:
             t.destroy()
         self.tiles, self.rows, self._imgs = [], [], []
-        self._show_note(i != CUSTOM)
+        rows = i != CUSTOM and bool(self.groups[i].get("rows"))      # a group of text lines (Fill's templates, 16.12.)
+        self._show_note(i != CUSTOM and not rows)
         if i == CUSTOM:
             self._show_customs()
+            return
+        if rows:
+            self._show_lines([(s["name"], s, "style", s) for s in self.groups[i]["styles"]])
             return
         s, gap = self._px(TILE), self._px(GAP)
         ring = 2 * self._px(2)
@@ -358,30 +370,44 @@ class StyleGrid:
     def _show_customs(self):
         """Custom prompts: one line per saved prompt (its label, cut at the box width), the whole text beside the popup while the
         mouse rests on it; no prompts: one grey line."""
+        entries = self.customs() if self.customs else []
+        self._show_lines([(e.get("label", e["name"]), e, "custom", {"name": e["name"], "text": e["text"]}) for e in entries],
+                         empty=self.empty_label)
+
+    def _show_lines(self, lines: list, empty: str = ""):
+        """A list in the box instead of tiles: lines of (label, item, kind "custom" | "style", style); a click uses a saved
+        prompt or picks a style, a right-click opens that kind's menu."""
         for c in range(2 * COLS - 1):
             self.f_tiles.columnconfigure(c, uniform="", minsize=0)
-        entries = self.customs() if self.customs else []
         width = self._width()
         holder = tk.Frame(self.f_tiles, bg=BG, width=width, height=1)
         holder.grid(row=0, column=0, columnspan=2 * COLS - 1, sticky="we")
         holder.lines = []
         self.rows = [holder]
-        if not entries:
-            tk.Label(holder, text=self.empty_label, bg=BG, fg=MUTED, font=font(9), anchor="w", padx=self._px(4),
+        if not lines:
+            tk.Label(holder, text=empty, bg=BG, fg=MUTED, font=font(9), anchor="w", padx=self._px(4),
                      width=1).pack(fill="x")
-        for e in entries:
-            lbl = tk.Label(holder, text=e.get("label", e["name"]), bg=BG, fg=FG, font=font(9), anchor="w", cursor="hand2",
+        for label, item, kind, style in lines:
+            lbl = tk.Label(holder, text=label, bg=BG, fg=FG, font=font(9), anchor="w", cursor="hand2",
                            padx=self._px(4), pady=self._px(2), width=1)
             lbl.pack(fill="x")
-            lbl.entry, lbl.style, lbl.canvas = e, {"name": e["name"], "text": e["text"]}, None
-            lbl.bind("<Button-1>", lambda ev, n=e["name"]: (self._use(n), "break")[1])
-            hostos.bind_right_click(lbl, lambda ev, en=e: (self._menu("custom", en, ev), "break")[1])
+            lbl.entry, lbl.style, lbl.canvas = item, style, None
+            if kind == "custom":
+                lbl.bind("<Button-1>", lambda ev, n=item["name"]: (self._use(n), "break")[1])
+            else:
+                lbl.bind("<Button-1>", lambda ev, st=style: (self._pick(st), "break")[1])
+            hostos.bind_right_click(lbl, lambda ev, k=kind, en=item: (self._menu(k, en, ev), "break")[1])
             lbl.bind("<Enter>", lambda ev, t=lbl: self._hover(t), add="+")
             lbl.bind("<Leave>", lambda ev, t=lbl: self._unhover(t), add="+")
             holder.lines.append(lbl)
         holder.update_idletasks()
         holder.configure(width=width, height=max(1, sum(w.winfo_reqheight() for w in holder.winfo_children())))
         holder.pack_propagate(False)
+
+    def template_lines(self) -> list:
+        """The lines of a group of text lines while one is shown (for the tests)."""
+        on = self.group != CUSTOM and self.rows and self.groups[self.group].get("rows")
+        return list(self.rows[0].lines) if on else []
 
     def custom_lines(self) -> list:
         """The lines of the saved prompts while Custom prompts is shown (for the tests)."""

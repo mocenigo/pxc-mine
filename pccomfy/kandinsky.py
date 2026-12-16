@@ -6,9 +6,11 @@ Comfy-Org/ComfyUI#18117); then this file, workflows/kandinsky-imagesr-upscale.js
 
 The pack's loader takes no file from a list, only text: `model` is a folder (the bundle: pipeline settings and the FLUX.1 VAE)
 or a Hugging Face ID, `transformer_weights` the path of the model file. Both must be absolute paths on the computer ComfyUI runs
-on (its working folder is not always the ComfyUI folder). A path that is not there counts as a Hugging Face ID, so PxC sends the
-graph only with both paths checked on the disk: nothing is ever downloaded in the background. ComfyUI names its folders at
-/experiment/models; on another computer PxC cannot look into them, and no ComfyUI list shows the bundle: the model is locked there.
+on (its working folder is not always the ComfyUI folder). ComfyUI names its folders at /experiment/models. On this computer PxC
+sends the graph only with both paths checked on the disk. On another computer (user 15.12.: "kandinsky auch fürs netzwerk
+freigeben") it builds them from ComfyUI's answers (`far`): the model file is in ComfyUI's list with its folder, the bundle is in no
+list and cannot be checked. A full path that is not there is no valid Hugging Face ID: the run stops with an error (explain), and
+nothing is ever downloaded in the background.
 
 Plain data and small helpers (no Tk, no import of manifest: that one reads this file).
 """
@@ -19,7 +21,8 @@ from pathlib import Path
 
 KEY = "kandinsky"
 LABEL = "Kandinsky ImageSR"          # without "2.0": with it the name is wider than the model chip
-PACK = ("kandinsky-imagesr", "https://github.com/kandinskylab/kandinsky-image-sr")
+# nightly: the Manager's release 0.1.2 (1.12.) is older than the W4A8 support (2.12.), a user ran into it on 16.12.
+PACK = ("kandinsky-imagesr (version nightly)", "https://github.com/kandinskylab/kandinsky-image-sr")
 
 LOADER, UPSCALER = "LoadKandinskyImageSR", "KandinskyImageSRUpscale"
 IN_BUNDLE, IN_WEIGHTS = "model", "transformer_weights"          # the loader's inputs
@@ -45,7 +48,7 @@ SCALE_START = 2.0
 NATIVE = (1, 2, 4)
 CREATIVITY_MIN, CREATIVITY_MAX, CREATIVITY_START = 0, 8, 8      # start 8: user 15.12., K2b 6 of 6 clean
 
-ONLY_LOCAL = f"{LABEL} works only with ComfyUI on this computer"
+FAR_NOTE = f"Also needs the folder models/{BUNDLE} on ComfyUI's computer. PxC cannot check it from here."      # settings
 
 
 def scale_error() -> str:
@@ -60,12 +63,18 @@ def native_scale(factor: float) -> int:
 def explain(error: str) -> str:
     """The pack's own error as a short PxC message; any other error as it is. The pack can be installed, and its nodes listed,
     although a run cannot work: it checks the Python packages it needs only when it loads the model, and its node description
-    (/object_info) says nothing about them. No advice to update: that may clash with other packages of ComfyUI (15.12.)."""
+    (/object_info) says nothing about them. No advice to update Python packages: that may clash with other packages of ComfyUI (15.12.).
+    A pack too old for W4A8 is named with the way out: the version of the pack to choose."""
     text = str(error or "")
     if m := re.search(r"Kandinsky ImageSR requires Diffusers (\S+) or newer \(found ([^)]+)\)", text):
         return f"{LABEL} needs diffusers {m[1]} or newer in ComfyUI's Python; installed is {m[2]}."
+    if "INT8 ConvRot tensor names do not match" in text:     # only a pack without W4A8 words it like this
+        return (f"{LABEL}: the node pack is too old for this model file. In ComfyUI Manager, switch kandinsky-imagesr "
+                "to version nightly, then restart ComfyUI.")
     if "ImageSR ConvRot requires comfy-kitchen" in text:
         return f"{LABEL} needs comfy-kitchen in ComfyUI's Python; it is not installed."
+    if BUNDLE in text and re.search(r"valid repo id|Repo id must|no file named|not appear to have a file", text):
+        return f"{LABEL}: the folder models/{BUNDLE} is missing or not complete on ComfyUI's computer."
     return text
 
 
@@ -115,13 +124,25 @@ def fit_result(graph: dict, extra: dict) -> None:
                       "inputs": {"image": [nid, 0], "upscale_method": "lanczos", "scale_by": by}}
 
 
-def fill_paths(node: dict, weights: str | None, folders: list[str]) -> bool:
+def _absolute(path) -> bool:
+    """A full path on Windows or Linux, whichever of them PxC runs on (ComfyUI's computer can be the other one)."""
+    return bool(re.match(r"/|\\\\|[A-Za-z]:[\\/]", str(path or "")))
+
+
+def fill_paths(node: dict, weights: str | None, folders: list[str], far: dict | None = None) -> bool:
     """The loader's two paths, right before the graph goes out. `weights`: the model file as ComfyUI lists it, `folders`:
     ComfyUI's diffusion_models folders. Raises FileNotFoundError when one is not on the disk. A loader that has its paths
-    already (a graph sent again) stays as it is. Returns whether it changed something."""
+    already (a graph sent again) stays as it is. `far`: ComfyUI on another computer, the paths come from there (read).
+    Returns whether it changed something."""
     inp = node["inputs"]
-    if Path(str(inp.get(IN_BUNDLE, ""))).is_absolute() and Path(str(inp.get(IN_WEIGHTS, ""))).is_absolute():
+    if _absolute(inp.get(IN_BUNDLE)) and _absolute(inp.get(IN_WEIGHTS)):
         return False
+    if far:
+        there = far["files"].get((weights or "").replace("\\", "/"))
+        if there is None:
+            raise FileNotFoundError(f"{LABEL}: {weights or STANDARD} was not found in ComfyUI's models folder.")
+        inp[IN_BUNDLE], inp[IN_WEIGHTS] = far["bundle"], there
+        return True
     bundle = bundle_dir(folders)
     if bundle is None or len(bundle_files(bundle)) != len(BUNDLE_FILES):
         raise FileNotFoundError(f"{LABEL}: the folder models/{BUNDLE} is missing or not complete. Download it in the settings (gear).")
@@ -146,16 +167,42 @@ def bundle_dir(folders: list[str]) -> Path | None:
     return max(found, key=lambda p: len(bundle_files(p)), default=None)
 
 
-def read(listing, local: bool) -> dict:
+def _join(folder: str, *names: str) -> str:
+    """A path on ComfyUI's computer, with the slashes of that computer."""
+    sep = "/" if folder.startswith("/") else "\\"
+    return sep.join([folder.rstrip("\\/"), *(n.replace("\\", "/").replace("/", sep) for n in names)])
+
+
+def _far(listing: list, folders: list[str], files) -> dict:
+    """The paths on ComfyUI's computer: {"bundle": its folder, "files": {model file as ComfyUI lists it: full path}}. `files`:
+    the answer of /experiment/models/diffusion_models (every file with the number of its folder). The bundle belongs into
+    ComfyUI's own models folder: the one most kinds of models have their folder in (extra_model_paths.yaml names a few)."""
+    parents: dict[str, int] = {}
+    for entry in listing:
+        for d in (entry.get("folders") or ()) if isinstance(entry, dict) else ():
+            up = re.sub(r"[\\/]+[^\\/]+[\\/]*$", "", str(d))
+            parents[up] = parents.get(up, 0) + 1
+    full = {}
+    for f in files if isinstance(files, list) else ():
+        i = f.get("pathIndex") if isinstance(f, dict) else None
+        if isinstance(i, int) and 0 <= i < len(folders) and f.get("name"):
+            full.setdefault(str(f["name"]).replace("\\", "/"), _join(folders[i], str(f["name"])))
+    return {"bundle": _join(max(parents, key=parents.get), BUNDLE), "files": full}
+
+
+def read(listing, local: bool, list_files=lambda: None) -> dict:
     """What the inventory needs (comfy.inventory_raw): {"bundle": its files that are there, "model_folders": ComfyUI's
-    diffusion_models folders, "elsewhere": ComfyUI does not run on this computer}. `listing`: the answer of
-    /experiment/models; `local`: ComfyUI's address is this computer. A local address whose folders are all unknown here
-    (a tunnel, a container) is another computer too."""
+    diffusion_models folders, "far": the paths when ComfyUI runs on another computer, else {}}. `listing`: the answer of
+    /experiment/models; `local`: ComfyUI's address is this computer; `list_files` asks for the diffusion models with their
+    folders (only called for another computer). A local address whose folders are all unknown here (a tunnel, a container) is
+    another computer too. There the bundle counts as complete: nobody can check it from here (FAR_NOTE in the settings)."""
+    listing = listing if isinstance(listing, list) else []
     folders = []
-    for entry in listing if isinstance(listing, list) else ():
+    for entry in listing:
         if isinstance(entry, dict) and entry.get("name") == "diffusion_models":
             folders = [str(d) for d in entry.get("folders") or ()]
     here = [d for d in folders if Path(d).is_absolute() and Path(d).is_dir()] if local else []
+    if folders and not here:
+        return {"bundle": list(BUNDLE_FILES), "model_folders": [], "far": _far(listing, folders, list_files())}
     bundle = bundle_dir(here)
-    return {"bundle": bundle_files(bundle) if bundle else [], "model_folders": here,
-            "elsewhere": not local or bool(folders and not here)}
+    return {"bundle": bundle_files(bundle) if bundle else [], "model_folders": here, "far": {}}

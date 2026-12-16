@@ -716,7 +716,7 @@ class BatchMixin:
 
     def _small_windows(self) -> list:
         """The small windows open now (batch, dry run, queue), for the order in front of the plugin."""
-        return [w for w in (getattr(self, n, None) for n in ("_dry_dlg", "_batch_dlg", "_queue_win", "_tip_win", "_pick_win", "_layout_win", "_color_win", "_close_dlg", "_choice_win", "_load_win")) if self._alive(w)]
+        return [w for w in (getattr(self, n, None) for n in ("_dry_dlg", "_batch_dlg", "_queue_win", "_tip_win", "_pick_win", "_layout_win", "_color_win", "_close_dlg", "_choice_win", "_load_win", "_cp_del_win")) if self._alive(w)]
 
     # the small windows that stay on screen when PhotoCraft is minimised (G9, user 2.12.: "jedes fenster wird einzeln
     # minimiert", choice "Bleiben stehen"): the queue, the Layout window (usable on its own) and Cut out; each has its own

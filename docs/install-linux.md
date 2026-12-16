@@ -2,6 +2,11 @@
 
 [← Back to the README](../README.md)
 
+> [!IMPORTANT]
+> **Some models need a node pack in ComfyUI, and “Download missing files” does not install it.** Install it on the computer that runs ComfyUI, then restart ComfyUI:
+> - **Kandinsky ImageSR:** `kandinsky-imagesr`. In the ComfyUI Manager choose the version **nightly** (or use git, see [Model downloads](model-downloads.md)).
+> - **Flux 2, Ideogram 4 and 4.6, Layout to Image, Upscale with Flux 3, the tiles of Upscale with Fibo:** [ComfyUI-KJNodes](https://github.com/kijai/ComfyUI-KJNodes) ([ComfyUI Easy Install](https://github.com/Tavris1/ComfyUI-Easy-Install) includes it).
+
 1. **System packages** (Python 3.10+ with tkinter and venv):
 
    ```bash

@@ -83,8 +83,8 @@ class Model:
                                     # (user 29.10.: Fibo on, the others off; the A/B checkbox was removed 1.11., Qwen fixed off)
     preview: str = "taesd"          # live preview method sent with each prompt: "taesd" (the model's TAE file in vae_approx, else
                                     # ComfyUI's latent2rgb colours) or "latent2rgb" (never loads a TAE file)
-    enhance: bool = True            # "Enhance my Prompt with LLM" is offered; MiniMax off (user 15.12.: its writer often used up
-                                    # its tokens thinking and wrote nothing; docs/plan/minimax-schreiber.md, back after the probe)
+    enhance_off: tuple = ()         # modes without "Enhance my Prompt with LLM" although their workflow has a writer (MiniMax:
+                                    # only functions whose blind test passed offer it, docs/plan/minimax-schreiber.md)
     negative: bool = False          # the "Negative prompt" field under the prompt (Custom model, per model file, 3.12.)
     chip_word: str = ""             # the model chip adds this for our own file ("Z-Image Turbo"); a variant adds its own
                                     # (variants.Variant.chip_word, "Z-Image Base"); the settings and the model list keep the label
@@ -517,7 +517,8 @@ MINIMAX = Model(
     max_refs=6, tag_style="<Picture {n}>", ref_side=2048,   # references at 2048 px (probe 14.11.: 1024 put the jacket on the child too)
     # live preview without the TAE file (11.11.): an older 2D taeh3.safetensors in vae_approx is not recognised by ComfyUI 0.45,
     # its preview then stops KSampler ("'NoneType' object has no attribute 'show_progress_bar'"); latent2rgb never loads it
-    preview="latent2rgb", enhance=False)   # <Picture 1> is the picture, the references follow (<Picture 2> ...)
+    preview="latent2rgb",   # <Picture 1> is the picture, the references follow (<Picture 2> ...)
+    enhance_off=("multi_edit", "inpaint"))   # user 16.12.: Enhance only in Text to image and Edit image (both rated)
 
 # Ming Image 0.2 Design (MI2, user 30.11.; docs/archiv/ming-image.md): a design model (posters, UI, text in the picture), core
 # nodes only. The graphs follow the official templates as probed on PC B (MI1, 6 of 6 good): 12 steps simple, ModelSamplingFlux

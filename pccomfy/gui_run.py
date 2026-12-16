@@ -87,8 +87,8 @@ class RunMixin:
             return False
         if self.fill_way_k():                  # Ideogram Fill "Add something new" (way K): PxC's own caption, no writer
             return False
-        if self._fill_edit_writer():           # Ideogram Fill "Edit what's there": Magic Prompt always (user 12.12.)
-            return self._has_text_model() and not self._written_active()
+        if self._fill_edit_writer():           # Ideogram Fill "Edit what's there": its own tick, on at first (user 16.12.)
+            return bool(self.v_enhance_fill.get()) and self._has_text_model() and not self._written_active()
         return bool(self.v_enhance.get()) and self._llm_row_wanted()
 
     def _writer_seed_value(self) -> int:

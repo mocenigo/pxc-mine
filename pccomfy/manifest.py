@@ -211,7 +211,8 @@ TABS: dict[str, TabSpec] = {
                "layout": ModeSpec(requires=("Moss\\lenovo_moss.safetensors",), nodes=("MossImagePromptBuilderKJ",), alone=True)},
         optional=("Moss\\lora_dmd2.safetensors", _TAEF2)),      # its own required 9B writer describes (6.11.)
     # MiniMax H3 Image (PLAN 2.0b, user 10.11.): UNet int8 ConvRot, text encoder nvfp4 (user 14.11.: probe on a 4070 Ti SUPER; nvfp4 runs on Ada too), VAE. The prompt writer (Qwen 3.5 9B w4a8)
-    # is off since 15.12. (models.Model.enhance; its graph stays); the file is optional, it describes pictures
+    # starts off in every function (user 17.11.), so it is optional: the "Enhance my Prompt with LLM" switch is greyed out
+    # while it is missing; it runs without thinking (user 15.12., way B)
     "minimax": TabSpec(
         required=("minimax_h3_image_pruned_int8_convrot.safetensors", "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
                   "minimax_h3_image_vae_fp16.safetensors"),
@@ -267,8 +268,6 @@ TABS: dict[str, TabSpec] = {
 # models with no fixed files that are free once a checkpoint of their kind is found and not hidden (an exception to the
 # standard-files rule, user 29.11.; SDXL: pccomfy/sdxl.py)
 ANY_CHECKPOINT = ("sdxl",)
-# models that run only with ComfyUI on this computer -> the reason shown while it runs on another one (inventory.Status.note)
-LOCAL_ONLY = {kandinsky.KEY: kandinsky.ONLY_LOCAL}
 
 
 def used_by(name: str) -> list[str]:
@@ -369,7 +368,7 @@ FEATURE_USE_BY_MODEL = {
         "qwen\\qwen_image_2.1_turbo_lora_avg_rank_178_bf16.safetensors": "Turbo LoRA",
     },
     "moss": {"Moss\\lora_dmd2.safetensors": "Turbo LoRA"},
-    "minimax": {"qwen3.5_9b_w4a8_gptq.safetensors": _DESCRIBES,     # optional since 17.11.; no Enhance since 15.12. (models.Model.enhance)
+    "minimax": {"qwen3.5_9b_w4a8_gptq.safetensors": _ENHANCE_DESCRIBE,     # optional since 17.11. (the writer starts off everywhere)
                 "MiniMax\\minimax-h3-image-outpaint.safetensors": "Expand Image, Fill Selection"},   # Expand (G47, 8.12.), Fill (15.12.)
 }
 # files shared by several models (the "Additional models" page and the README's Remove background table)

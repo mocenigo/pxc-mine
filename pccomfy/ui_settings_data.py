@@ -59,6 +59,12 @@ class SettingsDataMixin:
                 rows.append(("model", row["key"], row["label"], row["status"].state, row["key"] == self._settings_focus,
                              row["status"].state != "missing"))
                 rows.append(("modes", row["key"], self._mode_cover(row["key"])))      # small tiles (user 19.11.)
+                # a missing node pack stands at the top of the page, before the files (user 16.12.: "er darf das nicht übersehen")
+                if row["note"]:         # ComfyUI on another computer: what PxC cannot check there (Kandinsky)
+                    rows.append(("node", "", row["note"], ""))
+                for c in row["status"].nodes:
+                    pack = manifest.node_pack(c)
+                    rows.append(("node", c, pack[0] if pack else "", pack[1] if pack else ""))
                 if miss:      # the one blue button of the page (user 19.11.)
                     rows.append(("download", row["key"], {"count": len(direct), "site": len(miss) - len(direct),
                                                           "size": size_text(sum(f.size for f in direct))}))
@@ -82,11 +88,6 @@ class SettingsDataMixin:
                         rows.append(("gguf", manifest.GGUF_PAGES[row["key"]]))
                 if small:      # Kandinsky's three small settings files: one row, one button, apart from its VAE (user 15.12.)
                     rows.append(("group", row["key"], self._group_data(small)))
-                if row["status"].note:         # runs only with ComfyUI on this computer (Kandinsky)
-                    rows.append(("node", "", row["status"].note, ""))
-                for c in row["status"].nodes:
-                    pack = manifest.node_pack(c)
-                    rows.append(("node", c, pack[0] if pack else "", pack[1] if pack else ""))
                 if extra:       # the files of the extra features, apart from the ones the standard settings need (user 2.11.)
                     rows.append(("head", OPTIONAL_HEAD))
                     for f, found, level in extra:      # what each file is for, in brackets after it (user 16.11.)
@@ -142,7 +143,7 @@ class SettingsDataMixin:
             if st is None or st.state == "ready":
                 out.append((mode, label, "ready", "Ready."))
             else:
-                need = [st.note] if st.note else [f.name for f in st.missing] + list(st.nodes)
+                need = [f.name for f in st.missing] + list(st.nodes)
                 out.append((mode, label, "missing", "Missing: " + ", ".join(need[:3]) + (" ..." if len(need) > 3 else "")))
 
         for mode, label in MODE_LABELS:           # noqa: F405

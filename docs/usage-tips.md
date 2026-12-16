@@ -41,6 +41,7 @@ On this page: [Functions at a glance](#functions-at-a-glance) (every function an
 <img src="../readme-images/icons/fill.png" alt="" width="20" height="20">
 
 - Changes only the area you select. Choose one of two buttons over the prompt ("Add something new" is chosen at first). Both work with Ideogram 4.6, Qwen Image 2.1, Flux 3, Flux 2, Fibo and MiniMax H3 Image.
+- **Prompt Templates** has ready sentences for both buttons, with and without a reference image; click one and type over the selected word.
 - Fill and Remove make three variants (×3); a small window shows them, one click puts that one in PhotoCraft. If none fits, run again.
 
 #### Add something new
@@ -57,7 +58,7 @@ On this page: [Functions at a glance](#functions-at-a-glance) (every function an
 - Changes only what is already in the selection, e.g. "make the table marble". It needs a prompt and sends it as you wrote it.
 - The result may reach past the selection where the new object is larger.
 - **With a reference image** (Ideogram 4.6, Qwen Image 2.1, Flux 2, Flux 3, MiniMax H3 Image): name both images, e.g. "make the jacket in image 1 the pattern of image 2" or "replace the tree in image 1 with the baobab tree from image 2". Context stays in the Advanced settings.
-- Ideogram 4.6 always runs Magic Prompt here.
+- Ideogram 4.6 runs Magic Prompt here unless you untick "Enable Magic Prompt": it usually helps, but can change more than you asked for. Unticked, some edits fail.
 
 ### Remove Selection
 
@@ -119,7 +120,7 @@ Five modes in a list.
 <img src="../readme-images/icons/upscale.png" alt="" width="20" height="20">
 
 - Pick a factor (1.5x to 4x) in the row "Upscale factor". The whole picture is enlarged into a new document, up to 16 MP. Fibo goes up to 3x.
-- **Kandinsky ImageSR 2.0** enlarges 1.5x to 4x without a prompt; the **Creativity** slider (0 to 8) sets how much new detail it adds. With 8 GB of VRAM 3x and 4x can take many minutes, and Stop only works once the picture is finished. It needs the node pack [kandinsky-imagesr](https://github.com/kandinskylab/kandinsky-image-sr), diffusers 0.41.0 or newer in ComfyUI's Python, an NVIDIA graphics card and ComfyUI on the same computer ([details](model-downloads.md)).
+- **Kandinsky ImageSR 2.0** enlarges 1.5x to 4x without a prompt; the **Creativity** slider (0 to 8) sets how much new detail it adds. With 8 GB of VRAM 3x and 4x can take many minutes, and Stop only works once the picture is finished. It needs the node pack [kandinsky-imagesr](https://github.com/kandinskylab/kandinsky-image-sr), diffusers 0.41.0 or newer in ComfyUI's Python, and an NVIDIA graphics card in ComfyUI's computer ([details](model-downloads.md)).
 - Pull **Mix Source/New** below 100 % when the result looks over-sharp.
 
 ## Which model offers which function
@@ -131,7 +132,7 @@ Not every model offers every function or mode: Krea, for example, only does Text
 | Text to Image | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ |
 | Layout to Image (draw boxes) | ✓ | | | | | ✓ | | | ✓ | ✓ | | |
 | Fill Selection | ✓ | ✓ | ✓ | ✓ | | | ✓ | | | ✓ | | |
-| Upscale (new file) | ✓ | ✓ | ✓ | ✓ (up to 3x) | | | | | | | ✓ | |
+| Upscale (new file) | ✓ | ✓ | ✓ | ✓ | | | | | | | ✓ | |
 | Refine Image (same size) | ✓ | ✓ | ✓ | ✓ | | | ✓ | | | | ✓ | |
 | Edit › Edit image | ✓ | ✓ | ✓ | ✓ | | | ✓ | | | ✓ | | |
 | Edit › Multi image edit (experimental) | ✓ | ✓ | ✓ | | | | ✓ | | | ✓ | | |
@@ -153,7 +154,7 @@ Not every model offers every function or mode: Krea, for example, only does Text
 **Prompts**
 - <img src="../readme-images/icons/palette.png" alt="" width="20" height="20">&nbsp;**Prompt Templates** add a ready-made style ([examples](styles.md)) or one of your own saved prompts.
 - <img src="../readme-images/icons/describe.png" alt="" width="20" height="20">&nbsp;**Describe Canvas:** an LLM describes your picture, so you can reuse the description as a prompt for Text to Image.
-- **Enhance my Prompt with LLM** (Text to Image, Fill Selection, Edit image, Multi image edit): a text model rewrites your prompt in detail; for edits it looks at the canvas and reference images first, and **Reroll prompt** has it write a new one. In Sketch to image, Scribble on photo and Scribble with reference it reads your drawing and writes the full prompt itself. In Remove Selection it names what to remove when you leave the prompt empty. MiniMax H3 Image has no Enhance for now: it sends your prompt as you typed it.
+- **Enhance my Prompt with LLM** (Text to Image, Fill Selection, Edit image, Multi image edit): a text model rewrites your prompt in detail; for edits it looks at the canvas and reference images first, and **Reroll prompt** has it write a new one. In Sketch to image, Scribble on photo and Scribble with reference it reads your drawing and writes the full prompt itself. In Remove Selection it names what to remove when you leave the prompt empty. MiniMax H3 Image offers it in Text to Image and Edit image only.
 
 **Results**
 - **Variants:** several results as layers in one group; Fill and Remove instead show three versions in a small window beside PxC, where you pick one. A **live preview** shows the picture while it is made.

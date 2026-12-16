@@ -123,7 +123,17 @@ Optional (the model works without them, the named feature is greyed out):
 | `diffusion_pytorch_model.safetensors`<br>`models/kandinsky-sr-bundle/vae` | all functions | 168 MB | [Hugging Face: kandinskylab/Kandinsky-ImageSR-2.0](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0/resolve/main/vae/diffusion_pytorch_model.safetensors) |
 | 3 settings files:<br>`models/kandinsky-sr-bundle/model_index.json`<br>`models/kandinsky-sr-bundle/transformer/config.json`<br>`models/kandinsky-sr-bundle/vae/config.json` | all functions | 2 KB | [model_index.json](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0/resolve/main/model_index.json) · [transformer/config.json](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0/resolve/main/transformer/config.json) · [vae/config.json](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0/resolve/main/vae/config.json) |
 
-**Custom node:** Needs the custom node pack [kandinsky-imagesr](https://github.com/kandinskylab/kandinsky-image-sr), diffusers 0.41.0 or newer in ComfyUI's Python, and an NVIDIA graphics card. Install the pack from the ComfyUI Manager or the link, then restart ComfyUI. In the ComfyUI Manager choose the version **nightly**: the numbered version 0.1.2 cannot load the W4A8 file. Keep the folder `kandinsky-sr-bundle` as listed. ComfyUI must run on the same computer as PxC.
+**Custom node:** Needs the custom node pack [kandinsky-imagesr](https://github.com/kandinskylab/kandinsky-image-sr), diffusers 0.41.0 or newer in ComfyUI's Python, and an NVIDIA graphics card. Install the pack from the ComfyUI Manager or the link, then restart ComfyUI. Keep the folder `kandinsky-sr-bundle` as listed. With ComfyUI on another computer, put the files there yourself; PxC cannot check that folder over the network.
+
+> **Install the node pack as "nightly".** In ComfyUI Manager, choose the version **nightly** for `kandinsky-imagesr` (already installed: "Switch Ver", then restart ComfyUI). The numbered version 0.1.2 cannot load the model file PxC downloads, and runs fail with "INT8 ConvRot tensor names do not match".
+
+**Or install it with git** (always the newest version). Run this in `ComfyUI/custom_nodes` with ComfyUI's Python (portable and Easy Install: `..\..\..\python_embeded\python.exe`), then restart ComfyUI. If 0.1.2 is already there, delete the folder `kandinsky-imagesr` first.
+
+```
+git clone https://github.com/kandinskylab/kandinsky-image-sr.git kandinsky-imagesr
+cd kandinsky-imagesr
+python -m pip install -r requirements.txt
+```
 
 </details>
 
@@ -163,7 +173,7 @@ Optional (the model works without them, the named feature is greyed out):
 
 | File and its ComfyUI folder | Feature | Size | Download |
 |---|---|---|---|
-| `qwen3.5_9b_w4a8_gptq.safetensors`<br>`models/text_encoders` | Describe Canvas, Describe Multi Image Slot | 7.3 GB | [Hugging Face: Comfy-Org/MOSS-Image](https://huggingface.co/Comfy-Org/MOSS-Image/resolve/main/text_encoders/qwen3.5_9b_w4a8_gptq.safetensors) |
+| `qwen3.5_9b_w4a8_gptq.safetensors`<br>`models/text_encoders` | Enhance my Prompt with LLM, Describe Canvas, Describe Multi Image Slot | 7.3 GB | [Hugging Face: Comfy-Org/MOSS-Image](https://huggingface.co/Comfy-Org/MOSS-Image/resolve/main/text_encoders/qwen3.5_9b_w4a8_gptq.safetensors) |
 | `minimax-h3-image-outpaint.safetensors`<br>`models/loras/MiniMax` | Expand Image, Fill Selection | 155 MB | [Hugging Face: ausboss/MiniMax-H3-Image-Outpaint-LoRA](https://huggingface.co/ausboss/MiniMax-H3-Image-Outpaint-LoRA/resolve/main/minimax-h3-image-outpaint.safetensors) |
 
 </details>

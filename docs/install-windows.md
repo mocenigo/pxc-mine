@@ -10,6 +10,11 @@ There are three ways to get PxC. They differ in what you need and in how you [up
 | **B. ZIP and setup** | Python 3.10 or newer (the setup offers to install it) | copy the new ZIP over it |
 | **C. git and setup** (best for updates) | Python 3.10 or newer and [Git](https://git-scm.com/downloads/win) | one button: **Update now** |
 
+> [!IMPORTANT]
+> **Some models need a node pack in ComfyUI, and “Download missing files” does not install it.** Install it on the computer that runs ComfyUI, then restart ComfyUI:
+> - **Kandinsky ImageSR:** `kandinsky-imagesr`. In the ComfyUI Manager choose the version **nightly** (or use git, see [Model downloads](model-downloads.md)).
+> - **Flux 2, Ideogram 4 and 4.6, Layout to Image, Upscale with Flux 3, the tiles of Upscale with Fibo:** [ComfyUI-KJNodes](https://github.com/kijai/ComfyUI-KJNodes) ([ComfyUI Easy Install](https://github.com/Tavris1/ComfyUI-Easy-Install) includes it).
+
 1. **Get PxC**, one of:
    - **A. Portable:** download `pxc-<version>-windows-portable.zip` from the newest release on the **Releases** page of this repository (right side of the page) and unpack it to a folder you keep. Skip step 2. Settings stay in the folder `data` beside it, so you can move or copy the whole folder. The ZIP is not signed, so Windows SmartScreen may ask once (More info ▸ Run anyway).
    - **B. ZIP:** click **Code ▸ Download ZIP** (green button on the repository's main page) and unpack it to a folder you keep, for example `C:\programs\pxc`.

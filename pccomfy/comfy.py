@@ -402,16 +402,17 @@ class ComfyUI:
         return out
 
     def _kandinsky_folders(self) -> dict:
-        """The folders Kandinsky ImageSR needs (kandinsky.read). ComfyUI names them at /experiment/models; asked only when it
-        runs on this computer: PxC looks into them."""
+        """The folders Kandinsky ImageSR needs (kandinsky.read). ComfyUI names them at /experiment/models; on another computer
+        it is also asked in which of them each diffusion model lies."""
         from . import comfyaddr, kandinsky
-        local, listing = comfyaddr.is_local(self.url), None
-        if local:
+
+        def ask(path):
             try:
-                listing = self._json("/experiment/models")
+                return self._json(path)
             except (ComfyError, ValueError, AttributeError, TypeError):
-                pass            # an old ComfyUI without that list: the model counts as missing
-        return kandinsky.read(listing, local)
+                return None     # an old ComfyUI without that list: the model counts as missing
+        return kandinsky.read(ask("/experiment/models"), comfyaddr.is_local(self.url),
+                              lambda: ask("/experiment/models/diffusion_models"))
 
     # ---------- image I/O ----------
 

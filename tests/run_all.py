@@ -49,6 +49,14 @@ def ci_skipped(files: list[Path], env=os.environ) -> tuple[list[Path], list[str]
     return [p for p in files if p.name not in CI_SKIP], [p.name for p in files if p.name in CI_SKIP]
 
 
+def live_skipped(files: list[Path], here: Path = HERE) -> tuple[list[Path], list[str]]:
+    """The files to run and the names skipped because they import a live_*.py that is not there: our GPU rounds stay in the
+    private working repo (user 15.12.)."""
+    gone = [p for p in files if any(not (here / f"{m}.py").exists() for m in
+                                    re.findall(r"(?m)^\s*(?:import|from) (live_\w+)", p.read_text(encoding="utf-8")))]
+    return [p for p in files if p not in gone], [p.name for p in gone]
+
+
 def child_env(home: str) -> dict:
     """Environment of one test process. PCCOMFY_HOME always points at a throw-away folder: pccomfy.config reads it at import
     time, so a test that imports pccomfy before it sets its own would otherwise use (and could overwrite) the real data/ folder.
@@ -303,12 +311,18 @@ def main(args: list[str]) -> int:
             return 0
     else:
         files = pick(list(HERE.glob("test_*.py")), args, tags)
+    if not files and not args and not tags and not any(HERE.glob("test_*.py")):
+        print("No test files in this copy (a release has none).")
+        return 0
     if not files:
         print("No test file matches:", " ".join(args + tags))
         return 2
     files, skipped = ci_skipped(files)
     for name in skipped:
         print(f"skip {name:<34} on GitHub: {CI_SKIP[name]}")
+    files, skipped = live_skipped(files)
+    for name in skipped:
+        print(f"skip {name:<34} needs a live_*.py of the private working repo")
     failed = []
     secs_of: dict[str, float] = {}
     t_all = time.monotonic()

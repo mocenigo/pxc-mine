@@ -15,13 +15,13 @@ Tested: Windows 11 · macOS (VM) · Linux Mint · PhotoCraft 0.24.6 and 0.23.1 �
 
 <img src="readme-images/plugin-window.webp" alt="The PxC window on PhotoCraft: Text to Image with MOSS Image, two sparrows in Christmas hats on a fir branch" width="900">
 
-[New in 1.3.5](#new-in-135) · [Examples](#examples) · [Features](#features) · [Usage Tips](docs/usage-tips.md) · [Before you start](#before-you-start) · [Install on Windows](docs/install-windows.md) · [Install on Linux](docs/install-linux.md) · [Install on macOS](docs/install-macos.md) · [Update](docs/update.md) · [Model downloads](docs/model-downloads.md) · [Help](docs/help.md) · [Manual install](docs/manual-install.md)
+[New in 1.3.6](#new-in-136) · [Examples](#examples) · [Features](#features) · [Usage Tips](docs/usage-tips.md) · [Before you start](#before-you-start) · [Install on Windows](docs/install-windows.md) · [Install on Linux](docs/install-linux.md) · [Install on macOS](docs/install-macos.md) · [Update](docs/update.md) · [Model downloads](docs/model-downloads.md) · [Help](docs/help.md) · [Manual install](docs/manual-install.md)
 
 </div>
 
 Many test rounds went into PxC, written with the help of Claude Code. Coming from graphic design, I built it for real work: it is already in professional use as a local stand-in for Photoshop's generative functions. I use PxC every day and keep developing it, so bug reports and ideas go straight into the next versions.
 
-## New in 1.3.5
+## New in 1.3.6
 
 - ★ **Fill Selection, rebuilt:** Change only the selected part of the picture. Improved since 1.3.3. Now for Ideogram 4.6, MiniMax H3 Image, Qwen Image 2.1, Flux 2, Flux 3 and Fibo 2.0. A reference image works with all of them except Fibo 2.0. [How it works](docs/usage-tips.md#fill-selection)
   - "Add something new" with an empty prompt is PxC's Generative Fill, as in Photoshop: the selection blends into its surroundings. With a prompt, "Add something new" puts a new object into your selection (optionally with a reference image).
@@ -30,11 +30,14 @@ Many test rounds went into PxC, written with the help of Claude Code. Coming fro
 - ★ **Kandinsky ImageSR 2.0:** a new model for Upscale and Refine Image. It needs no prompt, only a Creativity slider ([details](docs/model-downloads.md)).
 - **Layout to Image:** "Load canvas as background" puts your picture behind the boxes, so you can draw them where things are.
 - **Smaller things:** Save every image automatically now has one tick per function, custom LoRAs have no limit per model and can be switched off.
+- **Prompt Templates in Fill Selection:** ready sentences for typical edits, with and without a reference image.
+- **Kandinsky ImageSR:** PxC tells you what to do when its node pack is too old.
+- **MiniMax H3 Image:** "Enhance my Prompt with LLM" is back in Text to Image and Edit image.
 
 Bug fixes and all older versions: [Changelog](CHANGELOG.md).
 
 > [!IMPORTANT]
-> **Kandinsky ImageSR: install its node pack as "nightly".** In ComfyUI Manager, choose the version **nightly** for `kandinsky-imagesr` (already installed: "Switch Ver", then restart ComfyUI). The numbered version 0.1.2 cannot load the model file PxC downloads, and runs fail with "INT8 ConvRot tensor names do not match". A PxC patch with a clearer message is coming.
+> **Kandinsky ImageSR: install its node pack as "nightly".** In ComfyUI Manager, choose the version **nightly** for `kandinsky-imagesr` (already installed: "Switch Ver", then restart ComfyUI). The numbered version 0.1.2 cannot load the model file PxC downloads, and runs fail with "INT8 ConvRot tensor names do not match".
 >
 > If you would rather keep 0.1.2: put the [INT8 ConvRot file](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0-INT8-ConvRot) (about 4 GB, slower on 8 GB cards) into `ComfyUI/models/diffusion_models`, restart ComfyUI and choose it in PxC under Settings → Model Links → Kandinsky ImageSR.
 
@@ -120,11 +123,11 @@ You need:
 
 - **Windows 10/11, Linux or macOS (beta)** with a GPU with at least 8 GB VRAM (only tested on NVIDIA).
 - **[PhotoCraft](https://github.com/storytold/photocraft/releases) 0.23.1 or newer**: the image editor where you work.
-- **[ComfyUI](https://github.com/comfyanonymous/ComfyUI#installing)**: runs the AI models; leave it running while you work. Flux 2, Ideogram 4 and 4.6, Layout to Image, Upscale with Flux 3 and the tiles option of Upscale with Fibo also need the add-on [ComfyUI-KJNodes](https://github.com/kijai/ComfyUI-KJNodes) ([ComfyUI Easy Install](https://github.com/Tavris1/ComfyUI-Easy-Install) recommended, it includes that). Kandinsky ImageSR needs the node pack [kandinsky-imagesr](https://github.com/kandinskylab/kandinsky-image-sr) ([details](docs/model-downloads.md)).
+- **[ComfyUI](https://github.com/comfyanonymous/ComfyUI#installing)**: runs the AI models; leave it running while you work. Flux 2, Ideogram 4 and 4.6, Layout to Image, Upscale with Flux 3 and the tiles option of Upscale with Fibo also need the add-on [ComfyUI-KJNodes](https://github.com/kijai/ComfyUI-KJNodes) ([ComfyUI Easy Install](https://github.com/Tavris1/ComfyUI-Easy-Install) recommended, it includes that). **Kandinsky ImageSR needs the node pack [kandinsky-imagesr](https://github.com/kandinskylab/kandinsky-image-sr)**, in the ComfyUI Manager the version **nightly** ([details](docs/model-downloads.md)); “Download missing files” does not install node packs.
 - **[Python](https://www.python.org/downloads/windows/) 3.10 or newer**. No Python yet? On Windows the setup offers to install it for you, or take the portable ZIP, which brings its own.
 - **About 12 to 20 GB of free disk space** for most models; the exact size of each one is in [Model downloads](docs/model-downloads.md).
 
-ComfyUI can also run on another computer in your network (Windows, Linux and macOS; not for Kandinsky ImageSR): start it there with `--listen`, then enter its address in PxC under gear ▸ **Other settings** ▸ **ComfyUI address**.
+ComfyUI can also run on another computer in your network (Windows, Linux and macOS): start it there with `--listen`, then enter its address in PxC under gear ▸ **Other settings** ▸ **ComfyUI address**.
 
 Then follow [Install on Windows](docs/install-windows.md), [Install on Linux](docs/install-linux.md) or [Install on macOS (beta)](docs/install-macos.md).
 

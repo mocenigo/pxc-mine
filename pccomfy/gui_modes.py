@@ -1272,6 +1272,7 @@ class ModeMixin:
         # the custom LoRAs stay: each model keeps its own list, Load defaults and the start do not clear it (user 27.11.)
         # what the tab's settings may leave as they were: back to a fresh start too (the panels you opened stay open)
         self.v_enhance.set(False)          # off like every start value (user 30.10.)
+        self.v_enhance_fill.set(True)      # Ideogram's Magic Prompt in Edit what's there starts ticked (user 16.12.)
         self.v_turbo.set(True)
         if getattr(self, "v_bbox", None) is not None:      # BBOX (Flux 3 Multi Image Edit), made with the reference slots
             self.v_bbox.set(False)
@@ -1417,7 +1418,7 @@ class ModeMixin:
         built_in = variant is not None and variant.lora_off        # Qwen Turbo: the LoRA box stays off and grey (user 20.11.)
         rows = [("turbo", self.cb_turbo, self.v_turbo, self.tt_turbo, self._has_lora_switch() and not built_in),
                 ("enhance", self.cb_enhance, self.v_enhance, self.tt_enhance, self._llm_row_wanted() and not self._enhance_fixed()
-                 and not self.fill_way_k())]
+                 and not self.fill_way_k() and not self._fill_edit_writer())]
         stages = self._stages()
         rows += [(f"stage{i}", cb, self.stage_vars[i], self.stage_tips[i], i < len(stages)) for i, cb in enumerate(self.stage_cbs)]
         for key, cb, var, tip, exists in rows:
@@ -1923,9 +1924,9 @@ class ModeMixin:
 
     def _llm_row_wanted(self) -> bool:
         """The "Enhance my Prompt with LLM" row is shown only where the workflow has a text model that writes the prompt and the
-        function takes the user's own prompt (not in NO_LLM_MODES), and not for a model without it (Model.enhance: MiniMax)."""
+        function takes the user's own prompt (not in NO_LLM_MODES), and not where the model leaves it out (Model.enhance_off)."""
         m = self._model()
-        return self.v_mode.get() not in NO_LLM_MODES and (m is None or m.enhance) and self._has_text_model()
+        return self.v_mode.get() not in NO_LLM_MODES and (m is None or self.v_mode.get() not in m.enhance_off) and self._has_text_model()
 
     def _has_text_model(self) -> bool:
         """True when the selected workflow (or one of a group) contains a text model that writes the prompt."""

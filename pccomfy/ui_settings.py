@@ -50,6 +50,9 @@ SET_MAX_SHARE = 0.85                   # its height follows the content of the o
 GRIP_W_CURSOR = "sb_h_double_arrow"     # the grip of the settings window: left-right arrows (a Tk cursor on every system)
 SET_WIDTH_KEY = "settings_width"       # the width you gave it (3.12.: only the width; "settings_size3" held width and height, its width is read once)
 SET_ICON_PX = 16                       # the download symbol next to a file
+NODE_BOX_TITLE = "Install this node pack first"
+NODE_BOX_TEXT = "{pack}: “Download missing files” does not install it. Get it in the ComfyUI Manager, then restart ComfyUI."
+NODE_BOX_BUTTON = "Open the node pack's page"
 SET_STYLES = {"head": "SetHead.TLabel", "ok": "SetOk.TLabel", "bad": "SetBad.TLabel", "note": "SetNote.TLabel",
               "muted": "SetMuted.TLabel", "green": "SetGreen.TLabel", "red": "SetRed.TLabel",
               "head9": "SetHead9.TLabel", "warn": "SetWarn.TLabel", "hint": "SetHint.TLabel", "section": "SetSection.TLabel"}
@@ -503,6 +506,20 @@ class SettingsMixin(DownloadMixin, UpdateMixin, SettingsDataMixin, OtherSettings
                     out.append((cls, pack[0], pack[1]))
         return out
 
+    def _node_box(self, parent, pack: str, url: str, label, page, margin: int):
+        """"Install this node pack first" with the pack's name and a button to its page, framed in blue."""
+        f = tk.Frame(parent, bg=BG, highlightthickness=2, highlightbackground=ACCENT, highlightcolor=ACCENT,
+                     padx=self._px(8), pady=self._px(6))
+        f.pack(fill="x")
+        parent.node_box = f                    # for the tests
+        label(f, NODE_BOX_TITLE, "head", side="top", anchor="w")
+        text = label(f, NODE_BOX_TEXT.format(pack=pack), "", side="top", anchor="w", wrap=margin)
+        text.pack_configure(pady=(self._px(2), 0))
+        if url:
+            b = ttk.Button(f, text=NODE_BOX_BUTTON, style="SetSmall.TButton", command=lambda u=url: webbrowser.open(u))
+            b.pack(side="top", anchor="w", pady=(self._px(6), 0))
+            b.copy_text = url                  # right-click: Copy link
+
     def _pack_lines(self, inv) -> list[str]:
         return [f"missing node {c}: install {p} ({u})" for c, p, u in self._pack_missing(inv)]
 
@@ -526,8 +543,6 @@ class SettingsMixin(DownloadMixin, UpdateMixin, SettingsDataMixin, OtherSettings
         if m is None or self.inv is None:
             return ""
         st = self.inv.mode_status(m.key, self.v_mode.get())
-        if st.note:
-            return st.note + "."
         names = [f.name for f in st.missing]
         packs = list(dict.fromkeys([p for _c, p, _u in self._pack_missing(self.inv)] +
                                    [p[0] for c in st.nodes if (p := manifest.node_pack(c))]))
@@ -1164,8 +1179,11 @@ class SettingsMixin(DownloadMixin, UpdateMixin, SettingsDataMixin, OtherSettings
             lb = label(box, text, style, padx=(indent, 0), anchor="w")
             fit_to_row(box, lb)
 
+        boxed: set = set()          # the node packs that already have their box on this page
         for row in rows:
             kind = row[0]
+            if kind == "model":
+                boxed.clear()
             if kind == "error":
                 box = line()
                 label(box, row[1], "bad", padx=(0, 0))
@@ -1271,10 +1289,15 @@ class SettingsMixin(DownloadMixin, UpdateMixin, SettingsDataMixin, OtherSettings
                            "needs the ComfyUI-GGUF node pack.")
             elif kind == "node":
                 _k, cls, pack, url = row
+                if cls and pack:            # a missing node pack: a box nobody overlooks, once per pack (user 16.12.)
+                    if pack not in boxed:
+                        boxed.add(pack)
+                        self._node_box(line(SET_ITEM), pack, url, label, page, px(40))
+                    continue
                 box = line(SET_ITEM)
                 if url:
                     icon(box, "link", f"Get {pack or 'the node pack'}: opens its page.", lambda u=url: webbrowser.open(u), copy=url)
-                label(box, "✗", "bad", padx=(0, 6), anchor="n")
+                label(box, *(("✗", "bad") if cls else ("•", "")), padx=(0, 6), anchor="n")     # without a node: only a hint
                 label(box, f"node {cls}" + (f"   → {pack}" if pack else "") if cls else pack, "", wrap=px(120), anchor="n")
             elif kind == "sdxl":
                 self._draw_sdxl_rows(row[1], line, label, fit_to_row)

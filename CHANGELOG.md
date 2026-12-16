@@ -6,6 +6,38 @@ entry here.
 
 ## [Unreleased]
 
+## [1.3.6] - 2026-12-16
+
+Fill Selection gets Prompt Templates, ready sentences for typical edits. Kandinsky ImageSR also works with ComfyUI on
+another computer and says what to do when its node pack is too old, and MiniMax H3 Image gets "Enhance my Prompt with
+LLM" back in Text to Image and Edit image.
+
+### Updating from 1.3.5
+
+- **Installed with git:** press **Update now** in gear ▸ Other settings, then restart PxC.
+- **Installed from the ZIP:** download **Source code (zip)** below, open it, go into its folder `pxc-<version>` and copy
+  everything in it over your PxC folder (replace the files), then restart PxC. Your settings stay; the setup script
+  need not run again.
+- **Portable ZIP** (`pxc-1.3.6-windows-portable.zip`): copy what is in its folder `PxC` over your PxC folder. New
+  installs on Windows can take it too; it starts with its own, fresh settings.
+- **macOS (beta):** download `pxc-1.3.6-macos.zip` below and copy what is in its folder `pxc` over your PxC folder.
+
+### Added
+
+- Prompt Templates in Fill Selection: ready sentences for typical edits, one list for "Add something new" and one for "Edit what's there", with and without a reference image. The first word to replace is already selected.
+- Kandinsky ImageSR also works with ComfyUI on another computer in your network. The model files, with the folder `kandinsky-sr-bundle`, must be on that computer.
+- MiniMax H3 Image: "Enhance my Prompt with LLM" is back in Text to Image and Edit image (off at first). Its text model no longer thinks before it writes, so it takes a few seconds and no longer runs out of room.
+
+### Changed
+
+- A missing ComfyUI node pack now stands in a box at the top of the model's page in the settings and is named together with missing files; the install pages say which models need one.
+- Ideogram 4.6, Fill Selection "Edit what's there": "Enable Magic Prompt" can now be unticked (on at every start).
+
+### Fixed
+
+- Kandinsky ImageSR: a node pack too old for the model file (ComfyUI Manager's version 0.1.2) is now named, with the way out: switch kandinsky-imagesr to version nightly.
+- Deleting or replacing a custom prompt asks in a PxC window instead of a Windows box. The Save prompt window has buttons of the usual size.
+
 
 ## [1.3.5] - 2026-12-15
 

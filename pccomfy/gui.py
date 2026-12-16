@@ -153,6 +153,7 @@ class App(SettingsMixin, SdxlMixin, RefSlotsMixin, ThemeMixin, PromptMixin, Lora
         self.v_feather = tk.DoubleVar(value=2.0)    # the function's own value is set after the build (see below)
         self.v_live = tk.BooleanVar(value=True)     # live preview of the sampler under the plugin: on at every start (T3a)
         self.v_enhance = tk.BooleanVar(value=g("enhance", False))   # off at the first start, like Reset
+        self.v_enhance_fill = tk.BooleanVar(value=True)      # Ideogram Fill "Edit what's there": Magic Prompt, on at every start (16.12.)
         self.v_reroll_every = tk.BooleanVar(value=False)    # "Reroll every run" (30.11.): off at the start, kept per page with "Save settings"
         self.v_turbo = tk.BooleanVar(value=g("turbo", True))
         self.v_lora_str = tk.DoubleVar(value=g("lora_strength", 1.0))
@@ -366,6 +367,7 @@ class App(SettingsMixin, SdxlMixin, RefSlotsMixin, ThemeMixin, PromptMixin, Lora
         self.cb_reroll_every.pack(side="left", padx=(self._keep(REROLL_GAP_PX), 0))     # more room after ↻ (window test 1.12.)
         self.tt_reroll_every = Tooltip(self.cb_reroll_every, REROLL_EVERY_TIP)
         self.v_enhance.trace_add("write", lambda *a: self._update_reroll())
+        self.v_enhance_fill.trace_add("write", lambda *a: self._update_reroll())
         # the workflow's own LoRA (Turbo, DMD2 ...) in its own row of the switch box: row 1, for MOSS under UltraReal (user
         # 26.11.; _update_options_box). A child of the body, so it goes with the box wherever that box is placed.
         self.f_turbo = ttk.Frame(r)
