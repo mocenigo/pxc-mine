@@ -123,7 +123,7 @@ Optional (the model works without them, the named feature is greyed out):
 | `diffusion_pytorch_model.safetensors`<br>`models/kandinsky-sr-bundle/vae` | all functions | 168 MB | [Hugging Face: kandinskylab/Kandinsky-ImageSR-2.0](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0/resolve/main/vae/diffusion_pytorch_model.safetensors) |
 | 3 settings files:<br>`models/kandinsky-sr-bundle/model_index.json`<br>`models/kandinsky-sr-bundle/transformer/config.json`<br>`models/kandinsky-sr-bundle/vae/config.json` | all functions | 2 KB | [model_index.json](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0/resolve/main/model_index.json) · [transformer/config.json](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0/resolve/main/transformer/config.json) · [vae/config.json](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0/resolve/main/vae/config.json) |
 
-**Custom node:** Needs the custom node pack [kandinsky-imagesr](https://github.com/kandinskylab/kandinsky-image-sr), diffusers 0.41.0 or newer in ComfyUI's Python, and an NVIDIA graphics card. Install the pack from the ComfyUI Manager or the link, then restart ComfyUI. Keep the folder `kandinsky-sr-bundle` as listed. ComfyUI must run on the same computer as PxC.
+**Custom node:** Needs the custom node pack [kandinsky-imagesr](https://github.com/kandinskylab/kandinsky-image-sr), diffusers 0.41.0 or newer in ComfyUI's Python, and an NVIDIA graphics card. Install the pack from the ComfyUI Manager or the link, then restart ComfyUI. In the ComfyUI Manager choose the version **nightly**: the numbered version 0.1.2 cannot load the W4A8 file. Keep the folder `kandinsky-sr-bundle` as listed. ComfyUI must run on the same computer as PxC.
 
 </details>
 
