@@ -33,6 +33,11 @@ Many test rounds went into PxC, written with the help of Claude Code. Coming fro
 
 Bug fixes and all older versions: [Changelog](CHANGELOG.md).
 
+> [!IMPORTANT]
+> **Kandinsky ImageSR: install its node pack as "nightly".** In ComfyUI Manager, choose the version **nightly** for `kandinsky-imagesr` (already installed: "Switch Ver", then restart ComfyUI). The numbered version 0.1.2 cannot load the model file PxC downloads, and runs fail with "INT8 ConvRot tensor names do not match". A PxC patch with a clearer message is coming.
+>
+> If you would rather keep 0.1.2: put the [INT8 ConvRot file](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0-INT8-ConvRot) (about 4 GB, slower on 8 GB cards) into `ComfyUI/models/diffusion_models`, restart ComfyUI and choose it in PxC under Settings → Model Links → Kandinsky ImageSR.
+
 <!-- examples:start -->
 <a id="examples"></a>
 
