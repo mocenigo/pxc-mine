@@ -1606,6 +1606,13 @@ class RunMixin:
         return ""
 
     def _poll(self):
+        """Every 100 ms. An error in one event is logged by Tk and must not end the polling: the window would hang."""
+        try:
+            self._poll_events()
+        finally:
+            self.root.after(100, self._poll)
+
+    def _poll_events(self):
         frame = None                # the newest live preview frame of this round (older ones are skipped)
         try:
             while True:
@@ -1702,7 +1709,6 @@ class RunMixin:
             pass
         if frame is not None and self._preview_wanted():
             self._show_preview(frame)
-        self.root.after(100, self._poll)
 
     def _preview_wanted(self) -> bool:
         """A live preview frame is shown only while a run is on (the window's own or a queued one): a frame that arrives

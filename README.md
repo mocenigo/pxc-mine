@@ -32,6 +32,7 @@ Many test rounds went into PxC, written with the help of Claude Code. Coming fro
 - **Smaller things:** Save every image automatically now has one tick per function, custom LoRAs have no limit per model and can be switched off.
 - **Prompt Templates in Fill Selection:** ready sentences for typical edits, with and without a reference image.
 - **MiniMax H3 Image:** "Enhance my Prompt with LLM" is back in Text to Image and Edit image.
+- **1.3.7, an update for macOS:** Fill and Remove with ×2 or ×3 now open the window to choose a variant. Update with **Update now** in gear ▸ Other settings, or download the new macOS ZIP.
 
 Bug fixes and all older versions: [Changelog](CHANGELOG.md).
 

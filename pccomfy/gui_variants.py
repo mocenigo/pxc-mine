@@ -121,7 +121,7 @@ class VariantChoiceMixin:
         self._choice_win = win
         self._choice_wait_show()
         self._choice_busy = False
-        self._choice_photos, self._choice_cells, self._choice_nums = [], [], []
+        self._choice_photos, self._choice_cells, self._choice_nums, self._choice_pics = [], [], [], []
         self._choice_view = choice_view()
         # the pictures kept at a working size: the grip and the view switch make them again at another size
         self._choice_src = []
@@ -140,9 +140,15 @@ class VariantChoiceMixin:
         col.pack(anchor="w")
         for k in range(len(items)):
             self._choice_nums.append(ttk.Label(col, text=str(k + 1)))
-            cell = tk.Label(col, bg=BG, highlightthickness=3, highlightbackground=BG, cursor="hand2")
-            cell.bind("<Button-1>", lambda e, k=k: self._choice_show(k))
+            # the frame of the chosen picture is the background of a box around it: Aqua drew a highlight ring at a
+            # stale size (stray lines) and ignores the padding of a picture label
+            cell = tk.Frame(col, bg=BG, highlightthickness=0, bd=0, cursor="hand2")
+            pic = tk.Label(cell, bg=BG, highlightthickness=0, bd=0, cursor="hand2")
+            pic.pack(padx=3, pady=3)
+            for w in (cell, pic):
+                w.bind("<Button-1>", lambda e, k=k: self._choice_show(k))
             self._choice_cells.append(cell)
+            self._choice_pics.append(pic)
         # the grip in the lower right corner: the pictures larger or smaller, in proportion (user 10.12.)
         grip = self.l_choice_grip = corner_grip(win, MUTED, 10, self._px(9))
         foot = self._choice_foot = ttk.Frame(body)
@@ -236,7 +242,7 @@ class VariantChoiceMixin:
         """The pictures again at self._choice_px (the grip, the view switch)."""
         px = self._choice_px
         self._choice_photos = []
-        for im, cell in zip(getattr(self, "_choice_src", []), self._choice_cells):
+        for im, cell in zip(getattr(self, "_choice_src", []), self._choice_pics):
             t = im.copy()
             t.thumbnail((px, px))
             photo = ImageTk.PhotoImage(t)
@@ -363,7 +369,7 @@ class VariantChoiceMixin:
     def _choice_mark(self, k):
         for i, cell in enumerate(getattr(self, "_choice_cells", [])):
             try:
-                cell.configure(highlightbackground=ACCENT if i == k else BG)
+                cell.configure(bg=ACCENT if i == k else BG)
             except tk.TclError:
                 pass
 
@@ -435,7 +441,7 @@ class VariantChoiceMixin:
         self._choice_wait_hide()
         win, self._choice_win = getattr(self, "_choice_win", None), None
         self.b_choice_view, self._choice_drag, self._choice_src = None, None, []
-        self._choice_photos, self._choice_cells = [], []
+        self._choice_photos, self._choice_cells, self._choice_pics = [], [], []
         if self._alive(win):
             win.destroy()
         self._focus_plugin()

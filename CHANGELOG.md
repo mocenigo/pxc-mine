@@ -6,6 +6,24 @@ entry here.
 
 ## [Unreleased]
 
+## [1.3.7] - 2026-12-17
+
+A fix for macOS: Fill Selection and Remove Selection with several variants no longer hang at "Waiting for results…".
+
+### Updating from 1.3.6
+- **Installed with git:** press **Update now** in gear ▸ Other settings, then restart PxC.
+- **Installed from the ZIP:** download **Source code (zip)** below, open it, go into its folder `pxc-<version>` and copy
+  everything in it over your PxC folder (replace the files), then restart PxC. Your settings stay; the setup script
+  need not run again.
+- **Portable ZIP** (`pxc-1.3.7-windows-portable.zip`): copy what is in its folder `PxC` over your PxC folder. New
+  installs on Windows can take it too; it starts with its own, fresh settings.
+- **macOS (beta):** download `pxc-1.3.7-macos.zip` below and copy what is in its folder `pxc` over your PxC folder.
+
+### Fixed
+- macOS: Fill and Remove with several variants (×2, ×3) stayed at "Waiting for results…"; the window to choose a variant
+  opens now, without stray lines through the pictures.
+- An error while a result arrives no longer leaves the PxC window hanging.
+
 ## [1.3.6] - 2026-12-16
 
 Fill Selection gets Prompt Templates, ready sentences for typical edits. Kandinsky ImageSR also works with ComfyUI on

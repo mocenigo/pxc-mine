@@ -1004,6 +1004,8 @@ def corner_grip(master, fg: str, size: int, px: int, bd=None):
         n = max(6, int(px))
         c = tk.Canvas(master, width=n, height=n, bg=BG, highlightthickness=0, bd=0, cursor=hostos.GRIP_CURSOR)
         c.create_polygon(n, 0, n, n, 0, n, fill=fg, outline="")
+        # Canvas.lift raises drawn items and fails without one: here it raises the widget, like the label's
+        c.lift = c.tkraise = lambda above=None: tk.Misc.tkraise(c, above)
         return c
     kw = {} if bd is None else {"bd": bd}
     return tk.Label(master, text="◢", bg=BG, fg=fg, font=grip_font(size), cursor=hostos.GRIP_CURSOR, **kw)
