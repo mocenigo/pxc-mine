@@ -11,6 +11,10 @@ entry here.
 - Linux: the PxC window has no title bar of its own any more, like on Windows and macOS; drag it by its header. `PCCOMFY_TITLEBAR=1` brings the title bar back.
 - When a new version is out, the blue dot is on the gear and also on "Other settings" in the settings window, where the update line is.
 
+### Fixed
+
+- Generate while ComfyUI is not running now says so at once ("No connection to ComfyUI …") instead of showing "Preparing" for a long time.
+
 ## [1.3.8] - 2026-12-18
 
 Cut out can grow or shrink its area, Kandinsky ImageSR uses the FLUX.1 VAE you already have, PxC finds models in the folders of your own `extra_model_paths.yaml`, and many small fixes.

@@ -13,6 +13,7 @@ Endpoints used:
 from __future__ import annotations
 
 import contextlib
+import errno
 import http.client
 import io
 import json
@@ -60,6 +61,12 @@ def lora_key(name: str) -> str:
         if n.endswith(end):
             return n[: -len(end)]
     return n
+
+
+REACH_TIMEOUT_S = 5.0  # reachable(): long enough for a busy ComfyUI in the network, short for one that is off
+UNREACHABLE_ERRNOS = (errno.ENETUNREACH, errno.EHOSTUNREACH)  # reachable(): nothing can answer there
+UNREACHABLE_WINERRORS = (10051, 10065)  # the same on Windows: WSAENETUNREACH, WSAEHOSTUNREACH
+NOT_REACHABLE = "No connection to ComfyUI at {url}. Start ComfyUI, then click Generate again."
 
 
 class ComfyError(RuntimeError):
@@ -293,6 +300,32 @@ class ComfyUI:
 
     def system_stats(self) -> dict:
         return self._json("/system_stats")
+
+    def reachable(self, timeout: float = REACH_TIMEOUT_S) -> bool:
+        """One short GET of /system_stats on a connection of its own. A run asks this first: without ComfyUI each
+        of its many lookups waits for its own refused connection (about 2 s each on Windows) and the bar only said
+        "Preparing". False only when nothing can be there: the connection is refused or the host is unknown or out of
+        reach. Every answer (any HTTP status), a timeout (a busy ComfyUI may answer late) or anything unclear is True:
+        the run then goes on exactly as without this check."""
+        if real_comfy_blocked(self._host, self._port):
+            return True  # a test: its own request then says it is blocked
+        cls = http.client.HTTPSConnection if self._https else http.client.HTTPConnection
+        conn = cls(self._host, self._port, timeout=timeout)
+        try:
+            conn.request("GET", "/system_stats", headers={"Connection": "close"})
+            conn.getresponse()
+            return True
+        except (TimeoutError, socket.timeout):
+            return True
+        except (ConnectionRefusedError, socket.gaierror):
+            return False
+        except OSError as e:
+            unreachable = e.errno in UNREACHABLE_ERRNOS or getattr(e, "winerror", None) in UNREACHABLE_WINERRORS
+            return not unreachable
+        except (http.client.HTTPException, ValueError):  # something answered, just not as expected: let the run try
+            return True
+        finally:
+            conn.close()
 
     def vram_gb(self) -> "float | None":
         """Total memory of ComfyUI's first GPU in GiB (/system_stats ``devices[0].vram_total``); None when it does not say."""

@@ -48,7 +48,7 @@ from . import (
     variants,
     workflows,
 )
-from .comfy import Cancelled, ComfyError, ComfyUI
+from .comfy import NOT_REACHABLE, Cancelled, ComfyError, ComfyUI
 from .enums import JobStatus
 from .photocraft import CROP_PENDING, MODAL_OPEN, PhotoCraft, PhotoCraftError
 
@@ -1421,6 +1421,7 @@ class Bridge(BridgeToolsMixin):
         progress = progress or (lambda f, m, **kw: None)
         self._cancel.clear()
         req, p, tag = self.begin(req)
+        self._check_reachable()
         self._plan_take, self._plan_written, self.last_plan = None, "", None
         first_seed, n = p.seed, max(1, int(req.variants or 1))
         # G30 (user 4.12.): only a run started with Generate is checked for "the same as the last run" (the hint and the
@@ -1436,6 +1437,13 @@ class Bridge(BridgeToolsMixin):
             self._same_check_on = False
             self.last_plan = self._make_plan(first_seed, n)
             self._cleanup()
+
+    def _check_reachable(self) -> None:
+        """Ends the run at once with a clear message when ComfyUI does not answer (transient: the queue retries)."""
+        probe = getattr(getattr(self, "comfy", None), "reachable", None)
+        if callable(probe) and probe() is False:
+            url = getattr(self.comfy, "url", "")
+            raise ComfyError(NOT_REACHABLE.format(url=url), transient=True)
 
     def _make_plan(self, first_seed, n: int) -> dict | None:
         """What ↻ needs to make one variant of the run that just ended again (user 28.11.): the request, the params and the
