@@ -21,7 +21,7 @@ Tested: Windows 11 · macOS (VM) · Linux Mint · PhotoCraft 0.24.6 and 0.23.1 �
 
 </div>
 
-Many test rounds went into PxC, written with the help of Claude Code. Coming from graphic design, I built it for real work: it is already in professional use as a local stand-in for Photoshop's generative functions. I use PxC every day and keep developing it, so bug reports and ideas go straight into the next versions.
+Many test rounds went into PxC, written with the help of Claude Code. Coming from graphic design, I built it for real work: it is already in professional use as a local stand-in for Photoshop's generative functions. Bug reports and ideas go straight into the next versions.
 
 ## New in 1.3.6
 
