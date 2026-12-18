@@ -6,6 +6,10 @@ entry here.
 
 ## [Unreleased]
 
+### Added
+
+- [Model files and their folders](docs/models-map.md): every model file with its path inside ComfyUI, size and SHA-256 (also as plain text), and how to link files you keep elsewhere.
+
 ### Changed
 
 - Linux: the PxC window has no title bar of its own any more, like on Windows and macOS; drag it by its header. `PCCOMFY_TITLEBAR=1` brings the title bar back.
