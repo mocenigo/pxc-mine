@@ -4,6 +4,7 @@ The version lives in `pccomfy/__init__.py` (`__version__`); the release export s
 config.py stamps it into state.json and settings.json, so a changed version is noticed at the next start (`version_change`).
 The report is for a bug report: where the plugin lives, which Python, which config files and what they override, what the
 window was set to and what ComfyUI and PhotoCraft said. It never contains prompts, tokens or the user's home folder name."""
+
 from __future__ import annotations
 
 import os
@@ -16,7 +17,7 @@ from . import __version__
 
 
 def parse_version(v) -> tuple:
-    """"0.21-test" -> (0, 21); "0.20.2" -> (0, 20, 2); () when it does not start with a number (a suffix is cut off)."""
+    """ "0.21-test" -> (0, 21); "0.20.2" -> (0, 20, 2); () when it does not start with a number (a suffix is cut off)."""
     m = re.match(r"\s*v?(\d+(?:\.\d+)*)", str(v or ""))
     return tuple(int(x) for x in m.group(1).split(".")) if m else ()
 
@@ -30,8 +31,10 @@ def version_change(stored, current: str = __version__, had_files: bool = True) -
     if str(stored) == str(current) or not a or not b:
         return "", ""
     if a > b:
-        return "newer", (f"These settings were saved by a newer version ({stored}); this is {current}. "
-                         "If something looks odd, update PxC.")
+        return "newer", (
+            f"These settings were saved by a newer version ({stored}); this is {current}. "
+            "If something looks odd, update PxC."
+        )
     if a < b or str(stored) != str(current):
         return "updated", f"Updated from {stored} to {current}."
     return "", ""
@@ -65,8 +68,18 @@ def git_commit(root: Path) -> str:
         return ""
 
 
+def shown_version(version: str = __version__, root: "Path | None" = None) -> str:
+    """The version as the window shows it: a working folder ("-dev") says "dev (git <commit>)", or "dev" without git;
+    a release its own number."""
+    if not str(version).strip().lower().endswith("-dev"):
+        return str(version)
+    commit = git_commit(root or Path(__file__).resolve().parent.parent)
+    return f"dev (git {commit})" if commit else "dev"
+
+
 def _json_version(path: Path) -> str:
     import json
+
     try:
         d = json.loads(path.read_text(encoding="utf-8"))
         return str(d.get("_version", "no version")) if isinstance(d, dict) else "not a settings file"
@@ -80,16 +93,20 @@ def _overrides(cfgmod) -> list[str]:
     """The keys of config.toml that differ from the plugin's own defaults, as "section.key = value"."""
     try:
         cfg = cfgmod.load()
-    except Exception as e:      # a broken config.toml is exactly what a report should show
+    except Exception as e:  # a broken config.toml is exactly what a report should show
         return [f"config.toml cannot be read ({type(e).__name__}: {e})"]
     out = []
     chosen = cfg.get("photocraft", {}).get("port_source") == "remembered"
     for sec, vals in cfg.items():
-        for k, v in (vals.items() if isinstance(vals, dict) else ()):
+        for k, v in vals.items() if isinstance(vals, dict) else ():
             if (sec, k) == ("photocraft", "port_source"):
-                continue                    # where the port comes from, not a setting
+                continue  # where the port comes from, not a setting
             if cfgmod.DEFAULTS.get(sec, {}).get(k) != v:
-                note = " (chosen by PxC: the default port could not be used)" if chosen and (sec, k) == ("photocraft", "port") else ""
+                note = (
+                    " (chosen by PxC: the default port could not be used)"
+                    if chosen and (sec, k) == ("photocraft", "port")
+                    else ""
+                )
                 out.append(f"{sec}.{k} = {v}{note}")
     return out
 
@@ -97,14 +114,19 @@ def _overrides(cfgmod) -> list[str]:
 def build_report(app=None) -> str:
     """The report as text. `app` is the window (None: only what does not need it, for tests and the command line)."""
     from . import config as cfgmod
+
     root = Path(__file__).resolve().parent.parent
     lines = ["PxC report"]
     commit = git_commit(root)
-    lines.append(f"PxC: {__version__}" + (f" (git {commit})" if commit else " (no git checkout)"))
+    if __version__.lower().endswith("-dev"):
+        lines.append(f"PxC: {shown_version(root=root)}" + ("" if commit else " (no git checkout)"))
+    else:
+        lines.append(f"PxC: {__version__}" + (f" (git {commit})" if commit else " (no git checkout)"))
     lines.append(f"Installed in: {root}")
     tk = ""
     try:
         import tkinter
+
         tk = f", Tk {tkinter.TkVersion}"
     except Exception:
         pass
@@ -112,18 +134,22 @@ def build_report(app=None) -> str:
     lines.append(f"System: {platform.platform()}")
     lines.append(f"Config folder: {cfgmod.CONFIG_DIR}" + ("  (PCCOMFY_HOME)" if os.environ.get("PCCOMFY_HOME") else ""))
     toml = cfgmod.CONFIG_FILE
-    lines.append(f"config.toml: {'found' if toml.exists() else 'not found'}; settings.json: {_json_version(cfgmod.SETTINGS_FILE)}; "
-                 f"state.json: {_json_version(cfgmod.STATE_FILE)}")
+    lines.append(
+        f"config.toml: {'found' if toml.exists() else 'not found'}; settings.json: {_json_version(cfgmod.SETTINGS_FILE)}; "
+        f"state.json: {_json_version(cfgmod.STATE_FILE)}"
+    )
     over = _overrides(cfgmod)
     if over:
         lines.append("config.toml changes: " + "; ".join(over))
     try:
         cfg = cfgmod.load()
-    except Exception:          # a broken config.toml (already named above): the report goes on with the plugin's defaults
+    except Exception:  # a broken config.toml (already named above): the report goes on with the plugin's defaults
         cfg = cfgmod.DEFAULTS
     wdir, note = cfgmod.effective_workflows_dir(cfg["comfyui"]["workflows_dir"])
     count = len(list(wdir.glob("*.json"))) if wdir.is_dir() else 0
-    lines.append(f"Workflows: {wdir} ({count} files)" + ("  [config.toml folder replaced by PxC's own]" if note else ""))
+    lines.append(
+        f"Workflows: {wdir} ({count} files)" + ("  [config.toml folder replaced by PxC's own]" if note else "")
+    )
     err = cfgmod.write_error()
     if err:
         lines.append(f"Settings could not be saved: {err}")
@@ -134,7 +160,7 @@ def build_report(app=None) -> str:
 
 def _window_lines(app) -> list[str]:
     """What only the running window knows."""
-    g = lambda name, default="": getattr(app, name, default)          # noqa: E731
+    g = lambda name, default="": getattr(app, name, default)  # noqa: E731
     out = []
     try:
         up, read = g("_comfy_up", None), g("_comfy_read", None)
@@ -144,17 +170,22 @@ def _window_lines(app) -> list[str]:
         pass
     try:
         pc = g("pc", None)
-        out.append(f"PhotoCraft: port {pc.port if pc is not None else '?'}, version {g('_pc_version_seen', None) or 'unknown'}")
+        out.append(
+            f"PhotoCraft: port {pc.port if pc is not None else '?'}, version {g('_pc_version_seen', None) or 'unknown'}"
+        )
     except Exception:
         pass
     try:
-        out.append(f"Window: model {app.v_model.get() or '-'}, function {app.v_mode.get()}, workflow {app.v_workflow.get()}")
+        out.append(
+            f"Window: model {app.v_model.get() or '-'}, function {app.v_mode.get()}, workflow {app.v_workflow.get()}"
+        )
         out.append(f"Status line: {app.v_status.get()}")
     except Exception:
         pass
     inv = g("inv", None)
     if inv is not None:
         from . import models
+
         parts = []
         for m in models.MODELS:
             try:
@@ -173,6 +204,7 @@ def _window_lines(app) -> list[str]:
         out.append("Models: not read yet (ComfyUI not connected?)")
     try:
         import json
+
         runs = (Path(app.bridge.exchange) / "runs.jsonl").read_text(encoding="utf-8").splitlines()[-3:]
         rows = []
         for r in runs:

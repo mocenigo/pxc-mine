@@ -11,3 +11,4 @@ data/
 
 # Continuation note for "weiter" after /clear (local only, CLAUDE.md)
 /weiter.md
+.pytest_cache/

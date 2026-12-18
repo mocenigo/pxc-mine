@@ -17,6 +17,7 @@ and SDXL. Since SX5 (user 30.11.; the gear window part is in ui_settings.py):
 
 ``SdxlMixin`` stands before RefSlotsMixin in App's bases: it wraps ``_on_mode_ui`` after the Edit list has set its gaps.
 """
+
 from __future__ import annotations
 
 from . import sdxl, workflows
@@ -24,28 +25,42 @@ from .gui_common import *  # noqa: F401,F403
 from .gui_common import __all__ as _ALL  # noqa: F401
 from .manifest import ANY_CHECKPOINT
 
-SDXL_KEY = ANY_CHECKPOINT[0]                 # "sdxl"
-NEG_PLACEHOLDER = "Negative prompt"          # grey in the empty negative field (user 30.11.)
-NEG_TIP = ("Show or hide the negative prompt: what the picture should not show. Each model file keeps its own, as you "
-           "type it. Used only at a CFG above 1.")        # proposal (CM4)
-CHIP_TIP = ("The model file Your models uses. Add, hide or remove files in the settings (gear), page Your models.")     # proposal (CM4)
+SDXL_KEY = ANY_CHECKPOINT[0]  # "sdxl"
+NEG_PLACEHOLDER = "Negative prompt"  # grey in the empty negative field (user 30.11.)
+NEG_TIP = (
+    "Show or hide the negative prompt: what the picture should not show. Each model file keeps its own, as you "
+    "type it. Used only at a CFG above 1."
+)  # proposal (CM4)
+CHIP_TIP = "The model file Your models uses. Add, hide or remove files in the settings (gear), page Your models."  # proposal (CM4)
 ELLIPSIS = "…"
-CLIP_SKIP_TIP = ("Clip skip: -1 is off. -1 and -2 give the same picture for SDXL (it reads the second-to-last layer anyway); "
-                 "lower values leave out more layers. Saved per checkpoint with Save settings.")      # user 3.12.; G23 "-1 is off"
-CLIP_SKIP_OFF_TEXT = "off"                   # grey beside Clip skip at -1 (G23, user 3.12.)
-PREDICTION_TIP = ("auto: ComfyUI reads it from the checkpoint. v-prediction: for a v-prediction checkpoint whose file does not "
-                  "say so (grey pictures with auto). Saved per checkpoint with Save settings.")
+CLIP_SKIP_TIP = (
+    "Clip skip: -1 is off. -1 and -2 give the same picture for SDXL (it reads the second-to-last layer anyway); "
+    "lower values leave out more layers. Saved per checkpoint with Save settings."
+)  # user 3.12.; G23 "-1 is off"
+CLIP_SKIP_OFF_TEXT = "off"  # grey beside Clip skip at -1 (G23, user 3.12.)
+PREDICTION_TIP = (
+    "auto: ComfyUI reads it from the checkpoint. v-prediction: for a v-prediction checkpoint whose file does not "
+    "say so (grey pictures with auto). Saved per checkpoint with Save settings."
+)
 HIRES_TEXT = "Hires fix"
-HIRES_TIP = ("Draws small first, then again larger with more detail. Slower. Starts at the model's own size nearest the "
-             "shape of your canvas (SDXL e.g. 1216×832), then 1.5 or 2 times that, not the canvas size. The result opens "
-             "as a new document.")   # user 9.12., fixed text
+HIRES_TIP = (
+    "Draws small first, then again larger with more detail. Slower. Starts at the model's own size nearest the "
+    "shape of your canvas (SDXL e.g. 1216×832), then 1.5 or 2 times that, not the canvas size. The result opens "
+    "as a new document."
+)  # user 9.12., fixed text
 # the way the first picture is made larger (user 9.12.: 4x-UltraSharp as the start, Lanczos to choose)
 HIRES_METHOD_LABELS = {"model": "4x-UltraSharp", "pixel": "Lanczos"}
-HIRES_METHOD_TIP = ("4x-UltraSharp: an upscale model makes the first picture larger, sharper in the second pass. Lanczos: "
-                    "plain resizing, softer. Uses 4x-UltraSharpV2.safetensors (folder upscale_models).")      # user 9.12., fixed text
-HIRES_MODEL_MISSING = "file missing: Lanczos"     # grey beside the box while 4x-UltraSharpV2 is not there (user 9.12., fixed text)
-HIRES_DENOISE_TIP = ("How much the second, larger pass may change the picture: low keeps it, high adds more new detail.")   # proposal
-NO_CHECKPOINT = "No model file"              # the chip when none is offered (CM4, proposal)
+HIRES_METHOD_TIP = (
+    "4x-UltraSharp: an upscale model makes the first picture larger, sharper in the second pass. Lanczos: "
+    "plain resizing, softer. Uses 4x-UltraSharpV2.safetensors (folder upscale_models)."
+)  # user 9.12., fixed text
+HIRES_MODEL_MISSING = (
+    "file missing: Lanczos"  # grey beside the box while 4x-UltraSharpV2 is not there (user 9.12., fixed text)
+)
+HIRES_DENOISE_TIP = (
+    "How much the second, larger pass may change the picture: low keeps it, high adds more new detail."  # proposal
+)
+NO_CHECKPOINT = "No model file"  # the chip when none is offered (CM4, proposal)
 
 
 def hires_label(factor: float) -> str:
@@ -88,7 +103,7 @@ class SdxlMixin:
             return None
         try:
             v = self._variant()
-        except Exception:      # noqa: BLE001  no inventory yet
+        except Exception:  # noqa: BLE001  no inventory yet
             return None
         return v if v is not None and v.negative else None
 
@@ -120,12 +135,15 @@ class SdxlMixin:
             return
         from .popmenu import PopMenu
         from .refslots import EDTAB_PADX
+
         self.f_sdxl = ttk.Frame(self.sep_prompt.master)
         self.b_sdxl = ttk.Button(self.f_sdxl, style="Pick.TButton", command=self._sdxl_menu)
         self.b_sdxl.pack(fill="x", padx=EDTAB_PADX)
         self.b_sdxl.bind("<Configure>", lambda e: self._sdxl_show(), add="+")
         self.tt_sdxl = Tooltip(self.b_sdxl, CHIP_TIP)
-        self.m_sdxl = PopMenu(self.root, scale=getattr(self, "ui", 1.0), checks=False, chosen_fg=PICK_CHOSEN, font_size=10)
+        self.m_sdxl = PopMenu(
+            self.root, scale=getattr(self, "ui", 1.0), checks=False, chosen_fg=PICK_CHOSEN, font_size=10
+        )
         self.v_sdxl = tk.StringVar(value="")
         self._neg_ensure()
 
@@ -135,13 +153,24 @@ class SdxlMixin:
             return
         # the placeholder of the negative field, as the prompt's (gui_prompt._build_prompt_placeholder)
         t = self.t_neg
-        self._neg_ph = tk.Label(t, text=NEG_PLACEHOLDER, fg=DISABLED, bg=PANEL, bd=0, padx=0, pady=0, font=t.cget("font"),
-                                cursor="xterm", justify="left", anchor="nw")
+        self._neg_ph = tk.Label(
+            t,
+            text=NEG_PLACEHOLDER,
+            fg=DISABLED,
+            bg=PANEL,
+            bd=0,
+            padx=0,
+            pady=0,
+            font=t.cget("font"),
+            cursor="xterm",
+            justify="left",
+            anchor="nw",
+        )
         self._neg_ph.bind("<Button-1>", lambda e: (t.focus_set(), "break")[1])
         t.bind("<FocusIn>", lambda e: self._neg_placeholder(focused=True), add="+")
         for ev in ("<FocusOut>", "<KeyRelease>"):
             t.bind(ev, lambda e: self._neg_placeholder(), add="+")
-        t.bind("<KeyRelease>", lambda e: self._neg_store(), add="+")      # kept per checkpoint as typed (user 3.12.)
+        t.bind("<KeyRelease>", lambda e: self._neg_store(), add="+")  # kept per checkpoint as typed (user 3.12.)
         for ev in ("<<Paste>>", "<<Cut>>", "<<Undo>>", "<<Redo>>"):
             t.bind(ev, lambda e: idle(t, self._neg_store), add="+")
         self.tt_neg = Tooltip(self.btn_neg, NEG_TIP)
@@ -167,8 +196,9 @@ class SdxlMixin:
         self._clip_off_show()
         lp = self._adv_anchor["prediction"] = ttk.Label(f, text="Prediction", style="Muted.TLabel")
         lp.grid(row=0, column=2, sticky="w")
-        self.cb_prediction = ttk.Combobox(f, textvariable=self.v_prediction, values=list(workflows.SDXL_PREDICTIONS),
-                                          state="readonly", width=12)
+        self.cb_prediction = ttk.Combobox(
+            f, textvariable=self.v_prediction, values=list(workflows.SDXL_PREDICTIONS), state="readonly", width=12
+        )
         self.cb_prediction.grid(row=0, column=3, sticky="ew", padx=(6, 0))
         for w in (lb, self.w_clip_skip, self.l_clip_off):
             Tooltip(w, CLIP_SKIP_TIP)
@@ -177,18 +207,30 @@ class SdxlMixin:
         # the Hires fix (user 9.12.): the tick and its factor on the left, its denoise on the right
         hold = self.f_hires = ttk.Frame(f)
         hold.grid(row=1, column=0, columnspan=2, sticky="w", pady=(6, 0))
-        self.cb_hires =ttk.Checkbutton(hold, text=HIRES_TEXT, variable=self.v_hires, command=self._hires_show)
+        self.cb_hires = ttk.Checkbutton(hold, text=HIRES_TEXT, variable=self.v_hires, command=self._hires_show)
         self.cb_hires.pack(side="left")
-        self.cb_hires_factor = ttk.Combobox(hold, textvariable=self.v_hires_factor, values=[hires_label(x) for x in
-                                            workflows.HIRES_FACTORS], state="readonly", width=5)
+        self.cb_hires_factor = ttk.Combobox(
+            hold,
+            textvariable=self.v_hires_factor,
+            values=[hires_label(x) for x in workflows.HIRES_FACTORS],
+            state="readonly",
+            width=5,
+        )
         self.cb_hires_factor.pack(side="left", padx=(6, 0))
-        self.cb_hires_method = ttk.Combobox(hold, textvariable=self.v_hires_method, values=list(HIRES_METHOD_LABELS.values()),
-                                            state="readonly", width=13)
+        self.cb_hires_method = ttk.Combobox(
+            hold,
+            textvariable=self.v_hires_method,
+            values=list(HIRES_METHOD_LABELS.values()),
+            state="readonly",
+            width=13,
+        )
         self.cb_hires_method.pack(side="left", padx=(6, 0))
         self.l_hires_missing = ttk.Label(hold, text="", style="Muted.TLabel", foreground=DISABLED)
         self.l_hires_missing.pack(side="left", padx=(6, 0))
         self.v_hires_method.trace_add("write", lambda *_: self._hires_show())
-        ld = self.l_hires_denoise = self._adv_anchor["hires_denoise"] = ttk.Label(f, text="Denoise", style="Muted.TLabel")
+        ld = self.l_hires_denoise = self._adv_anchor["hires_denoise"] = ttk.Label(
+            f, text="Denoise", style="Muted.TLabel"
+        )
         ld.grid(row=1, column=2, sticky="w", pady=(6, 0))
         self.w_hires_denoise = self._spin(f, self.v_hires_denoise, 0.05, 1.0, 0.05, 5)
         self.w_hires_denoise.grid(row=1, column=3, sticky="w", padx=(6, 0), pady=(6, 0))
@@ -299,9 +341,9 @@ class SdxlMixin:
             if getattr(self, "f_sdxl", None) is not None:
                 self.f_sdxl.pack_forget()
                 self.f_sdxl_adv.grid_remove()
-            self._sdxl_loaded = None           # back to SDXL: its checkpoint's settings are loaded again
+            self._sdxl_loaded = None  # back to SDXL: its checkpoint's settings are loaded again
             nv = self._neg_variant()
-            if nv is not None:                 # Z-Image Base: the negative field, kept for its file (user 9.12.)
+            if nv is not None:  # Z-Image Base: the negative field, kept for its file (user 9.12.)
                 self._neg_ensure()
                 if getattr(self, "_neg_for", None) != nv.file:
                     self._neg_store()
@@ -312,8 +354,8 @@ class SdxlMixin:
                     self._sync_start_denoise()
                 return
             if getattr(self, "_neg_for", None) is not None:
-                self._neg_for = None           # its negative is kept (sdxl.negative) and comes back with its model
-                self.t_neg.delete("1.0", "end")     # the other models take no negative prompt (user 2.11.)
+                self._neg_for = None  # its negative is kept (sdxl.negative) and comes back with its model
+                self.t_neg.delete("1.0", "end")  # the other models take no negative prompt (user 2.11.)
             self._update_negative_box()
             return
         self._sdxl_ensure()
@@ -321,24 +363,27 @@ class SdxlMixin:
         name = self._sdxl_chosen()
         self.v_sdxl.set(name)
         if hasattr(self, "_lora_by_model"):
-            self._lora_follow_model()      # the LoRA list of this checkpoint
-        if getattr(self, "_sdxl_loaded", None) != name and not getattr(self, "_booting", False) \
-                and not getattr(self, "_sdxl_loading", False):
+            self._lora_follow_model()  # the LoRA list of this checkpoint
+        if (
+            getattr(self, "_sdxl_loaded", None) != name
+            and not getattr(self, "_booting", False)
+            and not getattr(self, "_sdxl_loading", False)
+        ):
             self._sdxl_reload()
         if getattr(self, "_neg_for", None) != name:
             self._neg_load(name)
         self._sdxl_show()
         self.f_sdxl.pack(fill="x", padx=10, before=self.sep_prompt)
         if hasattr(self, "f_i2i"):
-            self._sync_start_denoise()      # Your models: Denoise above the negative prompt (user 9.12.)
+            self._sync_start_denoise()  # Your models: Denoise above the negative prompt (user 9.12.)
         self._sdxl_gaps()
         if hasattr(self, "f_native"):
-            self._update_native_row()      # SD 1.5 / SDXL: no size row, the other families keep it (user 9.12.)
+            self._update_native_row()  # SD 1.5 / SDXL: no size row, the other families keep it (user 9.12.)
         if self._custom_clip_rows():
             self.f_sdxl_adv.grid()
         else:
             self.f_sdxl_adv.grid_remove()
-        for w in (self.f_hires, self.l_hires_denoise, self.w_hires_denoise):     # SDXL only (user 9.12.)
+        for w in (self.f_hires, self.l_hires_denoise, self.w_hires_denoise):  # SDXL only (user 9.12.)
             w.grid() if self._hires_allowed() else w.grid_remove()
         self._update_negative_box()
         self._neg_placeholder()
@@ -347,22 +392,27 @@ class SdxlMixin:
         """Clip skip and Prediction belong to SD 1.5 and SDXL files (CM4): their graphs have CLIPSetLastLayer and
         ModelSamplingDiscrete; the other families have neither."""
         from . import custom_model
+
         name = self._sdxl_chosen()
         return bool(name) and sdxl.family(name, self._sdxl_models_dir_known()) in (custom_model.SD15, custom_model.SDXL)
 
     def _hires_allowed(self) -> bool:
         """The Hires fix belongs to SDXL files only, not SD 1.5 (user 9.12.: "lassen wir hiresfix für sd 1.5 weg")."""
         from . import custom_model
+
         name = self._sdxl_chosen()
         return bool(name) and sdxl.family(name, self._sdxl_models_dir_known()) == custom_model.SDXL
 
     def _sdxl_gaps(self):
         """The gaps of the Edit list (refslots._edtab_gaps): above and below the chip as wide as between the two chips."""
         from . import spacing
+
         g = int(self._px(PICK_GAP))
         across = spacing.scale(g - g // 2) + spacing.scale(g // 2)
         try:
-            self.f_sdxl.pack_configure(pady=(spacing.Keep(max(0, across - spacing.scale(2))), spacing.Keep(max(0, across - 2))))
+            self.f_sdxl.pack_configure(
+                pady=(spacing.Keep(max(0, across - spacing.scale(2))), spacing.Keep(max(0, across - 2)))
+            )
             self.sep_prompt.pack_configure(pady=(0, 0))
         except tk.TclError:
             pass
@@ -370,13 +420,14 @@ class SdxlMixin:
     def _custom_experimental(self, name: str) -> bool:
         """The chosen file's family or preset is not tested with PxC (the flask, user 4.12.)."""
         from . import custom_model
+
         inv = getattr(self, "inv", None)
         if not name or inv is None or not hasattr(inv, "custom_info"):
             return False
         try:
             fam = inv.custom_info(name)[1].family
             key = sdxl.preset(name, self._sdxl_models_dir_known())[0]
-        except Exception:      # noqa: BLE001  an inventory that cannot read the file: no sign
+        except Exception:  # noqa: BLE001  an inventory that cannot read the file: no sign
             return False
         return custom_model.is_experimental(fam, key)
 
@@ -388,8 +439,9 @@ class SdxlMixin:
         name = self.v_sdxl.get()
         label = sdxl.display_name(name) if name else NO_CHECKPOINT
         tt = getattr(self, "tt_sdxl", None)
-        if tt is not None:     # the whole name on hover, also when the chip shows it cut (user 3.12.)
+        if tt is not None:  # the whole name on hover, also when the chip shows it cut (user 3.12.)
             from . import custom_model
+
             exp = f"\n\n{custom_model.EXPERIMENTAL_TIP}" if self._custom_experimental(name) else ""
             tt.text = f"{label}{exp}\n\n{CHIP_TIP}" if name else CHIP_TIP
         try:
@@ -400,7 +452,7 @@ class SdxlMixin:
                 text = self._pick_text(label, self._pick_room(b, [sdxl.display_name(n) for n in offered] or [label]))
             if str(b.cget("text")) != text:
                 b.configure(text=text)
-        except Exception:      # noqa: BLE001  the stubbed Tk of the tests
+        except Exception:  # noqa: BLE001  the stubbed Tk of the tests
             pass
 
     def _sdxl_room(self, b) -> int | None:
@@ -427,7 +479,9 @@ class SdxlMixin:
         menu = self.m_sdxl
         menu.delete(0, "end")
         for n in sdxl.visible(self._sdxl_list()):
-            menu.add_radiobutton(label=sdxl.display_name(n), value=n, variable=self.v_sdxl, command=lambda k=n: self._sdxl_pick(k))
+            menu.add_radiobutton(
+                label=sdxl.display_name(n), value=n, variable=self.v_sdxl, command=lambda k=n: self._sdxl_pick(k)
+            )
         self._menu_below(menu, self.b_sdxl)
 
     def _flask_photo(self):
@@ -436,12 +490,13 @@ class SdxlMixin:
         if img is None:
             from . import icons
             from .gui_theme import ICON_PX
+
             # 85 % of its former 80 % of a button icon (user 8.12.): 14 px at 100 %, everywhere (one image for all places)
             img = self._flask_img = icons.photo(self.root, "flask", FG, self._px(round(ICON_PX * 0.68)))
         return img
 
     def _sdxl_pick(self, name: str):
-        self._neg_store()                  # what was typed for the last checkpoint stays with it
+        self._neg_store()  # what was typed for the last checkpoint stays with it
         sdxl.set_chosen(name)
         self._sdxl_pick_update()
 
@@ -531,7 +586,7 @@ class SdxlMixin:
         self._neg_store()
         try:
             self.root.after(300, self._neg_poll)
-        except Exception:      # noqa: BLE001
+        except Exception:  # noqa: BLE001
             pass
 
     # ---------- settings: per checkpoint ----------
@@ -569,8 +624,11 @@ class SdxlMixin:
         except (tk.TclError, ValueError):
             skip = sdxl.START["clip_skip"]
         pred = str(self.v_prediction.get())
-        return {"clip_skip": skip, "prediction": pred if pred in workflows.SDXL_PREDICTIONS else sdxl.START["prediction"],
-                **self._hires_values()}
+        return {
+            "clip_skip": skip,
+            "prediction": pred if pred in workflows.SDXL_PREDICTIONS else sdxl.START["prediction"],
+            **self._hires_values(),
+        }
 
     def _hires_values(self) -> dict:
         """The Hires fix as the Advanced row shows it (a broken box: its start value)."""
@@ -578,9 +636,13 @@ class SdxlMixin:
             den = round(max(0.05, min(1.0, float(self.v_hires_denoise.get()))), 2)
         except (tk.TclError, ValueError):
             den = sdxl.HIRES_START["hires_denoise"]
-        method = hires_method(self.v_hires_method.get())     # as chosen (saved so); the run falls back to Lanczos
-        return {"hires": bool(self.v_hires.get()), "hires_factor": hires_factor(self.v_hires_factor.get()),
-                "hires_method": method, "hires_denoise": den}
+        method = hires_method(self.v_hires_method.get())  # as chosen (saved so); the run falls back to Lanczos
+        return {
+            "hires": bool(self.v_hires.get()),
+            "hires_factor": hires_factor(self.v_hires_factor.get()),
+            "hires_method": method,
+            "hires_denoise": den,
+        }
 
     def _collect(self) -> dict:
         return {**super()._collect(), **self._sdxl_run_values()}
@@ -605,7 +667,7 @@ class SdxlMixin:
         return super()._apply_settings(s)
 
     def _reset_settings(self):
-        self.v_clip_skip.set(sdxl.START["clip_skip"])      # first: the saved values of the checkpoint go on top in super()
+        self.v_clip_skip.set(sdxl.START["clip_skip"])  # first: the saved values of the checkpoint go on top in super()
         self.v_prediction.set(sdxl.START["prediction"])
         self.v_hires.set(sdxl.HIRES_START["hires"])
         self.v_hires_factor.set(hires_label(sdxl.HIRES_START["hires_factor"]))
@@ -614,7 +676,7 @@ class SdxlMixin:
         self._hires_show()
         super()._reset_settings()
         name = getattr(self, "_neg_for", None)
-        if name and self._neg_on():        # the negative is no setting: a reset or Load defaults leaves it (user 3.12.)
+        if name and self._neg_on():  # the negative is no setting: a reset or Load defaults leaves it (user 3.12.)
             self._neg_load(name)
 
     def save_settings(self):
@@ -636,10 +698,13 @@ class SdxlMixin:
         sdxl.set_saved_settings(name, changed or None)
         self._adv_baseline()
         page = f"Your models · {sdxl.display_name(name)}"
-        self._status(f"Saved {len(changed)} changed setting{'s' if len(changed) != 1 else ''} for {page}." if changed
-                     else f"Nothing differs from the PxC standard settings of {page}: nothing saved.")
+        self._status(
+            f"Saved {len(changed)} changed setting{'s' if len(changed) != 1 else ''} for {page}."
+            if changed
+            else f"Nothing differs from the PxC standard settings of {page}: nothing saved."
+        )
 
     def reset_settings(self, factory: bool = False):
-        if factory and self._sdxl_on() and self._sdxl_chosen():      # Load defaults: this checkpoint's saved settings go
+        if factory and self._sdxl_on() and self._sdxl_chosen():  # Load defaults: this checkpoint's saved settings go
             sdxl.set_saved_settings(self._sdxl_chosen(), None)
         super().reset_settings(factory)

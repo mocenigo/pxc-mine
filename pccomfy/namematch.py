@@ -5,6 +5,7 @@ not qwen3) are adapted from the matcher of ComfyUI Model Linker by kianxyzw (MIT
 ``pccomfy/assets/LICENSE-model-linker.txt``), rewritten here with ``difflib`` only (no extra package).
 
 A suggestion is only a hint ("a file with a similar name"): the user checks it and links it with the chain symbol."""
+
 from __future__ import annotations
 
 import os
@@ -12,18 +13,39 @@ import re
 from difflib import SequenceMatcher
 
 # precision / quant tokens: fp8, bf16, int8, q4, iq3, nvfp4, e4m3fn ...
-_VARIANT_TOKEN = re.compile(r"^(?:(?:bf|bfloat|fp|float|int|uint|f|i)\d+(?:mixed|scaled)?|(?:i?q|tq)\d+|(?:mxfp|nvfp)\d+|e\d+m\d+(?:fnuz|fn)?|bnb\d+)$")
-_VARIANT_WORDS = {"gguf", "ggml", "gptq", "awq", "exl2", "hqq", "aqlm", "nf4", "mixed", "scaled", "pruned", "ema", "emaonly", "quant",
-                  "quantized", "converted", "compressed", "convrot", "w4a8"}
+_VARIANT_TOKEN = re.compile(
+    r"^(?:(?:bf|bfloat|fp|float|int|uint|f|i)\d+(?:mixed|scaled)?|(?:i?q|tq)\d+|(?:mxfp|nvfp)\d+|e\d+m\d+(?:fnuz|fn)?|bnb\d+)$"
+)
+_VARIANT_WORDS = {
+    "gguf",
+    "ggml",
+    "gptq",
+    "awq",
+    "exl2",
+    "hqq",
+    "aqlm",
+    "nf4",
+    "mixed",
+    "scaled",
+    "pruned",
+    "ema",
+    "emaonly",
+    "quant",
+    "quantized",
+    "converted",
+    "compressed",
+    "convrot",
+    "w4a8",
+}
 _QUANT_HEAD = re.compile(r"^(?:i?q|tq)\d+$")
 _QUANT_TAIL = {"0", "1", "4", "8", "k", "m", "s", "l", "xl", "xs", "xxs", "nl"}
-_CAPACITY_TOKEN = re.compile(r"^\d+(?:\.\d+)?[bmk]$")        # parameter count: 4b, 8b, 1.5b
+_CAPACITY_TOKEN = re.compile(r"^\d+(?:\.\d+)?[bmk]$")  # parameter count: 4b, 8b, 1.5b
 
-SAME_FAMILY_SCORE = 0.94           # same model, other precision
+SAME_FAMILY_SCORE = 0.94  # same model, other precision
 SAME_SIGNATURE_SUBSET_SCORE = 0.90
 SAME_SIGNATURE_SCORE = 0.84
-CONFLICT_CAP = 0.69                # other size or generation of one architecture
-SUGGEST_MIN = 0.85                 # below this nothing is suggested
+CONFLICT_CAP = 0.69  # other size or generation of one architecture
+SUGGEST_MIN = 0.85  # below this nothing is suggested
 
 
 def basename(name: str) -> str:

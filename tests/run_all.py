@@ -10,6 +10,7 @@ PCCOMFY_SLOW_TESTS=1 also runs the slow parts (test_scribble on the real round 6
 test_fill_mask_variants); without it they are skipped or sampled. Only test_*.py files are collected
 (tests/selfcheck_*.py and tests/live_*.py are run by hand).
 Exit code 0 = all green. The tests use a stubbed Tk and a fake PhotoCraft: the real window and real generations are not covered."""
+
 import ast
 import json
 import os
@@ -39,7 +40,9 @@ CI_SKIP = {
     "test_readme_links.py": "pins the README text, which pxc changes between releases",
     "test_readme_downloads.py": "pins the README text, which pxc changes between releases",
 }
-CI_RETRIES = 1      # GitHub only: a red file runs once more; the window tests sometimes miss a timing there (1.1.1: 1 of 10 jobs)
+CI_RETRIES = (
+    1  # GitHub only: a red file runs once more; the window tests sometimes miss a timing there (1.1.1: 1 of 10 jobs)
+)
 
 
 def ci_skipped(files: list[Path], env=os.environ) -> tuple[list[Path], list[str]]:
@@ -52,8 +55,14 @@ def ci_skipped(files: list[Path], env=os.environ) -> tuple[list[Path], list[str]
 def live_skipped(files: list[Path], here: Path = HERE) -> tuple[list[Path], list[str]]:
     """The files to run and the names skipped because they import a live_*.py that is not there: our GPU rounds stay in the
     private working repo (user 15.12.)."""
-    gone = [p for p in files if any(not (here / f"{m}.py").exists() for m in
-                                    re.findall(r"(?m)^\s*(?:import|from) (live_\w+)", p.read_text(encoding="utf-8")))]
+    gone = [
+        p
+        for p in files
+        if any(
+            not (here / f"{m}.py").exists()
+            for m in re.findall(r"(?m)^\s*(?:import|from) (live_\w+)", p.read_text(encoding="utf-8"))
+        )
+    ]
     return [p for p in files if p not in gone], [p.name for p in gone]
 
 
@@ -61,7 +70,14 @@ def child_env(home: str) -> dict:
     """Environment of one test process. PCCOMFY_HOME always points at a throw-away folder: pccomfy.config reads it at import
     time, so a test that imports pccomfy before it sets its own would otherwise use (and could overwrite) the real data/ folder.
     A test that sets its own PCCOMFY_HOME simply overrides this one."""
-    return {**os.environ, "PYTHONIOENCODING": "utf-8", "PCCOMFY_NO_TIPS": "1", "PCCOMFY_NO_WATCH": "1", "PCCOMFY_NO_UPDATE_CHECK": "1", "PCCOMFY_HOME": home}
+    return {
+        **os.environ,
+        "PYTHONIOENCODING": "utf-8",
+        "PCCOMFY_NO_TIPS": "1",
+        "PCCOMFY_NO_WATCH": "1",
+        "PCCOMFY_NO_UPDATE_CHECK": "1",
+        "PCCOMFY_HOME": home,
+    }
 
 
 def run_one(p: Path, env=os.environ) -> tuple[Path, bool, str, float]:
@@ -79,15 +95,25 @@ def run_once(p: Path) -> tuple[Path, bool, str, float]:
     try:
         with tempfile.TemporaryDirectory(prefix="pccomfy-test-home-") as home:
             # UTF-8 both ways: on Windows the console code page cannot hold the tests' "·" and "→"
-            r = subprocess.run([sys.executable, "-B", str(p)], cwd=ROOT, capture_output=True, text=True, timeout=300,
-                               encoding="utf-8", errors="replace", env=child_env(home))
+            r = subprocess.run(
+                [sys.executable, "-B", str(p)],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                timeout=300,
+                encoding="utf-8",
+                errors="replace",
+                env=child_env(home),
+            )
         ok, out = r.returncode == 0, (r.stdout + r.stderr)
     except subprocess.TimeoutExpired:
         ok, out = False, "timeout after 300 s"
     return p, ok, out, time.monotonic() - t0
 
 
-TIMES_FILE = Path(tempfile.gettempdir()) / "pccomfy-test-times.json"     # outside the repo and data/ (tempo plan T1, 24.11.)
+TIMES_FILE = (
+    Path(tempfile.gettempdir()) / "pccomfy-test-times.json"
+)  # outside the repo and data/ (tempo plan T1, 24.11.)
 
 
 def load_times(path: Path = TIMES_FILE) -> dict[str, float]:
@@ -111,7 +137,7 @@ def start_order(files: list[Path], times: dict[str, float]) -> list[Path]:
     return sorted(files, key=lambda p: (-times.get(p.name, float("inf")), p.name))
 
 
-TAGS = {       # the topic tags of the first line "# tags: a, b" of every test file (user 24.11.: "Tag your tests")
+TAGS = {  # the topic tags of the first line "# tags: a, b" of every test file (user 24.11.: "Tag your tests")
     "window": "the Tk window: layout, look, fonts, scale, menus, head",
     "settings": "the gear window: Model Links, Other settings, downloads, settings.json",
     "start": "start values, factory and own startup settings",
@@ -126,10 +152,21 @@ TAGS = {       # the topic tags of the first line "# tags: a, b" of every test f
     "mask": "selection, layer masks, feather, mask density, BBOX",
     "pick": "Pick object: the SAM 3 click window and its selection",
     "save": "Save image",
-    "t2i": "Text to image", "edit": "Edit image", "multiedit": "Multi image edit and reference slots",
-    "fill": "Fill selection", "expand": "Expand", "remove": "Remove", "upscale": "Upscale", "refine": "Refine",
+    "t2i": "Text to image",
+    "edit": "Edit image",
+    "multiedit": "Multi image edit and reference slots",
+    "fill": "Fill selection",
+    "expand": "Expand",
+    "remove": "Remove",
+    "upscale": "Upscale",
+    "refine": "Refine",
     "sketch": "Sketch to image and the Scribble tabs",
-    "qwen": "Qwen Image 2.1", "flux2": "Flux 2", "flux3": "Flux 3", "fibo": "Fibo", "moss": "MOSS", "minimax": "MiniMax H3",
+    "qwen": "Qwen Image 2.1",
+    "flux2": "Flux 2",
+    "flux3": "Flux 3",
+    "fibo": "Fibo",
+    "moss": "MOSS",
+    "minimax": "MiniMax H3",
     "ming": "Ming Image 0.2 Design",
     "zimage": "Z-Image Turbo",
     "anima": "Anima (a Custom model family since CM5: its graph and the move of the old model's values)",
@@ -147,9 +184,21 @@ TAGS = {       # the topic tags of the first line "# tags: a, b" of every test f
 # which ran about half of all files for one changed window file): the changed test files, the tests that NAME a changed
 # function, method or constant, and the tests that import a changed module. The topic tags are added only by hand
 # (--tag); the full run in the evening catches the rest (tools/find_breaker.py names the commit).
-BROAD_MODULES = {"gui", "gui_common", "bridge"}     # imported by most tests: their importers are not picked, only names
-SKIP_NAMES = {"main", "__init__", "__main__", "run", "setUp", "tearDown"}   # in every test file, mean nothing here
-DOC_FILES_TESTED = {"README.md", "CHANGELOG.md", "install-windows.md", "install-linux.md", "install-macos.md", "update.md", "help.md", "manual-install.md", "styles.md", "model-downloads.md", "usage-tips.md"}    # the only .md files a test reads; other docs: no test (user 17.11.)
+BROAD_MODULES = {"gui", "gui_common", "bridge"}  # imported by most tests: their importers are not picked, only names
+SKIP_NAMES = {"main", "__init__", "__main__", "run", "setUp", "tearDown"}  # in every test file, mean nothing here
+DOC_FILES_TESTED = {
+    "README.md",
+    "CHANGELOG.md",
+    "install-windows.md",
+    "install-linux.md",
+    "install-macos.md",
+    "update.md",
+    "help.md",
+    "manual-install.md",
+    "styles.md",
+    "model-downloads.md",
+    "usage-tips.md",
+}  # the only .md files a test reads; other docs: no test (user 17.11.)
 
 
 def _git(*a: str) -> str:
@@ -187,8 +236,8 @@ def names_at(source: str, lines: set[int] | None) -> set[str]:
     except SyntaxError:
         return set()
     funcs = (ast.FunctionDef, ast.AsyncFunctionDef)
-    span = lambda n: set(range(n.lineno, (n.end_lineno or n.lineno) + 1))        # noqa: E731
-    touched = lambda n: lines is None or bool(lines & span(n))                     # noqa: E731
+    span = lambda n: set(range(n.lineno, (n.end_lineno or n.lineno) + 1))  # noqa: E731
+    touched = lambda n: lines is None or bool(lines & span(n))  # noqa: E731
     names: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, funcs) and touched(node):
@@ -209,7 +258,7 @@ def changed_names(name: str, fork: str) -> set[str]:
     if not path.exists():
         return set()
     source = path.read_text(encoding="utf-8", errors="replace")
-    if not _git("ls-files", name).strip():                        # new, not tracked yet
+    if not _git("ls-files", name).strip():  # new, not tracked yet
         return names_at(source, None)
     return names_at(source, changed_lines(_git("diff", "-U0", fork, "--", name)))
 
@@ -244,7 +293,7 @@ def changed_selection(changed: list[str], files: list[Path], names_of=None) -> t
                 hit |= names_seen(n)
             if path.stem not in BROAD_MODULES:
                 hit |= {p for p, t in texts.items() if path.stem in imported_modules(t)}
-        elif path.suffix == ".py":          # a tool or a helper: its own names (ROOT, main, build_graph) say nothing
+        elif path.suffix == ".py":  # a tool or a helper: its own names (ROOT, main, build_graph) say nothing
             hit |= names_seen(path.stem)
         elif path.suffix == ".md" and path.name not in DOC_FILES_TESTED:
             continue
@@ -262,7 +311,7 @@ def tags_of(p: Path) -> list[str]:
         return []
     if not line.startswith("# tags:"):
         return []
-    return [t.strip() for t in line[len("# tags:"):].split(",") if t.strip()]
+    return [t.strip() for t in line[len("# tags:") :].split(",") if t.strip()]
 
 
 def pick(files: list[Path], words: list[str], tags: list[str]) -> list[Path]:
@@ -273,7 +322,7 @@ def pick(files: list[Path], words: list[str], tags: list[str]) -> list[Path]:
 
 
 def main(args: list[str]) -> int:
-    try:        # a test output the console cannot show (umlauts on GitHub's Windows, cp1252) must not stop the run (29.11.)
+    try:  # a test output the console cannot show (umlauts on GitHub's Windows, cp1252) must not stop the run (29.11.)
         sys.stdout.reconfigure(errors="replace")
     except (AttributeError, ValueError):
         pass
@@ -281,7 +330,7 @@ def main(args: list[str]) -> int:
     if "-j" in args:
         i = args.index("-j")
         jobs = max(1, int(args[i + 1]))
-        del args[i:i + 2]
+        del args[i : i + 2]
     if "--tags" in args:
         all_files = list(HERE.glob("test_*.py"))
         for t, what in TAGS.items():
@@ -291,7 +340,7 @@ def main(args: list[str]) -> int:
     while "--tag" in args:
         i = args.index("--tag")
         tags += [t.strip() for t in args[i + 1].split(",") if t.strip()]
-        del args[i:i + 2]
+        del args[i : i + 2]
     unknown = [t for t in tags if t not in TAGS]
     if unknown:
         print("Unknown tag:", ", ".join(unknown), "(python tests/run_all.py --tags lists them)")
@@ -302,7 +351,7 @@ def main(args: list[str]) -> int:
         changed = changed_files(since)
         all_files = list(HERE.glob("test_*.py"))
         files, used = changed_selection(changed, all_files)
-        if args or tags:                                        # name words and --tag add to the selection
+        if args or tags:  # name words and --tag add to the selection
             files = sorted(set(files) | set(pick(all_files, args, tags)))
         shown = ", ".join(used[:12]) + (f" (+{len(used) - 12})" if len(used) > 12 else "")
         print(f"changed since {since}: {len(changed)} files, names {shown or '-'} -> {len(files)} test files")
@@ -328,7 +377,7 @@ def main(args: list[str]) -> int:
     t_all = time.monotonic()
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         futures = {p: pool.submit(run_one, p) for p in start_order(files, load_times())}
-        for p in files:                                         # results are printed in file order
+        for p in files:  # results are printed in file order
             _p, ok, out, secs = futures[p].result()
             secs_of[p.name] = round(secs, 1)
             print(f"{'ok  ' if ok else 'FAIL'} {p.name:<34} {secs:5.1f} s")
@@ -336,8 +385,10 @@ def main(args: list[str]) -> int:
                 failed.append(p.name)
                 print("     " + "\n     ".join(out.strip().splitlines()[-12:]))
     save_times(secs_of)
-    print(f"\n{len(files) - len(failed)} of {len(files)} test files green in {time.monotonic() - t_all:.0f} s"
-          + (f"; FAILED: {', '.join(failed)}" if failed else ""))
+    print(
+        f"\n{len(files) - len(failed)} of {len(files)} test files green in {time.monotonic() - t_all:.0f} s"
+        + (f"; FAILED: {', '.join(failed)}" if failed else "")
+    )
     return 1 if failed else 0
 
 

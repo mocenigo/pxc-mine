@@ -1,4 +1,5 @@
 """A run: build the request, generate, undo/redo, stop, poll, progress and status line. (moved out of gui.py unchanged; see PLAN.md, phase 0)."""
+
 from __future__ import annotations
 import copy
 
@@ -6,7 +7,7 @@ from .gui_common import *  # noqa: F401,F403
 from .gui_common import __all__ as _ALL  # noqa: F401
 from . import icons, spacing
 from .gui_layout import LAYOUT_EMPTY
-from .bridge import SAME_RUN, SameRun, fill_plain_on
+from .bridge import SAME_RUN, SameRun, SelectFirst, fill_plain_on
 from . import jobqueue
 from . import workflows
 from . import sdxl
@@ -20,9 +21,9 @@ class RunMixin:
     def _status(self, msg: str, error: bool = False):
         """The status line. An error gets a red "!" badge and red text, it never opens a dialog."""
         self._status_error = bool(error and msg)
-        self._status_stale = False      # a message of its own: the progress of the run that is on leaves it (_poll)
+        self._status_stale = False  # a message of its own: the progress of the run that is on leaves it (_poll)
         self.lbl_status.configure(style="Error.TLabel" if error else "TLabel")
-        self.v_status.set(msg)          # shows or hides the line (_show_status_line, a trace on v_status)
+        self.v_status.set(msg)  # shows or hides the line (_show_status_line, a trace on v_status)
 
     def _dismiss_error(self, event=None):
         """A left click on the status line (its text or the red "!") clears it: an error always (user 12.11.), any other
@@ -33,8 +34,11 @@ class RunMixin:
             return
         worker = getattr(self, "worker", None)
         busy_batch = getattr(self, "_batch_busy", None)
-        if (getattr(self, "_running", False) or (worker is not None and worker.is_alive())
-                or (busy_batch is not None and busy_batch())):
+        if (
+            getattr(self, "_running", False)
+            or (worker is not None and worker.is_alive())
+            or (busy_batch is not None and busy_batch())
+        ):
             return
         self._status("")
 
@@ -67,11 +71,11 @@ class RunMixin:
                 self.lbl_status.pack(side="left", fill="x", expand=True)
             self._fit_status_wrap()
         else:
-            self._status_error = False          # the error is over: a later plain text (a direct set) gets no red "!"
+            self._status_error = False  # the error is over: a later plain text (a direct set) gets no red "!"
             self.lbl_err.pack_forget()
             self.lbl_status.pack_forget()
-            self.f_status.configure(height=1)       # a frame keeps its last size when its last child goes (Tk)
-        if self.f_status.winfo_manager():       # (the window follows by itself: <Configure> -> _on_content_size)
+            self.f_status.configure(height=1)  # a frame keeps its last size when its last child goes (Tk)
+        if self.f_status.winfo_manager():  # (the window follows by itself: <Configure> -> _on_content_size)
             self.f_status.pack_configure(pady=(4, 0) if text else 0)
 
     # ---------- generation ----------
@@ -82,12 +86,18 @@ class RunMixin:
         m = self._model()
         spec = m.modes.get(self.v_mode.get()) if m else None
         if self._writer_always_mode():
-            return bool(spec is not None and spec.settings.get("enhance", True)) and self._has_text_model() and not self._written_active()
-        if self.fill_ways_offered() and not self.t_prompt.get("1.0", "end").strip():     # Fill without a prompt: nothing to write from
+            return (
+                bool(spec is not None and spec.settings.get("enhance", True))
+                and self._has_text_model()
+                and not self._written_active()
+            )
+        if (
+            self.fill_ways_offered() and not self.t_prompt.get("1.0", "end").strip()
+        ):  # Fill without a prompt: nothing to write from
             return False
-        if self.fill_way_k():                  # Ideogram Fill "Add something new" (way K): PxC's own caption, no writer
+        if self.fill_way_k():  # Ideogram Fill "Add something new" (way K): PxC's own caption, no writer
             return False
-        if self._fill_edit_writer():           # Ideogram Fill "Edit what's there": its own tick, on at first (user 16.12.)
+        if self._fill_edit_writer():  # Ideogram Fill "Edit what's there": its own tick, on at first (user 16.12.)
             return bool(self.v_enhance_fill.get()) and self._has_text_model() and not self._written_active()
         return bool(self.v_enhance.get()) and self._llm_row_wanted()
 
@@ -110,10 +120,14 @@ class RunMixin:
         except (tk.TclError, ValueError, TypeError):
             return None
         m = self._model()
-        meta = imagemeta.make(model=self.v_model.get(), model_label=(models.SHORT.get(m.key) or m.label) if m else "",
-                              function=mode, settings=settings,
-                              llm=settings.get("prompt", "") if self._written_active() else "",
-                              layout=copy.deepcopy(self._layout_get()) if mode == "layout" else None)
+        meta = imagemeta.make(
+            model=self.v_model.get(),
+            model_label=(models.SHORT.get(m.key) or m.label) if m else "",
+            function=mode,
+            settings=settings,
+            llm=settings.get("prompt", "") if self._written_active() else "",
+            layout=copy.deepcopy(self._layout_get()) if mode == "layout" else None,
+        )
         return meta
 
     def _custom_run(self, name: str, models_dir, wf_path) -> dict | None:
@@ -122,6 +136,7 @@ class RunMixin:
         workflows folder in use, else PxC's own). None without a file or inventory."""
         from . import custom_model as cm
         from .inventory import BUNDLED_WORKFLOWS_DIR
+
         inv = getattr(self, "inv", None)
         if not name or inv is None:
             return None
@@ -131,86 +146,149 @@ class RunMixin:
         file = cm.WORKFLOWS[info.family]
         here = Path(wf_path).parent / file if wf_path else None
         graph = here if here is not None and here.is_file() else BUNDLED_WORKFLOWS_DIR / file
-        return {"folder": folder, "name": name, "family": info.family, "encoders": info.encoders, "vae": info.vae,
-                "parts": inv.custom_parts(name), "guidance": sdxl.guidance(name, models_dir), "workflow": str(graph)}
+        return {
+            "folder": folder,
+            "name": name,
+            "family": info.family,
+            "encoders": info.encoders,
+            "vae": info.vae,
+            "parts": inv.custom_parts(name),
+            "guidance": sdxl.guidance(name, models_dir),
+            "workflow": str(graph),
+        }
 
     def _request(self) -> Request:
         wf = self.v_workflow.get()
         wf_path = None if wf == BUILTIN else str(self.workflows_dir / wf)
-        p = GenParams(prompt=self.t_prompt.get("1.0", "end").strip(), negative=self.t_neg.get("1.0", "end").strip(),
-                      checkpoint=self.v_ckpt.get().strip(), steps=int(self.v_steps.get()), cfg=float(self.v_cfg.get()),
-                      sampler=self.v_sampler.get(), scheduler=self.v_scheduler.get(), seed=int(self.v_seed.get()),
-                      denoise=1.0 if self.v_mode.get() in T2I_MODES else float(self.v_denoise.get()))
+        p = GenParams(
+            prompt=self.t_prompt.get("1.0", "end").strip(),
+            negative=self.t_neg.get("1.0", "end").strip(),
+            checkpoint=self.v_ckpt.get().strip(),
+            steps=int(self.v_steps.get()),
+            cfg=float(self.v_cfg.get()),
+            sampler=self.v_sampler.get(),
+            scheduler=self.v_scheduler.get(),
+            seed=int(self.v_seed.get()),
+            denoise=1.0 if self.v_mode.get() in T2I_MODES else float(self.v_denoise.get()),
+        )
         p.clip = "" if self.v_clip.get() in ("", CLIP_DEFAULT) else self.v_clip.get().strip()
         p.writer_seed = self._writer_seed_value()
         m = self._model()
         spec = m.modes.get(self.v_mode.get()) if m else None
         target = p.prompt if (self.v_mode.get() == "remove" and spec is not None and spec.remove_text) else ""
         style = spec.remove_style if (self.v_mode.get() == "remove" and spec is not None and spec.remove_text) else ""
-        req = Request(mode=self._run_mode(), params=p, remove_target=target, remove_style=style,
-                      remove_writer=self._llm_file() if style else "", workflow=wf_path, base_res=int(self.v_res.get()),
-                       native=(bool(self.v_native.get()) or self.v_mode.get() == "outpaint") and self._native_wanted(), native_mp=self._native_mp(),
-                       gen_mp=float(self.v_gen_mp.get()) if self._gen_wanted() else 0.0,
-                       new_document=self._gen_wanted() and not bool(self.v_downsize.get()),
-                       full_size=self.v_mode.get() in SCALE_MODES,
-                       context=min(1.0, max(0.0, round(float(self.v_context.get()) * 20) / 20)),   # the slider's range and steps (an old saved 2.0 too)
-                       mask_grow=int(self.v_grow.get()), mask_blur=int(self.v_blur.get()),
-                       overlap=int(self.v_overlap.get()), variants=int(self.v_variants.get()),
-                       enhance=self._writer_runs(),
-                       turbo=bool(self.v_turbo.get()), scale=self._scale(), creativity=self._creativity(),
-                       lora_strength=(round(float(self.v_lora_str.get()), 2) if self._has_lora_switch() else None),
-                       stage_on=bool(self.v_stage.get()) or not self._stage_label(), stages_off=self._stages_off(), stage_strengths=self._stage_strengths(), sampler_override=self._sampler_override(), variant=getattr(self._variant(), "file", ""), doc_tag=self._doc_tag(), loras=[tuple(x) for x in self._loras()], detail=round(float(self.v_detail.get()), 2) if self.v_mode.get() in SCALE_MODES and not self._picture_only() else 1.0,
-                       layer_mask=layer_mask_key(self.v_lmask.get()),
-                       feather_pct=round(float(self.v_feather.get()) * 2) / 2,
-                       seam_fixed=self._seam_mode() == "on" and self._run_mode() in ("inpaint", "remove", "outpaint"),
-                       preview=bool(self.v_live.get()), preview_method=m.preview if m else "taesd",
-                       start_denoise=self._start_denoise_value())
+        req = Request(
+            mode=self._run_mode(),
+            params=p,
+            remove_target=target,
+            remove_style=style,
+            remove_writer=self._llm_file() if style else "",
+            workflow=wf_path,
+            base_res=int(self.v_res.get()),
+            native=(bool(self.v_native.get()) or self.v_mode.get() == "outpaint") and self._native_wanted(),
+            native_mp=self._native_mp(),
+            gen_mp=float(self.v_gen_mp.get()) if self._gen_wanted() else 0.0,
+            new_document=self._gen_wanted() and not bool(self.v_downsize.get()),
+            full_size=self.v_mode.get() in SCALE_MODES,
+            context=min(
+                1.0, max(0.0, round(float(self.v_context.get()) * 20) / 20)
+            ),  # the slider's range and steps (an old saved 2.0 too)
+            mask_grow=int(self.v_grow.get()),
+            mask_blur=int(self.v_blur.get()),
+            overlap=int(self.v_overlap.get()),
+            variants=int(self.v_variants.get()),
+            enhance=self._writer_runs(),
+            turbo=bool(self.v_turbo.get()),
+            scale=self._scale(),
+            creativity=self._creativity(),
+            lora_strength=(round(float(self.v_lora_str.get()), 2) if self._has_lora_switch() else None),
+            stage_on=bool(self.v_stage.get()) or not self._stage_label(),
+            stages_off=self._stages_off(),
+            stage_strengths=self._stage_strengths(),
+            sampler_override=self._sampler_override(),
+            variant=getattr(self._variant(), "file", ""),
+            doc_tag=self._doc_tag(),
+            loras=[tuple(x) for x in self._loras()],
+            detail=round(float(self.v_detail.get()), 2)
+            if self.v_mode.get() in SCALE_MODES and not self._picture_only()
+            else 1.0,
+            layer_mask=layer_mask_key(self.v_lmask.get()),
+            feather_pct=round(float(self.v_feather.get()) * 2) / 2,
+            seam_fixed=self._seam_mode() == "on" and self._run_mode() in ("inpaint", "remove", "outpaint"),
+            preview=bool(self.v_live.get()),
+            preview_method=m.preview if m else "taesd",
+            start_denoise=self._start_denoise_value(),
+        )
         req.variants = min(req.variants, self._choice_limit())
-        req.choose = self._choice_wanted(self._run_mode(), req.variants)    # Fill / Remove ×n: the variant window (5.12.)
-        if m is not None and m.key in SDXL_KEYS:      # SDXL (SX5): the checkpoint of the list under the chips, its Advanced rows
+        req.choose = self._choice_wanted(self._run_mode(), req.variants)  # Fill / Remove ×n: the variant window (5.12.)
+        if (
+            m is not None and m.key in SDXL_KEYS
+        ):  # SDXL (SX5): the checkpoint of the list under the chips, its Advanced rows
             name = sdxl.chosen(self.inv.sdxl_checkpoints() if getattr(self, "inv", None) is not None else [])
             p.checkpoint = name or p.checkpoint
             st = self._sdxl_run_values() if hasattr(self, "_sdxl_run_values") else sdxl.run_settings(name)
             req.clip_skip, req.prediction = workflows.clip_skip_value(st["clip_skip"]), str(st["prediction"])
-            if st.get("hires") and getattr(self, "_hires_allowed", lambda: False)():    # SDXL only (user 9.12.)
+            if st.get("hires") and getattr(self, "_hires_allowed", lambda: False)():  # SDXL only (user 9.12.)
                 req.hires, req.hires_denoise = float(st["hires_factor"]), float(st["hires_denoise"])
                 req.hires_method = st.get("hires_method", "pixel")
                 if req.hires_method == "model" and not getattr(self, "_hires_model_there", lambda: False)():
-                    req.hires_method = "pixel"     # 4x-UltraSharpV2 missing: Lanczos (the grey note in the window says so)
+                    req.hires_method = "pixel"  # 4x-UltraSharpV2 missing: Lanczos (the grey note in the window says so)
             # RescaleCFG comes with the preset only (the v-prediction one), no field of its own (user 3.12.)
             md = self._sdxl_models_dir_known() if hasattr(self, "_sdxl_models_dir_known") else None
             req.rescale = sdxl.rescale(name, md)
             req.custom = self._custom_run(name, md, wf_path)
             if req.custom and req.custom.get("workflow"):
-                req.workflow = req.custom.pop("workflow")     # the graph of the file's family (CM4)
+                req.workflow = req.custom.pop("workflow")  # the graph of the file's family (CM4)
         elif (m is None or not m.negative) and not (hasattr(self, "_neg_variant") and self._neg_variant() is not None):
             # only Custom model shows a negative prompt (user 2.11. / 30.11. / 3.12.; Anima in it, CM5), and Z-Image Base (9.12.)
             p.negative = ""
-        req.scribble = self.v_mode.get() == "scribble"      # its own tab since plan B (10.11.)
-        req.autosave = self._autosave_meta()          # "Save every image from these modes automatically" (user 4.12.)
+        req.scribble = self.v_mode.get() == "scribble"  # its own tab since plan B (10.11.)
+        req.autosave = self._autosave_meta()  # "Save every image from these modes automatically" (user 4.12.)
         # ×n one after the other (user 24.11., A), Fill, Remove and Expand too (user 28.11.: "x3 dass 3 bilder erzeugt werden",
         # each with its own row, ✕ and ↻)
         req.one_by_one = self.v_mode.get() in ("sketch", "scribble", "multi_edit", "inpaint", "remove", "outpaint")
-        req.scribble_object = bool(req.scribble and spec is not None and spec.scribble_object_mask)   # MiniMax (user 21.11.)
-        req.fill_object = bool(spec is not None and spec.fill_object_mask and req.mode == "inpaint" and not req.remove)   # Qwen (user 21.11.)
-        req.remove_fix = bool(spec is not None and spec.remove_fix and self.v_mode.get() == "remove")   # kanten-1B (8.12.)
-        req.blend_outside = bool(spec is not None and spec.blend_outside and req.mode == "inpaint")   # Flux 3 (user 8.12.)
-        req.fill_empty = spec.fill_empty if (spec is not None and req.mode == "inpaint") else ""     # Qwen, Flux 3 (7.12.)
-        req.blend_blur = bool(spec is not None and spec.blend_blur and req.mode == "inpaint")       # Fibo (G85, 14.12.)
-        req.blend_grey = bool(spec is not None and spec.blend_grey and req.mode == "inpaint")       # MiniMax (way M3, 15.12.)
-        req.fill_fix = bool(spec is not None and spec.fill_fix and req.mode == "inpaint" and not req.remove)   # MiniMax Add (15.12.)
-        req.fill_box = bool(spec is not None and spec.fill_box and req.mode == "inpaint")    # Flux 3 Fill: the box <obj_1> (plan B step 4)
-        req.fill_flat = bool(spec is not None and spec.fill_flat and req.mode == "inpaint")  # Ideogram 4.6 Fill: flat, no red outline (10.12.)
-        req.fill_strips = bool(spec is not None and spec.fill_edge_strips and req.mode == "inpaint")    # way ST (G85, 14.12.)
-        req.fill_plain = (self.fill_way_edit() or fill_plain_on()) and req.mode == "inpaint"     # "Edit what's there" (user 12.12.)
-        if req.fill_plain and not req.remove and p.prompt.strip():
+        req.scribble_object = bool(
+            req.scribble and spec is not None and spec.scribble_object_mask
+        )  # MiniMax (user 21.11.)
+        req.fill.follow_object = bool(
+            spec is not None and spec.fill_object_mask and req.mode == "inpaint" and not req.remove
+        )  # Qwen (user 21.11.)
+        req.fill.remove_fix = bool(
+            spec is not None and spec.remove_fix and self.v_mode.get() == "remove"
+        )  # kanten-1B (8.12.)
+        req.fill.blend_outside = bool(
+            spec is not None and spec.blend_outside and req.mode == "inpaint"
+        )  # Flux 3 (user 8.12.)
+        req.fill.empty = spec.fill_empty if (spec is not None and req.mode == "inpaint") else ""  # Qwen, Flux 3 (7.12.)
+        req.fill.blend_blur = bool(spec is not None and spec.blend_blur and req.mode == "inpaint")  # Fibo (G85, 14.12.)
+        req.fill.blend_grey = bool(
+            spec is not None and spec.blend_grey and req.mode == "inpaint"
+        )  # MiniMax (way M3, 15.12.)
+        req.fill.fix = bool(
+            spec is not None and spec.fill_fix and req.mode == "inpaint" and not req.remove
+        )  # MiniMax Add (15.12.)
+        req.fill.box = bool(
+            spec is not None and spec.fill_box and req.mode == "inpaint"
+        )  # Flux 3 Fill: the box <obj_1> (plan B step 4)
+        req.fill.flat = bool(
+            spec is not None and spec.fill_flat and req.mode == "inpaint"
+        )  # Ideogram 4.6 Fill: flat, no red outline (10.12.)
+        req.fill.strips = bool(
+            spec is not None and spec.fill_edge_strips and req.mode == "inpaint"
+        )  # way ST (G85, 14.12.)
+        req.fill.plain = (
+            self.fill_way_edit() or fill_plain_on()
+        ) and req.mode == "inpaint"  # "Edit what's there" (user 12.12.)
+        if req.fill.plain and not req.remove and p.prompt.strip():
             # way C "Mask follows object" with every Fill model on "Edit what's there" (user 12.12.: "A ist klar"; probe
             # echt-c: cut off 13 times without, once with; docs/plan/edit-auswahl.md)
-            req.fill_object = True
-        req.fill_edit_ref = bool(spec is not None and spec.fill_edit_ref and req.mode == "inpaint")   # way E1 (Ideogram, 14.12.)
+            req.fill.follow_object = True
+        req.fill.edit_ref = bool(
+            spec is not None and spec.fill_edit_ref and req.mode == "inpaint"
+        )  # way E1 (Ideogram, 14.12.)
         # way K (Ideogram 4.6 "Add something new", user 13.12.): the bridge sends an Edit of a crop around the box
-        req.fill_k = bool(req.mode == "inpaint" and not req.remove and self.fill_way_k() and p.prompt.strip())
-        if self.v_mode.get() == "layout":      # Layout to Image (LB1): the drawn boxes and the model's KJNodes builder
+        req.fill.k = bool(req.mode == "inpaint" and not req.remove and self.fill_way_k() and p.prompt.strip())
+        if self.v_mode.get() == "layout":  # Layout to Image (LB1): the drawn boxes and the model's KJNodes builder
             # a copy: a queued click keeps the boxes of the moment it was clicked (Layout to Image queues since 2.12.)
             req.box_layout, req.layout_builder = copy.deepcopy(self._layout_get()), self._layout_builder()
             req.layout_compact = bool(self._ly_view()["compact"])
@@ -243,7 +321,9 @@ class RunMixin:
         """The name the result layers start with (presets are hidden): "Qwen Image 2.1 Fill", then " #<running number>"."""
         m = self._model()
         name, short = (m.label if m else "AI"), SHORT_MODES.get(self.v_mode.get(), self.v_mode.get())
-        return name if short in name.split() else f"{name} {short}"      # "Fibo 2.0 Edit Turbo" + Edit stays "Fibo 2.0 Edit Turbo"
+        return (
+            name if short in name.split() else f"{name} {short}"
+        )  # "Fibo 2.0 Edit Turbo" + Edit stays "Fibo 2.0 Edit Turbo"
 
     def _stages_off(self) -> list[str]:
         """Node ids of the second and third switchable stage when their checkboxes are off (the first one is stage_on)."""
@@ -257,7 +337,7 @@ class RunMixin:
         except (TypeError, ValueError, tk.TclError):
             n = 1
         self.w_variants.configure(text=f"×{n} ▾")
-        self._fit_go_row()          # its natural width may change with the number
+        self._fit_go_row()  # its natural width may change with the number
 
     def _variants_state(self) -> str:
         """The ×n piece outside a run: grey for a model that always gives the same result (Kandinsky)."""
@@ -268,7 +348,7 @@ class RunMixin:
         b = self.w_variants
         m = self.m_variants
         m.delete(0, "end")
-        for n in range(1, self._choice_limit() + 1):        # Fill and Remove: at most 3 (user 7.12.)
+        for n in range(1, self._choice_limit() + 1):  # Fill and Remove: at most 3 (user 7.12.)
             m.add_radiobutton(label=str(n), value=n, variable=self.v_variants)
         self.m_variants.tk_popup(b.winfo_rootx(), b.winfo_rooty() + b.winfo_height())
 
@@ -285,7 +365,7 @@ class RunMixin:
         Expand need the selection of the moment the run starts (user 22.11.), Insert reference too; Multi Edit, Sketch and
         Scribble never queue."""
         mode = self.v_mode.get()
-        fn = FN_NAMES.get(mode, mode)          # as the picker names it (user 25.11.)
+        fn = FN_NAMES.get(mode, mode)  # as the picker names it (user 25.11.)
         if mode in ("inpaint", "remove", "outpaint"):
             return QUEUE_LOCKED.format(fn=fn)
         try:
@@ -296,7 +376,9 @@ class RunMixin:
         if mode not in QUEUE_WINDOW_MODES or self._run_mode() not in jobqueue.QUEUE_MODES:
             return QUEUE_LOCKED.format(fn=fn)
         other = sorted(m for m in self._open_modes() if m != mode)
-        locked = [m for m in other if m not in QUEUE_WINDOW_MODES]      # Fill, Remove …: what runs can't wait in the queue itself
+        locked = [
+            m for m in other if m not in QUEUE_WINDOW_MODES
+        ]  # Fill, Remove …: what runs can't wait in the queue itself
         if locked:
             return QUEUE_NOTHING.format(run=QUEUE_FN_NAMES.get(locked[0], locked[0]))
         if other:
@@ -329,7 +411,7 @@ class RunMixin:
             self._status(reason, error=True)
             return
         if not rest and time.monotonic() - getattr(self, "_stop_armed", 0.0) < STOP_GUARD_S:
-            return                  # a double click on Generate: the second click comes right after the run started
+            return  # a double click on Generate: the second click comes right after the run started
         try:
             req = self._request()
             n = rest or min(max(1, int(self.v_variants.get())), self._choice_limit())
@@ -337,19 +419,27 @@ class RunMixin:
             self._status(f"Invalid value: {e}", error=True)
             return
         seed = req.params.seed
-        if rest and seed is not None and int(seed) >= 0:       # a fixed seed: the direct picture has it, these the next ones
+        if rest and seed is not None and int(seed) >= 0:  # a fixed seed: the direct picture has it, these the next ones
             req.params.seed = (int(seed) + 7919) % (2**31)
         req.preset = self._layer_prefix()
         runs = dict(self.state.get("runs", {}))
         short = SHORT_MODES.get(self.v_mode.get(), self.v_mode.get())
-        if req.preset:      # n running numbers, one per job ("Refine 7", "Refine 8")
+        if req.preset:  # n running numbers, one per job ("Refine 7", "Refine 8")
             req.run_no = int(runs.get(req.preset, 0)) + 1
             runs[req.preset] = req.run_no + n - 1
             req.group_name = f"{short} {req.run_no}"
         m = self._model()
         label = self._fn_label()
-        spec = jobqueue.BatchSpec(request=req, source=jobqueue.SOURCE_ACTIVE, dry_run=False, kind=jobqueue.K_GENERATE,
-                                  copies=n, label=label, model=m.label if m else "", shared=shared)
+        spec = jobqueue.BatchSpec(
+            request=req,
+            source=jobqueue.SOURCE_ACTIVE,
+            dry_run=False,
+            kind=jobqueue.K_GENERATE,
+            copies=n,
+            label=label,
+            model=m.label if m else "",
+            shared=shared,
+        )
         try:
             bid = self.runner.start_batch(spec)
         except (ValueError, BridgeError) as e:
@@ -360,15 +450,19 @@ class RunMixin:
             self._save_state(req)
         except Exception:
             pass
-        if not rest:            # a Generate clicked while a run is on: a new run of this window (rest: the same click)
+        if not rest:  # a Generate clicked while a run is on: a new run of this window (rest: the same click)
             self._new_own_run()
         self._mark_epoch(bid)
         self._batch_mine = getattr(self, "_batch_mine", set()) | {bid}
-        try:            # the history entry of each job is written when it is done, with the prompt its writer wrote
+        try:  # the history entry of each job is written when it is done, with the prompt its writer wrote
             settings = self._collect()
             self._queued_hist = dict(getattr(self, "_queued_hist", {}) or {})
-            self._queued_hist[bid] = runhistory.entry(req.group_name or short, m.label if m else "", settings,
-                                                      llm=settings.get("prompt", "") if self._written_active() else "")
+            self._queued_hist[bid] = runhistory.entry(
+                req.group_name or short,
+                m.label if m else "",
+                settings,
+                llm=settings.get("prompt", "") if self._written_active() else "",
+            )
         except (tk.TclError, ValueError, TypeError):
             pass
         if rest:
@@ -404,13 +498,13 @@ class RunMixin:
     def generate(self):
         jobqueue.qlog(self.bridge, "q_generate_click")
         if self.v_mode.get() == "layout" and not self._layout_get()["boxes"]:
-            self._status(LAYOUT_EMPTY, error=True)      # Layout to Image without a box is Text to image: no run (LB1)
+            self._status(LAYOUT_EMPTY, error=True)  # Layout to Image without a box is Text to image: no run (LB1)
             self.open_layout()
             return
-        if self._choice_blocks(show=True):     # the variant window waits for a choice (G46, user 8.12.)
+        if self._choice_blocks(show=True):  # the variant window waits for a choice (G46, user 8.12.)
             return
-        self._reroll_on_click()             # "Reroll every run" (30.11.): a new writer seed per click, the queue keeps it
-        if self._something_runs():          # Add to queue (user 22.11.; replaces "Generate locked while a batch is on", 12.11.)
+        self._reroll_on_click()  # "Reroll every run" (30.11.): a new writer seed per click, the queue keeps it
+        if self._something_runs():  # Add to queue (user 22.11.; replaces "Generate locked while a batch is on", 12.11.)
             self._enqueue()
             return
         if self.worker and self.worker.is_alive():
@@ -420,11 +514,16 @@ class RunMixin:
         if self._needs_description() and not self.t_prompt.get("1.0", "end").strip():
             # an empty prompt fills the margin with unrelated things (A/B test 29.10.): no run, say what to do
             m = self._model()
-            self._status(f"{m.label if m else 'This model'} needs a description of the surroundings: "
-                         "click Describe or type one.", error=True)
+            self._status(
+                f"{m.label if m else 'This model'} needs a description of the surroundings: "
+                "click Describe or type one.",
+                error=True,
+            )
             return
         if self.v_mode.get() == "sketch" and not self.t_prompt.get("1.0", "end").strip():
-            self._status(models.NO_STYLE, error=True)       # Sketch to image without a style or text: no run (plan B, 10.11.)
+            self._status(
+                models.NO_STYLE, error=True
+            )  # Sketch to image without a style or text: no run (plan B, 10.11.)
             return
         try:
             req = self._request()
@@ -433,37 +532,46 @@ class RunMixin:
             return
         rest = self._variants_rest(req)
         if rest:
-            req.variants = 1        # ×n: this picture now, the others as jobs of their own in the queue (user 23.11.)
+            req.variants = 1  # ×n: this picture now, the others as jobs of their own in the queue (user 23.11.)
         req.preset = self._layer_prefix()
-        if req.preset:   # running number per model and function, kept between sessions
+        if req.preset:  # running number per model and function, kept between sessions
             runs = dict(self.state.get("runs", {}))
             req.run_no = int(runs.get(req.preset, 0)) + 1
             runs[req.preset] = req.run_no
-            req.group_name = f"{SHORT_MODES.get(self.v_mode.get(), self.v_mode.get())} {req.run_no}"   # "Fill Selection 3"
+            req.group_name = (
+                f"{SHORT_MODES.get(self.v_mode.get(), self.v_mode.get())} {req.run_no}"  # "Fill Selection 3"
+            )
             self.state["runs"] = runs
-        self._run_number = (req.preset, req.run_no) if req.preset else None    # given back when nothing ran (G30)
+        self._run_number = (req.preset, req.run_no) if req.preset else None  # given back when nothing ran (G30)
         self._save_state(req)
         self._history_begin(req)
-        if getattr(self, "_fprev_on", False):   # the run ends the feather preview first (Bridge._run): the button follows
+        if getattr(
+            self, "_fprev_on", False
+        ):  # the run ends the feather preview first (Bridge._run): the button follows
             if getattr(self, "_fprev_after", None):
                 self.root.after_cancel(self._fprev_after)
                 self._fprev_after = None
             self._fprev_on, self._fprev_dirty = False, None
             self.b_fprev.configure(text="Show feather")
-        self._new_own_run()             # ↻ of earlier runs ends here (user 28.11.)
-        self._choice_settle()           # the variant window of the run before closes (a shown variant stays, user 5.12.)
+        self._new_own_run()  # ↻ of earlier runs ends here (user 28.11.)
+        self._choice_settle()  # the variant window of the run before closes (a shown variant stays, user 5.12.)
         self._run_epoch = self._retry_epoch
         self._running = True
-        self._status_stale = True      # the first progress of this run clears what the status line said before (_poll)
-        self._run_req_mode = "remove" if req.remove else req.mode     # Undo after it: a history snapshot (not Upscale)
-        self._other_pc = self._other_photocraft()       # a second PhotoCraft open: the hint after the run (gui.py, 16.11.)
-        self._run_label = self._model_label()           # the bar names the model of this run, not one picked meanwhile (window test E)
-        self._run_fn = self._fn_label()                 # the queue window's Function of this run (window test 23.11.)
-        self._run_fn_base = self._run_fn                # ... without "· 1/3": the label of a ↻ of one of its variants
-        self._run_wmode = self.v_mode.get()             # only this function may wait in the queue meanwhile (user 23.11., D)
-        self._run_doc, self._run_t0 = "", time.time()   # its Document (set by the worker) and start: the row stays when it ends
-        self._run_placed = None                         # the result layer of this run, for Undo (set by the worker)
-        self.w_variants.configure(state="disabled")     # part of Generate: grey while a run is on
+        self._status_stale = True  # the first progress of this run clears what the status line said before (_poll)
+        self._run_req_mode = "remove" if req.remove else req.mode  # Undo after it: a history snapshot (not Upscale)
+        self._other_pc = self._other_photocraft()  # a second PhotoCraft open: the hint after the run (gui.py, 16.11.)
+        self._run_label = (
+            self._model_label()
+        )  # the bar names the model of this run, not one picked meanwhile (window test E)
+        self._run_fn = self._fn_label()  # the queue window's Function of this run (window test 23.11.)
+        self._run_fn_base = self._run_fn  # ... without "· 1/3": the label of a ↻ of one of its variants
+        self._run_wmode = self.v_mode.get()  # only this function may wait in the queue meanwhile (user 23.11., D)
+        self._run_doc, self._run_t0 = (
+            "",
+            time.time(),
+        )  # its Document (set by the worker) and start: the row stays when it ends
+        self._run_placed = None  # the result layer of this run, for Undo (set by the worker)
+        self.w_variants.configure(state="disabled")  # part of Generate: grey while a run is on
         self._sync_history_buttons()
         self._go_stop(True)
         self.bridge.reset_cancel_all()
@@ -471,12 +579,13 @@ class RunMixin:
 
         def progress(f, msg, phase="", phase_fraction=-1.0, elapsed=0.0):
             self.events.put(("progress", (f, msg, phase, phase_fraction, elapsed)))
+
         self.bridge.on_preview = lambda im: self.events.put(("preview", im))
 
         runs = sweep_requests(req, parse_list(self.v_cmp_res.get(), int), parse_list(self.v_cmp_ctx.get(), float))
         if len(runs) > 1:
             if req.params.seed is None or req.params.seed < 0:
-                req.params.seed = random.randint(0, 10**8 - 1)   # one seed for the whole series: only the value differs
+                req.params.seed = random.randint(0, 10**8 - 1)  # one seed for the whole series: only the value differs
 
         # runs that follow one another (variants of Upscale / Refine, a comparison): Generate says "Stop run", "Stop batch" beside it
         seq = (req.mode in SCALE_MODES or req.one_by_one) and int(req.variants) > 1
@@ -484,84 +593,123 @@ class RunMixin:
             self._show_stop_all(True)
         # ×n one after the other: the queue window shows a row per variant at once (user 24.11. evening, choice C)
         self._run_seq = int(req.variants) if seq and len(runs) == 1 else 0
-        self._run_single = len(runs) == 1               # a comparison series keeps no ↻ (each value is a run of its own)
+        self._run_single = len(runs) == 1  # a comparison series keeps no ↻ (each value is a run of its own)
         self.bridge.seq_rows = []
-        self._seq_base = None          # where the block of variant rows stands in the queue window (gui_queuewin.py)
+        self._seq_base = None  # where the block of variant rows stands in the queue window (gui_queuewin.py)
 
         def work():
             jobqueue.qlog(self.bridge, "q_direct_begin")
             try:
-                self._run_doc = self._active_doc_name()      # the queue window's Document of this run (user 23.11.)
+                self._run_doc = self._active_doc_name()  # the queue window's Document of this run (user 23.11.)
             except Exception:
                 pass
+            handed = False
             try:
                 total = docs = 0
                 res = None
-                handed = False
                 t_start = time.monotonic()
                 for k, rq in enumerate(runs):
                     if self.bridge.cancel_all_requested():
                         raise Cancelled()
                     if len(runs) > 1:
-                        self.events.put(("progress", (0.0, f"Comparison {k + 1}/{len(runs)}: {rq.label}", "prepare", -1.0, 0.0)))
+                        self.events.put(
+                            ("progress", (0.0, f"Comparison {k + 1}/{len(runs)}: {rq.label}", "prepare", -1.0, 0.0))
+                        )
                     try:
                         res = self.bridge.run(rq, progress)
                     except Cancelled:
                         if len(runs) == 1 or self.bridge.cancel_all_requested():
                             raise
-                        continue          # "Stop" ends this comparison run only
+                        continue  # "Stop" ends this comparison run only
                     total += len(res["layers"])
-                    docs += int(res.get("documents") or 0)      # Upscale: new documents, no layers
+                    docs += int(res.get("documents") or 0)  # Upscale: new documents, no layers
                 if res is not None and len(runs) == 1 and res.get("layers"):
                     # Undo hides this result like a queued one (user 23.11.: "jedes undo blendet die zuletzt generierte
                     # ebene aus"); a comparison series keeps the snapshot
-                    self._run_placed = {"doc": self._run_doc, "layer": res.get("group") or res["layers"][0],
-                                        "name": f"{req.preset} #{req.run_no}" if req.preset else "",
-                                        "scribble": res.get("scribble_layer")}
+                    self._run_placed = {
+                        "doc": self._run_doc,
+                        "layer": res.get("group") or res["layers"][0],
+                        "name": f"{req.preset} #{req.run_no}" if req.preset else "",
+                        "scribble": res.get("scribble_layer"),
+                    }
                 if res is None:
                     raise Cancelled()
-                choose = int(res.get("choose") or 0) if len(runs) == 1 else 0     # Fill / Remove: the window places one
+                choose = int(res.get("choose") or 0) if len(runs) == 1 else 0  # Fill / Remove: the window places one
                 self.events.put(("vgl", res.get("vgl", "")))
                 self.events.put(("seed", res.get("seed")))
-                self.events.put(("lastrun", {"mode": "remove" if req.remove else req.mode, "seed": res.get("seed"),
-                                             "doc": self._active_doc_name()}))      # Save image names the file after it (gui.py)
-                seam = res.get("seam")     # the seam correction's A/B: the tone jump of #1 in levels, before → after
+                self.events.put(
+                    (
+                        "lastrun",
+                        {
+                            "mode": "remove" if req.remove else req.mode,
+                            "seed": res.get("seed"),
+                            "doc": self._active_doc_name(),
+                        },
+                    )
+                )  # Save image names the file after it (gui.py)
+                seam = res.get("seam")  # the seam correction's A/B: the tone jump of #1 in levels, before → after
                 seam_text = f" · seam {seam[0]:.0f} → {seam[1]:.0f}" if seam else ""
                 # how Scribble on photo found the scribble is no longer in the line (user 10.11.: it made the line too long, cut off)
                 made = f"{choose} variants to choose from" if choose else made_text(total, docs)
                 zoom = zoom_text(res.get("zoomed"), choose or max(1, total)) if len(runs) == 1 else ""
-                self.events.put(("done", f"Done · seed {res['seed']} · {made}{seam_text} · {duration_text(time.monotonic() - t_start)}{zoom}"))
+                self.events.put(
+                    (
+                        "done",
+                        f"Done · seed {res['seed']} · {made}{seam_text} · {duration_text(time.monotonic() - t_start)}{zoom}",
+                    )
+                )
                 handed = True
                 if choose:
-                    self.events.put(("choose", {"n": choose, "mode": "remove" if req.remove else req.mode,
-                                                "doc": getattr(self, "_run_doc", "")}))
+                    self.events.put(
+                        (
+                            "choose",
+                            {
+                                "n": choose,
+                                "mode": "remove" if req.remove else req.mode,
+                                "doc": getattr(self, "_run_doc", ""),
+                            },
+                        )
+                    )
             except Cancelled:
                 self.events.put(("done", "Cancelled."))
-            except SameRun as e:            # G30: nothing was sent; a hint, no error
+            except SameRun as e:  # G30: nothing was sent; a hint, no error
                 self.events.put(("done", str(e)))
             except (BridgeError, ComfyError, PhotoCraftError, ValueError, OSError) as e:
                 self.events.put(("done", f"Error: {e}"))
             except Exception as e:  # unexpected – show it instead of dying silently
                 self.events.put(("done", f"Unexpected error: {type(e).__name__}: {e}"))
             finally:
-                if req.choose and len(runs) == 1 and not handed:      # stopped or failed: the variants done so far are not lost
+                if (
+                    req.choose and len(runs) == 1 and not handed
+                ):  # stopped or failed: the variants done so far are not lost
                     try:
                         n_left, _layer = self.bridge.variant_finish()
                         if n_left:
-                            self.events.put(("choose", {"n": n_left, "mode": "remove" if req.remove else req.mode,
-                                                        "doc": getattr(self, "_run_doc", "")}))
+                            self.events.put(
+                                (
+                                    "choose",
+                                    {
+                                        "n": n_left,
+                                        "mode": "remove" if req.remove else req.mode,
+                                        "doc": getattr(self, "_run_doc", ""),
+                                    },
+                                )
+                            )
                     except Exception:
                         pass
                 if shared is not None and not shared["done"].is_set():
-                    self.bridge.on_taken = None     # no picture (an error before the export): the variants export their own
+                    self.bridge.on_taken = (
+                        None  # no picture (an error before the export): the variants export their own
+                    )
                     shared["done"].set()
                 keep = getattr(self, "_run_retry", None)
                 if keep is not None and self.bridge.on_taken is keep.get("capture"):
-                    self.bridge.on_taken = None     # never let a queue job's export land in this run's ↻
-        self._run_rest_bid = None          # the variants of this run in the queue: Stop batch ends them with it
+                    self.bridge.on_taken = None  # never let a queue job's export land in this run's ↻
+
+        self._run_rest_bid = None  # the variants of this run in the queue: Stop batch ends them with it
         shared = None
-        if rest:        # queued before the run starts: begin() of the check must not meet the run's own (Scribble layer)
-            self._direct_pending = True         # the queue waits for this run (gate in gui.py)
+        if rest:  # queued before the run starts: begin() of the check must not meet the run's own (Scribble layer)
+            self._direct_pending = True  # the queue waits for this run (gate in gui.py)
             if jobqueue.needs_picture(req.mode, req):
                 # the variants take the picture this run exports, not one of their own: the run waited for that second
                 # export (window test 23.11. evening: "wenn ich 2 varianten starte, dann starten sie erst nach einer pause")
@@ -570,22 +718,24 @@ class RunMixin:
                 def taken(pic, index, name, shared=shared):
                     shared.update(pic=pic.copy(), index=index, name=name)
                     shared["done"].set()
+
                 self.bridge.on_taken = taken
             self._run_rest_bid = self._enqueue(rest, shared=shared)
             if not self._run_rest_bid and shared is not None:
                 self.bridge.on_taken = None
-            if self._run_rest_bid:      # ×3: this run is 1/3, its queued pictures 2/3 and 3/3 (window test 23.11. late)
+            if self._run_rest_bid:  # ×3: this run is 1/3, its queued pictures 2/3 and 3/3 (window test 23.11. late)
                 self._rest_of = dict(getattr(self, "_rest_of", {}) or {})
                 self._rest_of[self._run_rest_bid] = rest + 1
                 self._run_fn = f"{self._run_fn} · 1/{rest + 1}"
         self._run_retry = keep = self._retry_keep(req, runs)
         if keep is not None and jobqueue.needs_picture(req.mode, req):
-            prev = self.bridge.on_taken         # the variants' hand-over (above) still gets the picture
+            prev = self.bridge.on_taken  # the variants' hand-over (above) still gets the picture
 
             def capture(pic, index, name, keep=keep, prev=prev):
                 keep.update(pic=pic.copy(), index=index, name=name)
                 if prev is not None:
                     prev(pic, index, name)
+
             self.bridge.on_taken = capture
             keep["capture"] = capture
         try:
@@ -593,7 +743,7 @@ class RunMixin:
             self.worker.start()
         finally:
             self._direct_pending = False
-        self._ahead_start()         # "N jobs of others ahead" while the job waits at ComfyUI (gui_batch.py)
+        self._ahead_start()  # "N jobs of others ahead" while the job waits at ComfyUI (gui_batch.py)
 
     def _retry_keep(self, req, runs) -> dict | None:
         """What ↻ in the queue window needs to send a cancelled or failed direct run again (window test 23.11. late: after
@@ -603,8 +753,14 @@ class RunMixin:
             if self._queue_refusal() or len(runs) != 1 or int(req.variants or 1) != 1:
                 return None
             m = self._model()
-            return {"req": copy.deepcopy(req), "label": self._fn_label(), "model": m.label if m else "",
-                    "pic": None, "index": None, "name": ""}
+            return {
+                "req": copy.deepcopy(req),
+                "label": self._fn_label(),
+                "model": m.label if m else "",
+                "pic": None,
+                "index": None,
+                "name": "",
+            }
         except Exception:
             return None
 
@@ -618,7 +774,7 @@ class RunMixin:
             self.runner.forget_plans()
         except Exception:
             pass
-        getattr(self, "_queue_dirty", lambda: None)()       # the open queue window drops the old ↻ at once (F3, 28.11.)
+        getattr(self, "_queue_dirty", lambda: None)()  # the open queue window drops the old ↻ at once (F3, 28.11.)
 
     def _mark_epoch(self, bid: str, epoch: int | None = None) -> None:
         """A queued batch of this window belongs to the run started last (its ↻ ends with the next one)."""
@@ -669,16 +825,29 @@ class RunMixin:
             return False
         req = copy.deepcopy(keep["req"])
         runs = dict(self.state.get("runs", {}))
-        if req.preset:          # a new running number, like every run ("Edit 8")
+        if req.preset:  # a new running number, like every run ("Edit 8")
             req.run_no = int(runs.get(req.preset, 0)) + 1
             runs[req.preset] = req.run_no
             req.group_name = f"{SHORT_MODES.get(req.mode, req.mode)} {req.run_no}"
         shared = None
         if keep.get("pic") is not None:
-            shared = {"done": threading.Event(), "pic": keep["pic"].copy(), "index": keep.get("index"), "name": keep.get("name", "")}
+            shared = {
+                "done": threading.Event(),
+                "pic": keep["pic"].copy(),
+                "index": keep.get("index"),
+                "name": keep.get("name", ""),
+            }
             shared["done"].set()
-        spec = jobqueue.BatchSpec(request=req, source=jobqueue.SOURCE_ACTIVE, dry_run=False, kind=jobqueue.K_GENERATE,
-                                  copies=1, label=keep["label"], model=keep["model"], shared=shared)
+        spec = jobqueue.BatchSpec(
+            request=req,
+            source=jobqueue.SOURCE_ACTIVE,
+            dry_run=False,
+            kind=jobqueue.K_GENERATE,
+            copies=1,
+            label=keep["label"],
+            model=keep["model"],
+            shared=shared,
+        )
         try:
             bid = self.runner.start_batch(spec)
         except (ValueError, BridgeError) as e:
@@ -687,7 +856,7 @@ class RunMixin:
         self.state["runs"] = runs
         self._mark_epoch(bid, d.get("epoch"))
         self._batch_mine = getattr(self, "_batch_mine", set()) | {bid}
-        d["retry"] = None           # its ↻ is used: the new job has its own row
+        d["retry"] = None  # its ↻ is used: the new job has its own row
         self._status(f"Added to the queue: {keep['label']}.")
         self._batch_sync()
         self._queue_dirty()
@@ -701,9 +870,16 @@ class RunMixin:
             d["retry"] = None
             self._status(jobqueue.PLAN_CHANGED, error=True)
             return False
-        spec = jobqueue.BatchSpec(request=plan["req"], source=jobqueue.SOURCE_ACTIVE, dry_run=False,
-                                  kind=jobqueue.K_GENERATE, label=keep.get("label", ""), model=keep.get("model", ""),
-                                  plan=plan, plan_k=int(keep.get("k", 0)))
+        spec = jobqueue.BatchSpec(
+            request=plan["req"],
+            source=jobqueue.SOURCE_ACTIVE,
+            dry_run=False,
+            kind=jobqueue.K_GENERATE,
+            label=keep.get("label", ""),
+            model=keep.get("model", ""),
+            plan=plan,
+            plan_k=int(keep.get("k", 0)),
+        )
         try:
             bid = self.runner.start_batch(spec)
         except (ValueError, BridgeError) as e:
@@ -711,7 +887,7 @@ class RunMixin:
             return False
         self._mark_epoch(bid, d.get("epoch"))
         self._batch_mine = getattr(self, "_batch_mine", set()) | {bid}
-        d["retry"] = None           # its ↻ is used: the new job has its own row
+        d["retry"] = None  # its ↻ is used: the new job has its own row
         self._status(f"Added to the queue: {keep.get('label', '')}.")
         self._batch_sync()
         self._queue_dirty()
@@ -719,7 +895,7 @@ class RunMixin:
 
     @staticmethod
     def _stop_batch_for(n_runs: int, seq: bool, rest: int) -> bool:
-        """"Stop batch" beside "Stop run" from the start of a direct run: a comparison over several values, ×n one after
+        """ "Stop batch" beside "Stop run" from the start of a direct run: a comparison over several values, ×n one after
         the other in this run (Upscale, Refine, Sketch, Scribble, Multi Edit), or ×n whose other pictures wait in the queue
         (Edit ×3: picture 1 here, 2 and 3 queued; bug 26.11.: "only shows the stop run button, after i press this once it
         shows stop batch too")."""
@@ -733,7 +909,10 @@ class RunMixin:
             n = int(req.variants or 1)
             if n < 2 or self._queue_refusal():
                 return 0
-            if len(sweep_requests(req, parse_list(self.v_cmp_res.get(), int), parse_list(self.v_cmp_ctx.get(), float))) > 1:
+            if (
+                len(sweep_requests(req, parse_list(self.v_cmp_res.get(), int), parse_list(self.v_cmp_ctx.get(), float)))
+                > 1
+            ):
                 return 0
         except (tk.TclError, ValueError, AttributeError):
             return 0
@@ -765,7 +944,7 @@ class RunMixin:
         undo[:] = [e for e in undo if self._is_layers(e)]
         redo.clear()
         self._run_placed = None
-        if placed and placed.get("layer") is not None and mode in jobqueue.QUEUE_MODES + UNDO_HIDE_MODES:   # run modes:
+        if placed and placed.get("layer") is not None and mode in jobqueue.QUEUE_MODES + UNDO_HIDE_MODES:  # run modes:
             # Multi Edit, Sketch and Scribble run as "edit" and keep this Undo
             self._undo_push_layers(placed)
             return
@@ -776,8 +955,13 @@ class RunMixin:
         """A queued run placed its result layer (jobqueue "batch-placed"): Undo hides it next; the redo chain ends, also a
         snapshot's redo (it would bring back a state without this layer)."""
         undo, redo = self._stacks()
-        entry = {"kind": "layers", "doc": str(d.get("doc") or ""), "layer": d.get("layer"), "name": str(d.get("name") or "")}
-        if d.get("scribble") is not None:       # a direct Scribble on photo: Undo shows its scribble layer again
+        entry = {
+            "kind": "layers",
+            "doc": str(d.get("doc") or ""),
+            "layer": d.get("layer"),
+            "name": str(d.get("name") or ""),
+        }
+        if d.get("scribble") is not None:  # a direct Scribble on photo: Undo shows its scribble layer again
             entry["scribble"] = d.get("scribble")
         undo.append(entry)
         redo.clear()
@@ -794,7 +978,7 @@ class RunMixin:
     def _pack_history_head(self):
         """Undo and Redo in the header (user 25.11.): left of the gear, a thin vertical line between them and the gear.
         Packed from the right, so after the gear: the line, Redo, Undo."""
-        self.sep_history.pack(side="right", fill="y", padx=(10, 10), pady=4)     # more room on both sides (user 25.11.)
+        self.sep_history.pack(side="right", fill="y", padx=(10, 10), pady=4)  # more room on both sides (user 25.11.)
         self.b_redo.pack(side="right")
         self.b_undo.pack(side="right", padx=(0, 2))
 
@@ -819,9 +1003,13 @@ class RunMixin:
 
     def _history_go(self, step: str):
         on = self._history_locked()
-        if on:          # also by a key while the buttons are grey (user 24.11.: Undo and Redo locked during a run)
-            if getattr(self, "_running", False) or getattr(self.runner, "only_generate", False) or not self._blocked_by_batch():
-                self._status(CUT_NOT_IN_RUN)       # (a batch of the ⋯ menu says so itself, _blocked_by_batch)
+        if on:  # also by a key while the buttons are grey (user 24.11.: Undo and Redo locked during a run)
+            if (
+                getattr(self, "_running", False)
+                or getattr(self.runner, "only_generate", False)
+                or not self._blocked_by_batch()
+            ):
+                self._status(CUT_NOT_IN_RUN)  # (a batch of the ⋯ menu says so itself, _blocked_by_batch)
             return
         undo, redo = self._stacks()
         stack = undo if step == "undo" else redo
@@ -843,6 +1031,7 @@ class RunMixin:
                 self.events.put(("note-error", f"Error: {e}"))
             except Exception as e:
                 self.events.put(("note-error", f"Unexpected error: {type(e).__name__}: {e}"))
+
         self.worker = threading.Thread(target=work, daemon=True)
         self.worker.start()
 
@@ -886,13 +1075,14 @@ class RunMixin:
         def work():
             try:
                 note = fn()
-                self._last_step = step          # only after a step that worked: a failed one ("note-error") leaves it
+                self._last_step = step  # only after a step that worked: a failed one ("note-error") leaves it
                 self.events.put(("undo-snap", step))
                 self.events.put(("note", note))
             except (BridgeError, PhotoCraftError) as e:
                 self.events.put(("note-error", f"Error: {e}"))
             except Exception as e:
                 self.events.put(("note-error", f"Unexpected error: {type(e).__name__}: {e}"))
+
         self.worker = threading.Thread(target=work, daemon=True)
         self.worker.start()
 
@@ -907,12 +1097,18 @@ class RunMixin:
             return
         m = self._model()
         title = req.group_name or SHORT_MODES.get(self.v_mode.get(), self.v_mode.get())
-        self._hist_run = runhistory.entry(title, m.label if m else "", settings,
-                                          llm=settings.get("prompt", "") if self._written_active() else "")   # loads back without the upsampler
+        self._hist_run = runhistory.entry(
+            title, m.label if m else "", settings, llm=settings.get("prompt", "") if self._written_active() else ""
+        )  # loads back without the upsampler
         # what "Save image" writes into the file when it saves this run's picture (user 4.12.: the prompt loads from it)
-        self._run_meta = imagemeta.make(model=self.v_model.get(), model_label=(models.SHORT.get(m.key) or m.label) if m else "",
-                                        function=self.v_mode.get(), settings=settings, llm=self._hist_run.get("llm", ""),
-                                        layout=copy.deepcopy(self._layout_get()) if self.v_mode.get() == "layout" else None)
+        self._run_meta = imagemeta.make(
+            model=self.v_model.get(),
+            model_label=(models.SHORT.get(m.key) or m.label) if m else "",
+            function=self.v_mode.get(),
+            settings=settings,
+            llm=self._hist_run.get("llm", ""),
+            layout=copy.deepcopy(self._layout_get()) if self.v_mode.get() == "layout" else None,
+        )
 
     def _history_end(self, ok: bool):
         """The run is over: a finished one goes in front of the last runs; a cancelled or failed one is left out."""
@@ -930,13 +1126,15 @@ class RunMixin:
         return rows
 
     def _history_menu(self):
-        """"History" in the ⋯ menu (the clock in the footer until 24.11. evening): the list of the last runs above the menu
+        """ "History" in the ⋯ menu (the clock in the footer until 24.11. evening): the list of the last runs above the menu
         button; with the mouse wheel and a scroll bar when it is long. Picked again while it is open, it closes."""
         old, self._history_popup = self._history_popup, None
         if old is not None and not old.closed:
             old.close()
             return
-        self._history_popup = ListPopup(self.root, self.b_menu, self._history_rows(), scale=getattr(self, "ui", 1.0), above=True)
+        self._history_popup = ListPopup(
+            self.root, self.b_menu, self._history_rows(), scale=getattr(self, "ui", 1.0), above=True
+        )
 
     def erase_history(self):
         runhistory.clear(cfgmod.HISTORY_FILE)
@@ -949,17 +1147,18 @@ class RunMixin:
         s = runhistory.settings_to_load(e)
         if keep_seed and "seed" in e.get("settings", {}):
             s["seed"] = e["settings"]["seed"]
-        s.pop("reroll_every", None)     # a run from the history brings its text back: the checkbox stays as it is (30.11.)
+        s.pop("reroll_every", None)  # a run from the history brings its text back: the checkbox stays as it is (30.11.)
         prompt, negative = str(s.pop("prompt", "")), str(s.pop("negative", ""))
         notes = self._apply_settings(s)
-        self._turbo_baseline()      # the Turbo values of the run are startup values, like a click of the switch (27.11.)
-        if str(self.t_prompt.cget("state")) == "disabled":      # Remove object: the field is empty, the text is kept aside
+        self._turbo_baseline()  # the Turbo values of the run are startup values, like a click of the switch (27.11.)
+        if str(self.t_prompt.cget("state")) == "disabled":  # Remove object: the field is empty, the text is kept aside
             self._prompt_kept = prompt
         else:
             self.t_prompt.edit_separator()
             self.t_prompt.delete("1.0", "end")
             self.t_prompt.insert("1.0", prompt)
             self.t_prompt.edit_separator()
+        self._prompt_loaded()
         self.t_neg.delete("1.0", "end")
         self.t_neg.insert("1.0", negative)
         # Sketch: the prompt the upsampler wrote runs as it is, not expanded a second time (user 10.11., way A)
@@ -983,6 +1182,7 @@ class RunMixin:
         The root's class gets the methods here."""
         try:
             from tkinterdnd2 import DND_FILES, TkinterDnD
+
             TkinterDnD._require(self.root)
             if not isinstance(self.root, TkinterDnD.DnDWrapper):
                 self.root.__class__ = type("DnDRoot", (self.root.__class__, TkinterDnD.DnDWrapper), {})
@@ -1017,6 +1217,7 @@ class RunMixin:
             paths = [Path(p) for p in self.root.tk.splitlist(event.data)]
         except Exception:
             from .refslots import parse_drop_data
+
             paths = parse_drop_data(str(getattr(event, "data", "")))
         if paths:
             x, y = getattr(event, "x_root", None), getattr(event, "y_root", None)
@@ -1024,10 +1225,14 @@ class RunMixin:
         return getattr(event, "action", "copy")
 
     def load_from_image_dialog(self):
-        """"Load from image…" in the ⋯ menu: pick a picture PxC saved."""
+        """ "Load from image…" in the ⋯ menu: pick a picture PxC saved."""
         from tkinter import filedialog
-        path = filedialog.askopenfilename(parent=self.root, title="Load settings from an image",
-                                          filetypes=[("Pictures", "*.png *.jpg *.jpeg *.webp"), ("All files", "*.*")])
+
+        path = filedialog.askopenfilename(
+            parent=self.root,
+            title="Load settings from an image",
+            filetypes=[("Pictures", "*.png *.jpg *.jpeg *.webp"), ("All files", "*.*")],
+        )
         if path:
             self.load_from_image(Path(path))
 
@@ -1053,31 +1258,45 @@ class RunMixin:
         def pick(everything: bool):
             close()
             self._meta_load(data, name, everything=everything)
-        close()                         # a second drop replaces the open question
+
+        close()  # a second drop replaces the open question
         win, body = self._small_window(LOAD_IMAGE_TITLE, close, at="settings")
         self._load_win = win
-        ttk.Label(body, text=LOAD_IMAGE_FROM.format(name=name), style="SetText.TLabel", wraplength=self._px(320),
-                  justify="left").pack(anchor="w")
+        ttk.Label(
+            body,
+            text=LOAD_IMAGE_FROM.format(name=name),
+            style="SetText.TLabel",
+            wraplength=self._px(320),
+            justify="left",
+        ).pack(anchor="w")
         row = self._button_row(body)
         full_ok = data.get("function") in savefile.AUTO_MODES or bool(data.get("settings"))
-        self.b_load_prompt = ttk.Button(row, text=LOAD_IMAGE_PROMPT, style="SetSmall.TButton", command=lambda: pick(False))
+        self.b_load_prompt = ttk.Button(
+            row, text=LOAD_IMAGE_PROMPT, style="SetSmall.TButton", command=lambda: pick(False)
+        )
         self.b_load_prompt.pack(side="left")
-        self.b_load_all = ttk.Button(row, text=LOAD_IMAGE_ALL, style="SetSmall.TButton", command=lambda: pick(True),
-                                     state="normal" if full_ok else "disabled")
+        self.b_load_all = ttk.Button(
+            row,
+            text=LOAD_IMAGE_ALL,
+            style="SetSmall.TButton",
+            command=lambda: pick(True),
+            state="normal" if full_ok else "disabled",
+        )
         self.b_load_all.pack(side="left", padx=(8, 0))
 
         def modal():
             if self._alive(win) and win is getattr(self, "_load_win", None):
                 try:
-                    win.grab_set()      # modal: PxC waits for the answer (✕ or Escape closes it)
-                except tk.TclError:     # not viewable yet (X11): once more a moment later
+                    win.grab_set()  # modal: PxC waits for the answer (✕ or Escape closes it)
+                except tk.TclError:  # not viewable yet (X11): once more a moment later
                     later(win, 200, modal)
-        later(win, 750, modal)          # after _side_visible (700 ms) at the latest the window is on screen
+
+        later(win, 750, modal)  # after _side_visible (700 ms) at the latest the window is on screen
 
     def _meta_load(self, data: dict, name: str, everything: bool):
         prompt = imagemeta.prompt_of(data)
         if not everything:
-            if str(self.t_prompt.cget("state")) == "disabled":      # Remove object: no prompt field
+            if str(self.t_prompt.cget("state")) == "disabled":  # Remove object: no prompt field
                 self._prompt_kept = prompt
             else:
                 self.t_prompt.edit_separator()
@@ -1093,11 +1312,13 @@ class RunMixin:
             self._on_model()
         is_layout = bool(data.get("layout") and data.get("function") == "layout")
         if is_layout:
-            self._layout_set(data["layout"])       # Layout to image brings its boxes back (user 4.12.)
-        self.load_history({"title": name, "settings": dict(data.get("settings") or {}), "llm": str(data.get("llm") or "")},
-                          keep_seed=True)
+            self._layout_set(data["layout"])  # Layout to image brings its boxes back (user 4.12.)
+        self.load_history(
+            {"title": name, "settings": dict(data.get("settings") or {}), "llm": str(data.get("llm") or "")},
+            keep_seed=True,
+        )
         if is_layout and self.v_mode.get() == "layout":
-            self.open_layout()          # and opens its window with them (user 9.12.: "soll sich ... das layout to image fenster öffnen")
+            self.open_layout()  # and opens its window with them (user 9.12.: "soll sich ... das layout to image fenster öffnen")
 
     # ---------- feather preview ----------
 
@@ -1109,7 +1330,7 @@ class RunMixin:
             return
         if self.worker and self.worker.is_alive():
             if getattr(self, "_fprev_on", False):
-                self._fprev_dirty = show   # a shown preview is busy: done once the worker is free (see _feather_done)
+                self._fprev_dirty = show  # a shown preview is busy: done once the worker is free (see _feather_done)
             return
         try:
             req = self._request()
@@ -1123,10 +1344,15 @@ class RunMixin:
             try:
                 msg = self.bridge.show_feather(req) if show else self.bridge.hide_feather()
                 self.events.put(("feather", (self.bridge.feather_shown, msg, False)))
+            except SelectFirst as e:  # a hint, not a fault (G127)
+                self.events.put(("feather", (self.bridge.feather_shown, str(e), False)))
             except (BridgeError, PhotoCraftError) as e:
                 self.events.put(("feather", (self.bridge.feather_shown, f"Error: {e}", True)))
             except Exception as e:
-                self.events.put(("feather", (self.bridge.feather_shown, f"Unexpected error: {type(e).__name__}: {e}", True)))
+                self.events.put(
+                    ("feather", (self.bridge.feather_shown, f"Unexpected error: {type(e).__name__}: {e}", True))
+                )
+
         self.worker = threading.Thread(target=work, daemon=True)
         self.worker.start()
 
@@ -1136,8 +1362,9 @@ class RunMixin:
             return
         if getattr(self, "_fprev_after", None):
             self.root.after_cancel(self._fprev_after)
-        self._fprev_after = self.root.after(400, lambda: (setattr(self, "_fprev_after", None),
-                                                          self.toggle_feather_preview(show=True)))
+        self._fprev_after = self.root.after(
+            400, lambda: (setattr(self, "_fprev_after", None), self.toggle_feather_preview(show=True))
+        )
 
     def _feather_done(self, shown: bool, msg: str, error: bool):
         self._fprev_on = shown
@@ -1145,7 +1372,7 @@ class RunMixin:
         if msg:
             self._status(msg, error=error)
         pending, self._fprev_dirty = getattr(self, "_fprev_dirty", None), None
-        if pending is not None and shown:    # the slider moved (show anew) or Hide was clicked while it was busy
+        if pending is not None and shown:  # the slider moved (show anew) or Hide was clicked while it was busy
             self.toggle_feather_preview(show=pending)
 
     def _same_run_undo_number(self):
@@ -1186,7 +1413,13 @@ class RunMixin:
             on = False
         try:
             if on and not b.winfo_manager():
-                b.grid(row=0, rowspan=2, column=4, sticky="nw", pady=(spacing.Keep(getattr(self, "_random_seed_pady", 0)), 0))
+                b.grid(
+                    row=0,
+                    rowspan=2,
+                    column=4,
+                    sticky="nw",
+                    pady=(spacing.Keep(getattr(self, "_random_seed_pady", 0)), 0),
+                )
             elif not on and b.winfo_manager():
                 b.grid_remove()
         except tk.TclError:
@@ -1212,7 +1445,7 @@ class RunMixin:
         on = self._something_runs()
         self._update_cut_button()
         if on == getattr(self, "_cut_locked", False):
-            return              # the slots are redrawn only when it changes
+            return  # the slots are redrawn only when it changes
         self._cut_locked = on
         try:
             self._refs_redraw()
@@ -1222,7 +1455,11 @@ class RunMixin:
     def stop(self):
         """Stop: the run, or the text model while it describes a picture (the LLM and Describe buttons, the slots' Describe);
         while a batch of the ⋯ menu is on, its picture at ComfyUI now (the next one follows, user 20.11.)."""
-        if (self.worker and self.worker.is_alive()) or getattr(self, "_describing", False) or getattr(self, "_ref_busy", None):
+        if (
+            (self.worker and self.worker.is_alive())
+            or getattr(self, "_describing", False)
+            or getattr(self, "_ref_busy", None)
+        ):
             self.bridge.cancel()
             self._status("Cancelling…")
         elif self._batch_busy():
@@ -1246,11 +1483,15 @@ class RunMixin:
         shown), a click stops; afterwards blue "Generate" again. A text model run (Describe) makes it "Stop" too; it stays
         "Stop" while a run or a text model run is still on."""
         self._cut_lock_sync()
-        if not on and (getattr(self, "_running", False) or getattr(self, "_describing", False)
-                       or getattr(self, "_ref_busy", None) or self._batch_keeps_stop()):
+        if not on and (
+            getattr(self, "_running", False)
+            or getattr(self, "_describing", False)
+            or getattr(self, "_ref_busy", None)
+            or self._batch_keeps_stop()
+        ):
             return
         if on and not self._anything_on():
-            on = False          # nothing runs any more (a late "on", e.g. after a function switch): blue Generate (Fehler 4, 1.12.)
+            on = False  # nothing runs any more (a late "on", e.g. after a function switch): blue Generate (Fehler 4, 1.12.)
         row = self._queue_row_kind() if on else ""
         if row:
             self._go_queue_row(locked=row == "locked")
@@ -1263,17 +1504,26 @@ class RunMixin:
         try:
             if on:
                 if not getattr(self, "_go_stopping", False):
-                    self._stop_armed = time.monotonic()       # the double-click guard starts when Generate turns into Stop
-                self.b_go.configure(text=GO_STOP_RUN_TEXT if batch else GO_STOP_TEXT, width=GO_WIDTH_CH, style="GoStop.TButton",
-                                    command=self._stop_click, state="normal")
+                    self._stop_armed = time.monotonic()  # the double-click guard starts when Generate turns into Stop
+                self.b_go.configure(
+                    text=GO_STOP_RUN_TEXT if batch else GO_STOP_TEXT,
+                    width=GO_WIDTH_CH,
+                    style="GoStop.TButton",
+                    command=self._stop_click,
+                    state="normal",
+                )
                 if self.w_variants.winfo_manager():
-                    self.w_variants.grid_remove()           # the variants piece is gone while a run is on (user 20.11.)
+                    self.w_variants.grid_remove()  # the variants piece is gone while a run is on (user 20.11.)
             else:
-                self.b_go.configure(text="Generate", width=GO_WIDTH_CH, style="Accent.TButton", command=self.generate, state="normal")
+                self.b_go.configure(
+                    text="Generate", width=GO_WIDTH_CH, style="Accent.TButton", command=self.generate, state="normal"
+                )
                 if not self.w_variants.winfo_manager():
                     self.w_variants.grid()
                 if not getattr(self, "_running", False):
-                    self.w_variants.configure(state=self._variants_state())       # grey in the locked queue row (user 23.11.)
+                    self.w_variants.configure(
+                        state=self._variants_state()
+                    )  # grey in the locked queue row (user 23.11.)
         except (tk.TclError, AttributeError):
             return
         tt = getattr(self, "tt_go", None)
@@ -1284,7 +1534,7 @@ class RunMixin:
         self._log_go_row()
 
     def _stop_all_shown(self) -> bool:
-        """"Stop all" in the "Add to queue" row: with a batch or variants, or when something of the window waits (A2)."""
+        """ "Stop all" in the "Add to queue" row: with a batch or variants, or when something of the window waits (A2)."""
         return bool(getattr(self, "_stop_all_wanted", False)) or self._own_waiting()
 
     def _own_waiting(self) -> bool:
@@ -1299,8 +1549,10 @@ class RunMixin:
         if getattr(self, "_running", False):
             return True
         try:
-            return any(j.get("batch_id") in bids and j.get("status") in (jobqueue.WAITING, jobqueue.PAUSED)
-                       for j in self.runner.jobs())
+            return any(
+                j.get("batch_id") in bids and j.get("status") in (jobqueue.WAITING, jobqueue.PAUSED)
+                for j in self.runner.jobs()
+            )
         except Exception:
             return False
 
@@ -1321,8 +1573,13 @@ class RunMixin:
     def _anything_on(self) -> bool:
         """Something of the window or the queue is on: its run (or its worker), a text model, a slot job, a batch."""
         try:
-            return bool(getattr(self, "_running", False) or (self.worker and self.worker.is_alive())
-                        or getattr(self, "_describing", False) or getattr(self, "_ref_busy", None) or self._batch_busy())
+            return bool(
+                getattr(self, "_running", False)
+                or (self.worker and self.worker.is_alive())
+                or getattr(self, "_describing", False)
+                or getattr(self, "_ref_busy", None)
+                or self._batch_busy()
+            )
         except Exception:
             return False
 
@@ -1340,8 +1597,14 @@ class RunMixin:
             return
         if text != getattr(self, "_go_row_logged", None):
             self._go_row_logged = text
-            jobqueue.qlog(self.bridge, "q_row", row=text.replace(" ", "_"), mode=self.v_mode.get(),
-                          running=int(bool(getattr(self, "_running", False))), busy=int(self._batch_busy()))
+            jobqueue.qlog(
+                self.bridge,
+                "q_row",
+                row=text.replace(" ", "_"),
+                mode=self.v_mode.get(),
+                running=int(bool(getattr(self, "_running", False))),
+                busy=int(self._batch_busy()),
+            )
 
     def _batch_keeps_stop(self) -> bool:
         """A batch of the ⋯ menu is still on: Generate stays "Stop run" when a Describe ends meanwhile (review 21.11.; it was
@@ -1352,12 +1615,12 @@ class RunMixin:
             return False
 
     def _show_stop_all(self, on: bool):
-        """"Stop batch" beside Generate (which says "Stop run" then); the row shares out its width anew, so it still fits
+        """ "Stop batch" beside Generate (which says "Stop run" then); the row shares out its width anew, so it still fits
         the window with Undo and Redo. Only with a batch or variants, in the "Add to queue" row too (user 25.11.)."""
         self._stop_all_wanted = bool(on)
-        self._grid_stop_all(on)          # with a batch or variants only, in the queue row too (user 25.11.)
+        self._grid_stop_all(on)  # with a batch or variants only, in the queue row too (user 25.11.)
         if getattr(self, "_go_stopping", False):
-            self._go_stop(True)          # the text follows: "Stop run" with "Stop batch", "Stop" without
+            self._go_stop(True)  # the text follows: "Stop run" with "Stop batch", "Stop" without
         self._fit_go_row()
 
     def _grid_stop_all(self, on: bool, gap: int = GO_ROW_GAP_PX):
@@ -1400,10 +1663,17 @@ class RunMixin:
         "Add to queue" and ×n grey; the status line says why when the function is picked (_go_follow)."""
         try:
             if not getattr(self, "_go_stopping", False):
-                self._stop_armed = time.monotonic()       # a double click on Generate must not queue a second run
-            text = ADD_QUEUE_SHORT if str(self.b_go.cget("text")) == ADD_QUEUE_SHORT else ADD_QUEUE_TEXT   # keeps "Queue" (_queue_text_fits)
-            self.b_go.configure(text=text, width=0 if text == ADD_QUEUE_SHORT else GO_WIDTH_CH, style="Accent.TButton", command=self.generate,
-                                state="disabled" if locked else "normal")
+                self._stop_armed = time.monotonic()  # a double click on Generate must not queue a second run
+            text = (
+                ADD_QUEUE_SHORT if str(self.b_go.cget("text")) == ADD_QUEUE_SHORT else ADD_QUEUE_TEXT
+            )  # keeps "Queue" (_queue_text_fits)
+            self.b_go.configure(
+                text=text,
+                width=0 if text == ADD_QUEUE_SHORT else GO_WIDTH_CH,
+                style="Accent.TButton",
+                command=self.generate,
+                state="disabled" if locked else "normal",
+            )
             if not self.w_variants.winfo_manager():
                 self.w_variants.grid()
             self.w_variants.configure(state="disabled" if locked else self._variants_state())
@@ -1422,13 +1692,15 @@ class RunMixin:
     def _go_follow(self):
         """Another function or model while a run is on: the row becomes "Add to queue" or "Stop" (Fill, Remove, Expand)."""
         if getattr(self, "_go_stopping", False) and not getattr(self, "_go_follow_job", None):
+
             def later():
                 self._go_follow_job = None
                 if getattr(self, "_go_stopping", False):
                     self._go_stop(True)
                     self._batch_sync_soon()
-                    if self._queue_row_kind() == "locked":     # why "Add to queue" is grey (user 23.11.)
+                    if self._queue_row_kind() == "locked":  # why "Add to queue" is grey (user 23.11.)
                         self._status(self._queue_refusal())
+
             try:
                 self._go_follow_job = self.root.after_idle(later)
             except (tk.TclError, AttributeError):
@@ -1455,34 +1727,34 @@ class RunMixin:
             side = int(self.b_go.winfo_reqheight())
             n_go, n_var = (int(w.winfo_reqwidth()) for w in (self.b_go, self.w_variants))
             p_go, p_var = (pad(w) for w in (self.b_go, self.w_variants))
-            if not self.w_variants.winfo_manager():     # hidden during a run (user 20.11.): Generate takes its room
+            if not self.w_variants.winfo_manager():  # hidden during a run (user 20.11.): Generate takes its room
                 n_var = p_var = 0
-            fixed = 0           # "Stop run" and "Stop batch" beside Generate and the variants piece, when shown
+            fixed = 0  # "Stop run" and "Stop batch" beside Generate and the variants piece, when shown
             for b in (self.b_stop_all, getattr(self, "b_stop_run", None)):
                 if b is not None and b.winfo_manager() == "grid":
                     fixed += pad(b) + int(b.winfo_reqwidth())
-        except (tk.TclError, AttributeError, ValueError, KeyError, TypeError):      # TypeError: no real Tk (the test stubs)
+        except (tk.TclError, AttributeError, ValueError, KeyError, TypeError):  # TypeError: no real Tk (the test stubs)
             return
         key = (total, side, n_go, n_var, fixed)
         if total <= 1 or key == getattr(self, "_go_row_key", None):
             return
         self._go_row_key = key
-        var = n_var + int(n_var * (VARIANTS_GROW_MAX - 1)) + p_var       # the variants column (its padding included)
-        go = max(n_go + p_go, total - var - fixed)                         # Generate takes the rest of the row (user 25.11.)
-        short = max(0, go + var + fixed - total)                           # the row is too short: Generate, then variants give back
+        var = n_var + int(n_var * (VARIANTS_GROW_MAX - 1)) + p_var  # the variants column (its padding included)
+        go = max(n_go + p_go, total - var - fixed)  # Generate takes the rest of the row (user 25.11.)
+        short = max(0, go + var + fixed - total)  # the row is too short: Generate, then variants give back
         cut = min(short, max(0, go - n_go - p_go))
         go, short = go - cut, short - cut
         give = min(short, max(0, var - n_var - p_var))
-        var, short = var - give, short - give              # short > 0: even at their natural widths the row is too short
+        var, short = var - give, short - give  # short > 0: even at their natural widths the row is too short
         if self._queue_text_fits(short):
-            return                  # the text of "Add to queue" changed: _fit_go_row runs again with the new width
+            return  # the text of "Add to queue" changed: _fit_go_row runs again with the new width
         bf.grid_columnconfigure(0, minsize=go)
         bf.grid_columnconfigure(1, minsize=var)
         bf.grid_columnconfigure(GO_COL_GAP, minsize=0)
         bf.grid_rowconfigure(0, minsize=side)
 
     def _queue_text_fits(self, short: int) -> bool:
-        """"Add to queue" where the row has room for it, else "Queue" (user 25.11.: a batch on and an Interface scale under
+        """ "Add to queue" where the row has room for it, else "Queue" (user 25.11.: a batch on and an Interface scale under
         100 %); back to the long text once it fits again. True when the text changed."""
         if not getattr(self, "_go_queueing", False):
             return False
@@ -1494,6 +1766,7 @@ class RunMixin:
                 new = ADD_QUEUE_SHORT
             elif now == ADD_QUEUE_SHORT:
                 from tkinter import font as tkfont
+
                 f = tkfont.Font(root=self.root, font=ttk.Style(self.root).lookup(str(self.b_go.cget("style")), "font"))
                 more = f.measure(ADD_QUEUE_TEXT) - f.measure(ADD_QUEUE_SHORT)
                 new = ADD_QUEUE_TEXT if self._go_room() >= more else ADD_QUEUE_SHORT
@@ -1505,15 +1778,21 @@ class RunMixin:
         except (tk.TclError, AttributeError, TypeError):
             return False
         self._go_row_key = None
-        self.root.after_idle(self._fit_go_row)      # Tk knows the new width of Generate only after an idle round
+        self.root.after_idle(self._fit_go_row)  # Tk knows the new width of Generate only after an idle round
         return True
 
     def _go_room(self) -> int:
         """The px Generate could still grow by in the row: the room after its last button, and what Generate is wider
         than "Queue" needs (it takes the rest of the row since 25.11.)."""
         try:
-            last = max((w for w in (self.b_go, self.w_variants, getattr(self, "b_stop_run", None), self.b_stop_all)
-                        if w is not None and w.winfo_manager() == "grid"), key=lambda w: w.winfo_x())
+            last = max(
+                (
+                    w
+                    for w in (self.b_go, self.w_variants, getattr(self, "b_stop_run", None), self.b_stop_all)
+                    if w is not None and w.winfo_manager() == "grid"
+                ),
+                key=lambda w: w.winfo_x(),
+            )
             room = int(self.f_go.winfo_width()) - (int(last.winfo_x()) + int(last.winfo_width()))
             return room + max(0, int(self.b_go.winfo_width()) - int(self.b_go.winfo_reqwidth()))
         except (tk.TclError, AttributeError, ValueError):
@@ -1562,7 +1841,10 @@ class RunMixin:
             pass
         # the tooltip names the lock during a run, like the scissors (user 25.11.)
         extra = "\n\n" + CUT_NOT_IN_RUN if self._history_locked() else ""
-        for tt, base in ((getattr(self, "tt_undo", None), HISTORY_UNDO_TIP), (getattr(self, "tt_redo", None), HISTORY_REDO_TIP)):
+        for tt, base in (
+            (getattr(self, "tt_undo", None), HISTORY_UNDO_TIP),
+            (getattr(self, "tt_redo", None), HISTORY_REDO_TIP),
+        ):
             if tt is not None:
                 tt.text = base + extra
 
@@ -1596,12 +1878,12 @@ class RunMixin:
             return str(job["batch_id"])
         try:
             for j in self.runner.jobs():
-                if j.get("status") == "waiting" and j.get("batch_id"):
+                if j.get("status") == jobqueue.WAITING and j.get("batch_id"):
                     return str(j["batch_id"])
         except Exception:
             pass
         for b in self.runner.batches():
-            if b.get("state") not in ("done", "cancelled"):
+            if b.get("state") not in (jobqueue.B_DONE, jobqueue.B_CANCELLED):
                 return str(b["id"])
         return ""
 
@@ -1613,7 +1895,7 @@ class RunMixin:
             self.root.after(100, self._poll)
 
     def _poll_events(self):
-        frame = None                # the newest live preview frame of this round (older ones are skipped)
+        frame = None  # the newest live preview frame of this round (older ones are skipped)
         try:
             while True:
                 kind, data = self.events.get_nowait()
@@ -1634,33 +1916,37 @@ class RunMixin:
                     self._status(data, error=(kind == "note-error"))
                     self._history_busy = False
                     self._sync_history_buttons()
-                    self._batch_sync()          # a batch that started meanwhile keeps Undo and Redo grey
+                    self._batch_sync()  # a batch that started meanwhile keeps Undo and Redo grey
                 elif kind == "done":
                     frame = None
-                    self._hide_preview()            # the result is in PhotoCraft now (user 29.10., option A)
-                    same = data == SAME_RUN         # G30: the same as the last run, nothing ran (a hint, not an error)
+                    self._hide_preview()  # the result is in PhotoCraft now (user 29.10., option A)
+                    same = data == SAME_RUN  # G30: the same as the last run, nothing ran (a hint, not an error)
                     ok = not same and not data.startswith(("Error", "Cancel", "Unexpected"))
-                    self._reset_progress(done=ok, text=data if ok else "")      # the success line sits above the bar, nothing below it
+                    self._reset_progress(
+                        done=ok, text=data if ok else ""
+                    )  # the success line sits above the bar, nothing below it
                     self._status("" if ok else data, error=data.startswith(("Error", "Unexpected")))
                     if same:
                         self._same_run_undo_number()
                     if ok and getattr(self, "_other_pc", False):
                         self._status(self.OTHER_PC_HINT, error=True)
                     self._running = False
-                    self._queue_note_own_done(data)    # the run stays in the queue window as Done / Cancelled (user 23.11.)
+                    self._queue_note_own_done(
+                        data
+                    )  # the run stays in the queue window as Done / Cancelled (user 23.11.)
                     self.w_variants.configure(state=self._variants_state())
                     if ok and getattr(self, "_run_req_mode", "") != "upscale":
                         # Upscale stays out of Undo / Redo (user 24.11.: "upscale sollte aus redo/undo ausgenommen werden"):
                         # its new document has nothing to undo, and the steps of before keep their state
-                        self._last_step = None      # a new result: Undo is the blue one again (decision 2a, 18.11.)
+                        self._last_step = None  # a new result: Undo is the blue one again (decision 2a, 18.11.)
                         self._undo_new_run(getattr(self, "_run_req_mode", ""), getattr(self, "_run_placed", None))
                     self._sync_history_buttons()
                     self._show_stop_all(False)
                     self._go_stop(False)
                     self._history_end(ok)
                     self._ahead_stop()
-                    self._batch_sync()          # a batch that waited for this run keeps Generate grey
-                elif kind == "choose":        # Fill / Remove with ×n: the variant window (user 5.12.)
+                    self._batch_sync()  # a batch that waited for this run keeps Generate grey
+                elif kind == "choose":  # Fill / Remove with ×n: the variant window (user 5.12.)
                     self._choice_mode, self._choice_doc = data["mode"], data["doc"]
                     self._choice_open(data["n"])
                 elif kind == "choice-shown":
@@ -1677,7 +1963,9 @@ class RunMixin:
                     self._last_result = data
                     self._last_meta = getattr(self, "_run_meta", None)
                 elif kind == "vgl":
-                    self._last_vgl = str(data or "")      # not shown in the window; the copy button next to the LLM checkbox takes it
+                    self._last_vgl = str(
+                        data or ""
+                    )  # not shown in the window; the copy button next to the LLM checkbox takes it
                     self._sync_copy()
                     if getattr(self, "_hist_run", None):
                         self._hist_run["llm"] = self._last_vgl.strip()
@@ -1704,7 +1992,7 @@ class RunMixin:
                 elif kind == "feather":
                     self._feather_done(*data)
                 elif kind.startswith(("queue-", "batch-", "gen-")):
-                    self._batch_event(kind, data)       # the batch queue and the hint at the bar (gui_batch.py)
+                    self._batch_event(kind, data)  # the batch queue and the hint at the bar (gui_batch.py)
         except queue.Empty:
             pass
         if frame is not None and self._preview_wanted():
@@ -1730,12 +2018,15 @@ class RunMixin:
         except (tk.TclError, TypeError, ValueError):
             w = self._px(MIN_W - 20)
         from PIL import ImageOps
+
         try:
             screen_h = int(self.root.winfo_screenheight())
         except (tk.TclError, TypeError, ValueError):
             screen_h = 1080
         shown = ImageOps.contain(im, (w, max(1, min(self._px(PREVIEW_MAX_H), round(screen_h * 0.245)))))
-        self._preview_photo = icons.photo(self.root, None, "", 0, image=shown)     # Tk drops an image Python no longer holds
+        self._preview_photo = icons.photo(
+            self.root, None, "", 0, image=shown
+        )  # Tk drops an image Python no longer holds
         self.lbl_preview.configure(image=self._preview_photo)
         if not self.f_preview.winfo_manager():
             self.f_preview.pack(fill="x", padx=10, pady=(6, 0), before=self.f_status)
@@ -1743,7 +2034,7 @@ class RunMixin:
 
     def _hide_preview(self):
         self.lbl_preview.configure(image="")
-        self._preview_photo = None          # also when minimised (the frame is not packed then): nothing old comes back
+        self._preview_photo = None  # also when minimised (the frame is not packed then): nothing old comes back
         if self.f_preview.winfo_manager():
             self.f_preview.pack_forget()
             self._fit_height()
@@ -1753,7 +2044,7 @@ class RunMixin:
         self.pb.configure(value=self._bar_value)
         self._mini_bar_sync()
         full = (text or "Done") if done else ""
-        word, rest = (full[:4], full[4:]) if full.startswith("Done") else (full, "")      # only the word "Done" is green
+        word, rest = (full[:4], full[4:]) if full.startswith("Done") else (full, "")  # only the word "Done" is green
         self.v_pl.set(word)
         self._set_rest(rest)
         self._pl_style("Done.TLabel" if done else "Muted.TLabel")
@@ -1806,7 +2097,7 @@ class RunMixin:
             return ""
         try:
             v = self._variant()
-        except Exception:      # noqa: BLE001  no inventory yet
+        except Exception:  # noqa: BLE001  no inventory yet
             v = None
         word = v.chip_word if (v is not None and v.chip_word) else m.chip_word
         return f"{m.label} {word}" if word else m.label
@@ -1820,7 +2111,7 @@ class RunMixin:
             label = getattr(self, "_queue_label", None) if getattr(self, "_batch_shown", None) else None
         if not label:
             label = self._model_label()
-        if label == models.SDXL.label:      # G65 (user 9.12.): "Your models is generating" is wrong English
+        if label == models.SDXL.label:  # G65 (user 9.12.): "Your models is generating" is wrong English
             return "The model is generating"
         return f"{label} is generating" if label else "Generating"
 
@@ -1840,9 +2131,15 @@ class RunMixin:
             text = "Placing the result"
         else:
             text = "Preparing"
-        self._pl_args = (fraction, msg, phase, phase_fraction, elapsed)     # the hint below can change on its own (gui_batch.py)
+        self._pl_args = (
+            fraction,
+            msg,
+            phase,
+            phase_fraction,
+            elapsed,
+        )  # the hint below can change on its own (gui_batch.py)
         hint = getattr(self, "_progress_hint", None)
-        text += hint() if hint else ""      # " · Batch 3 of 12 · ~4 min", " · 2 jobs of others ahead"
+        text += hint() if hint else ""  # " · Batch 3 of 12 · ~4 min", " · 2 jobs of others ahead"
         if self.v_pl.get() != text:
             self.v_pl.set(text)
             self._show_pl_line()

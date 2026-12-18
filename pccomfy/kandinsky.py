@@ -14,31 +14,40 @@ nothing is ever downloaded in the background.
 
 Plain data and small helpers (no Tk, no import of manifest: that one reads this file).
 """
+
 from __future__ import annotations
 
 import re
 from pathlib import Path
 
 KEY = "kandinsky"
-LABEL = "Kandinsky ImageSR"          # without "2.0": with it the name is wider than the model chip
+LABEL = "Kandinsky ImageSR"  # without "2.0": with it the name is wider than the model chip
 # nightly: the Manager's release 0.1.2 (1.12.) is older than the W4A8 support (2.12.), a user ran into it on 16.12.
 PACK = ("kandinsky-imagesr (version nightly)", "https://github.com/kandinskylab/kandinsky-image-sr")
 
 LOADER, UPSCALER = "LoadKandinskyImageSR", "KandinskyImageSRUpscale"
-IN_BUNDLE, IN_WEIGHTS = "model", "transformer_weights"          # the loader's inputs
-IN_SCALE, IN_CREATIVITY = "scale", "creativity"                 # the upscaler's inputs ("x1", "x2", "x4" / 0 to 8)
+IN_BUNDLE, IN_WEIGHTS = "model", "transformer_weights"  # the loader's inputs
+IN_SCALE, IN_CREATIVITY = "scale", "creativity"  # the upscaler's inputs ("x1", "x2", "x4" / 0 to 8)
 
 INT8 = "Kandinsky-ImageSR-2.0-INT8-ConvRot.safetensors"
 W4A8 = "Kandinsky-ImageSR-2.0-W4A8-ConvRot.safetensors"
 # The standard file is W4A8 (user 15.12., after K1, K2 and K2b): as good as INT8 (14 against 15 of 22 clean), about twice as fast on
 # 8 GB (docs/tests/kandinsky-sr-ergebnis.md). To switch: this one line, then tools/update_readme_downloads.py.
 STANDARD = W4A8
-OTHER = W4A8 if STANDARD == INT8 else INT8                      # counts as the standard file when that one is missing (variants.py)
+OTHER = W4A8 if STANDARD == INT8 else INT8  # counts as the standard file when that one is missing (variants.py)
 
-BUNDLE = "kandinsky-sr-bundle"                                  # the folder in ComfyUI's models folder
-BUNDLE_FILES = ("model_index.json", "transformer\\config.json", "vae\\config.json", "vae\\diffusion_pytorch_model.safetensors")
+BUNDLE = "kandinsky-sr-bundle"  # the folder in ComfyUI's models folder
+BUNDLE_FILES = (
+    "model_index.json",
+    "transformer\\config.json",
+    "vae\\config.json",
+    "vae\\diffusion_pytorch_model.safetensors",
+)
 
-SETTINGS_FILES = tuple(n for n in BUNDLE_FILES if n.endswith(".json"))      # one row with one button in the settings (user 15.12.)
+VAE = BUNDLE_FILES[-1]  # the FLUX.1 VAE: fluxvae.py makes it from an ae.safetensors that is there already
+SETTINGS_FILES = tuple(
+    n for n in BUNDLE_FILES if n.endswith(".json")
+)  # one row with one button in the settings (user 15.12.)
 
 # All four factors (user 15.12. late: "bitte alle aktivieren"). The node knows x1, x2 and x4; 1.5x is x2 and 3x is x4, scaled down
 # afterwards (fit_result). Only 2x is rated. The 4x run of K1 that "hung" on 8 GB was most likely only slow: a 1 MP picture
@@ -46,9 +55,9 @@ SETTINGS_FILES = tuple(n for n in BUNDLE_FILES if n.endswith(".json"))      # on
 SCALES = (1.5, 2.0, 3.0, 4.0)
 SCALE_START = 2.0
 NATIVE = (1, 2, 4)
-CREATIVITY_MIN, CREATIVITY_MAX, CREATIVITY_START = 0, 8, 8      # start 8: user 15.12., K2b 6 of 6 clean
+CREATIVITY_MIN, CREATIVITY_MAX, CREATIVITY_START = 0, 8, 8  # start 8: user 15.12., K2b 6 of 6 clean
 
-FAR_NOTE = f"Also needs the folder models/{BUNDLE} on ComfyUI's computer. PxC cannot check it from here."      # settings
+FAR_NOTE = f"Also needs the folder models/{BUNDLE} on ComfyUI's computer. PxC cannot check it from here."  # settings
 
 
 def scale_error() -> str:
@@ -68,9 +77,11 @@ def explain(error: str) -> str:
     text = str(error or "")
     if m := re.search(r"Kandinsky ImageSR requires Diffusers (\S+) or newer \(found ([^)]+)\)", text):
         return f"{LABEL} needs diffusers {m[1]} or newer in ComfyUI's Python; installed is {m[2]}."
-    if "INT8 ConvRot tensor names do not match" in text:     # only a pack without W4A8 words it like this
-        return (f"{LABEL}: the node pack is too old for this model file. In ComfyUI Manager, switch kandinsky-imagesr "
-                "to version nightly, then restart ComfyUI.")
+    if "INT8 ConvRot tensor names do not match" in text:  # only a pack without W4A8 words it like this
+        return (
+            f"{LABEL}: the node pack is too old for this model file. In ComfyUI Manager, switch kandinsky-imagesr "
+            "to version nightly, then restart ComfyUI."
+        )
     if "ImageSR ConvRot requires comfy-kitchen" in text:
         return f"{LABEL} needs comfy-kitchen in ComfyUI's Python; it is not installed."
     if BUNDLE in text and re.search(r"valid repo id|Repo id must|no file named|not appear to have a file", text):
@@ -86,6 +97,7 @@ def clamp_creativity(value) -> int:
 
 
 # ---------- the graph ----------
+
 
 def in_graph(graph: dict) -> bool:
     return any(isinstance(n, dict) and n.get("class_type") == UPSCALER for n in (graph or {}).values())
@@ -120,8 +132,11 @@ def fit_result(graph: dict, extra: dict) -> None:
             for key, v in n.get("inputs", {}).items():
                 if v == [nid, 0]:
                     n["inputs"][key] = [new, 0]
-        graph[new] = {"class_type": "ImageScaleBy", "_meta": {"title": "Down to the chosen factor"},
-                      "inputs": {"image": [nid, 0], "upscale_method": "lanczos", "scale_by": by}}
+        graph[new] = {
+            "class_type": "ImageScaleBy",
+            "_meta": {"title": "Down to the chosen factor"},
+            "inputs": {"image": [nid, 0], "upscale_method": "lanczos", "scale_by": by},
+        }
 
 
 def _absolute(path) -> bool:
@@ -145,7 +160,9 @@ def fill_paths(node: dict, weights: str | None, folders: list[str], far: dict | 
         return True
     bundle = bundle_dir(folders)
     if bundle is None or len(bundle_files(bundle)) != len(BUNDLE_FILES):
-        raise FileNotFoundError(f"{LABEL}: the folder models/{BUNDLE} is missing or not complete. Download it in the settings (gear).")
+        raise FileNotFoundError(
+            f"{LABEL}: the folder models/{BUNDLE} is missing or not complete. Download it in the settings (gear)."
+        )
     file = next((p for d in folders if weights and (p := Path(d) / weights.replace("\\", "/")).is_file()), None)
     if file is None:
         raise FileNotFoundError(f"{LABEL}: {weights or STANDARD} was not found in ComfyUI's models folder.")
@@ -154,6 +171,7 @@ def fill_paths(node: dict, weights: str | None, folders: list[str], far: dict | 
 
 
 # ---------- the folders ----------
+
 
 def bundle_files(folder: Path) -> list[str]:
     """The files of the bundle that are in `folder`, by their manifest names."""

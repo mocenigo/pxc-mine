@@ -14,13 +14,15 @@ from .testguard import dead_port_fails_fast, isolate_home
 
 if sys.version_info >= (3, 11):
     import tomllib
-else:      # Ubuntu 22.04 and Mint 21 ship Python 3.10: tomli is the same reader (setup-linux.sh installs it)
+else:  # Ubuntu 22.04 and Mint 21 ship Python 3.10: tomli is the same reader (setup-linux.sh installs it)
     import tomli as tomllib
 
 _ROOT = Path(__file__).resolve().parent.parent
 
 
-PORTABLE_MARKER = "portable.txt"    # the portable ZIP ships it next to pxc.pyw (docs/plan/portable.md, user 26.11.: marker file)
+PORTABLE_MARKER = (
+    "portable.txt"  # the portable ZIP ships it next to pxc.pyw (docs/plan/portable.md, user 26.11.: marker file)
+)
 
 
 def is_portable(root: Path = _ROOT) -> bool:
@@ -44,7 +46,9 @@ def _config_dir(root: Path = _ROOT, windows: bool = IS_WINDOWS) -> Path:
 def _exchange_dir(config_dir: Path, root: Path = _ROOT, windows: bool = IS_WINDOWS) -> Path:
     if windows or is_portable(root):
         return Path(config_dir) / "exchange"
-    return Path("~/.cache/pccomfy/exchange").expanduser()     # a "~" left in it made a folder "~" in the working directory (Linux VM 4.11.)
+    return Path(
+        "~/.cache/pccomfy/exchange"
+    ).expanduser()  # a "~" left in it made a folder "~" in the working directory (Linux VM 4.11.)
 
 
 CONFIG_DIR = _config_dir()
@@ -54,8 +58,10 @@ WORKFLOWS_DIR = _ROOT / "workflows"
 EXCHANGE_DIR = _exchange_dir(CONFIG_DIR)
 CONFIG_FILE = CONFIG_DIR / "config.toml"
 STATE_FILE = CONFIG_DIR / "state.json"
-SETTINGS_FILE = CONFIG_DIR / "settings.json"     # what the settings overlay and the tab menu save (model map, favourites ...)
-HISTORY_FILE = CONFIG_DIR / "history.json"       # the last 20 runs (the clock in the header, history.py)
+SETTINGS_FILE = (
+    CONFIG_DIR / "settings.json"
+)  # what the settings overlay and the tab menu save (model map, favourites ...)
+HISTORY_FILE = CONFIG_DIR / "history.json"  # the last 20 runs (the clock in the header, history.py)
 
 
 def effective_workflows_dir(configured) -> tuple[Path, str]:
@@ -71,15 +77,18 @@ def effective_workflows_dir(configured) -> tuple[Path, str]:
     except OSError:
         return p, ""
     if shipped and not (shipped & have):
-        return WORKFLOWS_DIR, (f"The workflows folder in config.toml ({p}) has none of PxC's workflows, so PxC's own "
-                               f"folder is used. Remove workflows_dir from {CONFIG_FILE} to hide this note.")
+        return WORKFLOWS_DIR, (
+            f"The workflows folder in config.toml ({p}) has none of PxC's workflows, so PxC's own "
+            f"folder is used. Remove workflows_dir from {CONFIG_FILE} to hide this note."
+        )
     return p, ""
+
 
 DEFAULTS = {
     "photocraft": {
         "host": "127.0.0.1",
         "port": 7878,
-        "exe": "",           # photocraft.exe / the binary / the .app; used when PxC starts without --photocraft (Start PxC.bat, pxc.sh)
+        "exe": "",  # photocraft.exe / the binary / the .app; used when PxC starts without --photocraft (Start PxC.bat, pxc.sh)
         "token_file": str(CONFIG_DIR / "photocraft.token"),
         "exchange_dir": str(EXCHANGE_DIR),
         "headless": False,
@@ -113,7 +122,7 @@ def _merge(base: dict, over: dict) -> dict:
     return out
 
 
-CONTROL_PORT_KEY = "control_port"     # settings.json: the port PxC chose when the default one could not be used (launcher)
+CONTROL_PORT_KEY = "control_port"  # settings.json: the port PxC chose when the default one could not be used (launcher)
 
 
 def load(path: str | Path | None = None) -> dict:
@@ -145,7 +154,7 @@ def load_state() -> dict:
         return {}
 
 
-_WRITE_ERROR = ""       # the last failed write of a config file ("<file>: <reason>"), "" while all went well
+_WRITE_ERROR = ""  # the last failed write of a config file ("<file>: <reason>"), "" while all went well
 
 
 def write_error() -> str:
@@ -175,7 +184,7 @@ def save_state(state: dict) -> None:
 
 # ---------- settings of the settings overlay (data/settings.json, separate from the window state) ----------
 
-_JSON_CACHE: dict[str, tuple[int, int, str]] = {}      # path -> (mtime_ns, size, text) of a config file
+_JSON_CACHE: dict[str, tuple[int, int, str]] = {}  # path -> (mtime_ns, size, text) of a config file
 
 
 def _remember(path: Path, text: str) -> None:
@@ -215,6 +224,7 @@ def check_version() -> str:
     stamps the running one in and returns the sentence for the status line ("" when there is nothing to say). A folder that
     cannot be written says so here (it would otherwise lose every setting without a word)."""
     from . import appinfo
+
     s = load_settings()
     had = SETTINGS_FILE.exists() or STATE_FILE.exists()
     _kind, text = appinfo.version_change(s.get("_version"), APP_VERSION, had)
@@ -263,6 +273,7 @@ def set_model_map(m: dict) -> None:
 
 
 # Saved page settings: "Save settings" at the bottom of the Advanced settings (user 25.11.; before: the right-click menu on a model chip).
+
 
 def saved_page(model: str, mode: str) -> dict:
     """The settings the user saved for this model and function ({} = none); they replace the starting settings."""

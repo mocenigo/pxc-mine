@@ -5,41 +5,48 @@ installation, no admin rights); it must run before Tk asks for its first font. W
 missing file), the window keeps Segoe UI. On Linux the files go into the process's own fontconfig; that needs a Tk with Xft
 (the Python of the distribution, python3-tk; the Tk inside uv's standalone Python has only X core fonts and shows "fixed").
 On macOS Core Text registers them for the process (docs/plan/mac.md M2); without them the window uses Helvetica.
+The icon fonts (ICON_FILES, built by tools/build_icon_font.py) are added the same way; without them the icons stay
+pictures (docs/plan/mac-icons.md).
 """
+
 from __future__ import annotations
 
 import os
 from pathlib import Path
 
+from . import icons
 from .hostos import IS_LINUX, IS_MAC, IS_WINDOWS
 
 DIR = Path(__file__).resolve().parent / "assets" / "fonts"
-FILES = ("Inter-Regular.ttf", "Inter-SemiBold.ttf")    # family "Inter" and "Inter SemiBold" (our bold)
+FILES = ("Inter-Regular.ttf", "Inter-SemiBold.ttf")  # family "Inter" and "Inter SemiBold" (our bold)
+ICON_FILES = (icons.ICON_FILE, *(icons.text_icon_file(s) for s in icons.TEXT_ICON_SCALES))
 FR_PRIVATE = 0x10
 
 
-def _load_fontconfig() -> bool:
+def _load_fontconfig(files: tuple[str, ...]) -> bool:
     """Linux: add the files to this process's own fontconfig (FcConfigAppFontAddFile), the counterpart of FR_PRIVATE: nothing is
     installed and no other program sees them. Tk draws through Xft, which asks fontconfig."""
     try:
         import ctypes
         import ctypes.util
+
         lib = ctypes.CDLL(ctypes.util.find_library("fontconfig") or "libfontconfig.so.1")
         add = lib.FcConfigAppFontAddFile
         add.argtypes = (ctypes.c_void_p, ctypes.c_char_p)
         add.restype = ctypes.c_int
-        return all((DIR / f).exists() and add(None, str(DIR / f).encode()) for f in FILES)
+        return all((DIR / f).exists() and add(None, str(DIR / f).encode()) for f in files)
     except Exception:
         return False
 
 
-def _load_coretext() -> bool:
+def _load_coretext(files: tuple[str, ...]) -> bool:
     """macOS: register the files for this process only (CTFontManagerRegisterFontsForURL, scope "process"), the counterpart of
     FR_PRIVATE: nothing is installed. Tk on macOS draws with Core Text and finds the family by name (M2, 3.12.; untested on a
     real Mac)."""
     try:
         import ctypes
         import ctypes.util
+
         cf = ctypes.CDLL(ctypes.util.find_library("CoreFoundation"))
         ct = ctypes.CDLL(ctypes.util.find_library("CoreText"))
         make_url = cf.CFURLCreateFromFileSystemRepresentation
@@ -50,30 +57,46 @@ def _load_coretext() -> bool:
         register.restype = ctypes.c_bool
         cf.CFRelease.argtypes = (ctypes.c_void_p,)
         ok = True
-        for f in FILES:
+        for f in files:
             path = str(DIR / f).encode()
             url = make_url(None, path, len(path), False) if (DIR / f).exists() else None
             if not url:
                 return False
-            ok = bool(register(url, 1, None)) and ok          # 1 = kCTFontManagerScopeProcess
+            ok = bool(register(url, 1, None)) and ok  # 1 = kCTFontManagerScopeProcess
             cf.CFRelease(url)
         return ok
     except Exception:
         return False
 
 
-def load() -> bool:
-    """Add the Inter files for this process; True when all of them were added."""
-    if os.environ.get("PCCOMFY_NO_INTER") or not (IS_WINDOWS or IS_LINUX or IS_MAC):
-        return False
+def _add(files: tuple[str, ...]) -> bool:
+    """Add the font files for this process; True when all of them were added."""
     if IS_LINUX:
-        return _load_fontconfig()
+        return _load_fontconfig(files)
     if IS_MAC:
-        return _load_coretext()
+        return _load_coretext(files)
+    if not IS_WINDOWS:
+        return False
     try:
         import ctypes
+
         add = ctypes.windll.gdi32.AddFontResourceExW
         add.argtypes = (ctypes.c_wchar_p, ctypes.c_uint, ctypes.c_void_p)
-        return all((DIR / f).exists() and add(str(DIR / f), FR_PRIVATE, None) > 0 for f in FILES)
+        return all((DIR / f).exists() and add(str(DIR / f), FR_PRIVATE, None) > 0 for f in files)
     except Exception:
         return False
+
+
+def load() -> bool:
+    """Add the Inter files for this process; True when all of them were added."""
+    if os.environ.get("PCCOMFY_NO_INTER"):
+        return False
+    return _add(FILES)
+
+
+def load_icons() -> bool:
+    """Add the icon fonts for this process; True when all of them were added. Whether Tk really finds them is
+    checked once the window exists (gui_theme.icon_fonts_ready): a Tk without Xft on Linux sees only X core fonts."""
+    if os.environ.get("PCCOMFY_NO_ICON_FONT"):
+        return False
+    return _add(ICON_FILES)

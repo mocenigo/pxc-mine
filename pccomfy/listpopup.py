@@ -3,28 +3,58 @@ scroll bar move through a long list (the clock in the header, user 30.10.; a tk.
 
 Rows are (text, command, kind) with kind "item", "action" (the first row, "Erase history": muted, a line below it) or
 "disabled" (a note). Escape, a click on a row and a click elsewhere in the window close it."""
+
 from __future__ import annotations
 
 import tkinter as tk
 from collections.abc import Callable
 
 from . import hostos
-from .gui_common import (ACCENT, DISABLED, FG, MUTED, ON_ACCENT, PANEL, ThinScrollbar, bind_wheel, focus_back, focus_owner, font,
-                         holds_focus, wheel_up)
-from .popmenu import BORDER, MARGIN, MARGIN_X, PAD_X, PAD_Y, SEP_COLOR, SEP_GAP   # the look of the menus: same border, margin, rows
+from .gui_common import (
+    ACCENT,
+    DISABLED,
+    FG,
+    MUTED,
+    ON_ACCENT,
+    PANEL,
+    ThinScrollbar,
+    bind_wheel,
+    focus_back,
+    focus_owner,
+    font,
+    holds_focus,
+    wheel_up,
+)
+from .popmenu import (
+    BORDER,
+    MARGIN,
+    MARGIN_X,
+    PAD_X,
+    PAD_Y,
+    SEP_COLOR,
+    SEP_GAP,
+)  # the look of the menus: same border, margin, rows
 
-MAX_ROWS = 10       # rows shown before the list scrolls
+MAX_ROWS = 10  # rows shown before the list scrolls
 
 
 class ListPopup:
-    def __init__(self, root, anchor, rows: list[tuple[str, Callable | None, str]], scale: float = 1.0, max_rows: int = MAX_ROWS, above: bool = False):
+    def __init__(
+        self,
+        root,
+        anchor,
+        rows: list[tuple[str, Callable | None, str]],
+        scale: float = 1.0,
+        max_rows: int = MAX_ROWS,
+        above: bool = False,
+    ):
         self.root, self.top, self.closed = root, None, False
-        self._back = focus_owner(root, anchor.winfo_toplevel())      # gets the keys back when the list closes
+        self._back = focus_owner(root, anchor.winfo_toplevel())  # gets the keys back when the list closes
         px = lambda n: round(n * scale)  # noqa: E731
         top = self.top = tk.Toplevel(root, **hostos.TOP_KW)
         top.wm_overrideredirect(True)
         top.configure(bg=PANEL, highlightthickness=1, highlightbackground=BORDER)
-        body = tk.Frame(top, bg=PANEL)          # the empty margin between the border and the rows
+        body = tk.Frame(top, bg=PANEL)  # the empty margin between the border and the rows
         body.pack(fill="both", expand=True, padx=px(MARGIN_X), pady=px(MARGIN))
         cv = tk.Canvas(body, bg=PANEL, highlightthickness=0, bd=0)
         bar = ThinScrollbar(body, cv, px(6), PANEL, auto=True)
@@ -33,8 +63,17 @@ class ListPopup:
         cv.create_window(0, 0, window=inner, anchor="nw")
         self.rows = []
         for text, command, kind in rows:
-            lb = tk.Label(inner, text=text, anchor="w", bg=PANEL, fg=DISABLED if kind == "disabled" else MUTED if kind == "action" else FG,
-                          font=font(9), padx=px(PAD_X), pady=px(PAD_Y), cursor="arrow" if kind == "disabled" else "hand2")
+            lb = tk.Label(
+                inner,
+                text=text,
+                anchor="w",
+                bg=PANEL,
+                fg=DISABLED if kind == "disabled" else MUTED if kind == "action" else FG,
+                font=font(9),
+                padx=px(PAD_X),
+                pady=px(PAD_Y),
+                cursor="arrow" if kind == "disabled" else "hand2",
+            )
             lb.pack(fill="x")
             self.rows.append(lb)
             if kind != "disabled":
@@ -52,9 +91,9 @@ class ListPopup:
         view_h = min(h, row_h * max_rows + sep_h)
         cv.configure(width=w, height=view_h, scrollregion=(0, 0, w, h))
         x, y = anchor.winfo_rootx(), anchor.winfo_rooty() + anchor.winfo_height()
-        if above:                             # the anchor is at the bottom of its window: the list opens upwards
+        if above:  # the anchor is at the bottom of its window: the list opens upwards
             y = max(0, anchor.winfo_rooty() - view_h - 2)
-        try:                                  # inside the screen: a list at the right edge opens to the left of its button
+        try:  # inside the screen: a list at the right edge opens to the left of its button
             right = root.winfo_vrootx() + root.winfo_vrootwidth()
             x = max(root.winfo_vrootx(), min(x, right - w - px(14)))
         except (tk.TclError, TypeError):

@@ -15,6 +15,7 @@ macOS (docs/plan/mac.md M1, 29.11., untested on a real Mac): PhotoCraft is an ap
 the binary in `Contents/MacOS` is started with the same arguments. No shortcut command there: `setup-mac.sh` and
 `PxC.command` (double-click in Finder) start it.
 """
+
 from __future__ import annotations
 
 import os
@@ -35,6 +36,7 @@ SCRIPT = ROOT / "pxc.pyw"
 
 
 # ---------- helpers (from autostart.py, removed 16.11.: the start goes only through the shortcut, user's choice) ----------
+
 
 def port_open(host: str, port: int, timeout: float = 0.5) -> bool:
     try:
@@ -82,11 +84,13 @@ def _python_txt() -> str:
         return raw.decode("utf-8-sig").strip()
     except UnicodeDecodeError:
         return raw.decode("oem" if sys.platform == "win32" else "latin-1", errors="replace").strip()
+
+
 NAME = APP_NAME
-LEGACY_SHORTCUT = "PhotoCraft AI.lnk"          # the shortcut of older versions, removed when the new one is made
-LEGACY_DESKTOP = "photocraft-ai.desktop"      # the menu entry of older versions, same
+LEGACY_SHORTCUT = "PhotoCraft AI.lnk"  # the shortcut of older versions, removed when the new one is made
+LEGACY_DESKTOP = "photocraft-ai.desktop"  # the menu entry of older versions, same
 DESKTOP_FILE = "pxc.desktop"
-WAIT_S = 30.0       # as the .bat: 150 tries of 0.2 s
+WAIT_S = 30.0  # as the .bat: 150 tries of 0.2 s
 
 
 class LaunchError(Exception):
@@ -98,7 +102,7 @@ def exe_name() -> str:
 
 
 FLATPAK_ID = "ai.storyteller.photocraft"
-FLATPAK_PREFIX = "flatpak:"       # "path" of a Flatpak install: `flatpak:ai.storyteller.photocraft` (Linux only)
+FLATPAK_PREFIX = "flatpak:"  # "path" of a Flatpak install: `flatpak:ai.storyteller.photocraft` (Linux only)
 
 
 def is_flatpak(exe: str) -> bool:
@@ -111,26 +115,45 @@ def photocraft_args(exe: str, cfg: dict) -> list[str]:
     Documents, so the folders of the token file and the exchange are opened for this one run (PhotoCraft docs: it
     creates a missing token file itself, but only where it may write)."""
     pcc = cfg["photocraft"]
-    xch = str(Path(pcc["exchange_dir"]).expanduser())       # Linux: "~/.cache/..." (no shell here, PhotoCraft would take "~" literally)
+    xch = str(
+        Path(pcc["exchange_dir"]).expanduser()
+    )  # Linux: "~/.cache/..." (no shell here, PhotoCraft would take "~" literally)
     token = str(Path(pcc["token_file"]).expanduser())
     if is_flatpak(exe):
-        head = ["flatpak", "run", f"--filesystem={Path(token).parent}", f"--filesystem={xch}", exe[len(FLATPAK_PREFIX):]]
+        head = [
+            "flatpak",
+            "run",
+            f"--filesystem={Path(token).parent}",
+            f"--filesystem={xch}",
+            exe[len(FLATPAK_PREFIX) :],
+        ]
     else:
         head = [exe]
-    return head + ["--control", str(int(pcc["port"])), "--control-token-file", token,
-                   "--automation-read-root", xch, "--automation-write-root", xch]
+    return head + [
+        "--control",
+        str(int(pcc["port"])),
+        "--control-token-file",
+        token,
+        "--automation-read-root",
+        xch,
+        "--automation-write-root",
+        xch,
+    ]
 
 
 def photocraft_cwd() -> Path:
     """The folder PhotoCraft starts in: the user's Pictures folder (home when it is missing). PhotoCraft saves a new,
     never saved picture into the folder it started in; it was the PxC folder before (user 26.11.: "Bilder-Ordner")."""
     from .hostos import pictures_dir
+
     p = pictures_dir()
     return p if p.is_dir() else Path.home()
 
 
-WAIT_LONG_S = 90.0  # PhotoCraft still running after WAIT_S: a slow first start (virus scan of a new copy), wait this long in all
-PORT_TRIES = 50     # free ports looked at after the configured one (free_control_port)
+WAIT_LONG_S = (
+    90.0  # PhotoCraft still running after WAIT_S: a slow first start (virus scan of a new copy), wait this long in all
+)
+PORT_TRIES = 50  # free ports looked at after the configured one (free_control_port)
 
 
 def can_bind(host: str, port: int) -> bool:
@@ -169,19 +192,32 @@ def ensure_control_port(cfg: dict, bindable=can_bind, remember=None) -> int:
     if bindable(host, port):
         return port
     if pcc.get("port_source") == "file":
-        raise LaunchError(f"The control port {port} cannot be used: Windows reserves it or another program has it.\n"
-                          f"Choose another port in config.toml ([photocraft] port = ...).\n{config_hint()}")
+        raise LaunchError(
+            f"The control port {port} cannot be used: Windows reserves it or another program has it.\n"
+            f"Choose another port in config.toml ([photocraft] port = ...).\n{config_hint()}"
+        )
     new = free_control_port(host, port, bindable)
     if new is None:
-        raise LaunchError(f"No free control port found from {port} on.\n"
-                          f"Choose one in config.toml ([photocraft] port = ...).\n{config_hint()}")
+        raise LaunchError(
+            f"No free control port found from {port} on.\n"
+            f"Choose one in config.toml ([photocraft] port = ...).\n{config_hint()}"
+        )
     (remember or (lambda p: cfgmod.set_setting(cfgmod.CONTROL_PORT_KEY, p)))(new)
     pcc["port"], pcc["port_source"] = new, "remembered"
     return new
 
 
-def start_photocraft(exe: str, cfg: dict, is_open=None, popen=subprocess.Popen, sleep=time.sleep, wait_s: float = WAIT_S,
-                     long_s: float = WAIT_LONG_S, bindable=None, remember=None):
+def start_photocraft(
+    exe: str,
+    cfg: dict,
+    is_open=None,
+    popen=subprocess.Popen,
+    sleep=time.sleep,
+    wait_s: float = WAIT_S,
+    long_s: float = WAIT_LONG_S,
+    bindable=None,
+    remember=None,
+):
     """Start PhotoCraft unless its control port is open already, then wait for the port. Raises LaunchError.
     The port is checked first (ensure_control_port; `bindable` and `remember` for the tests, the default checks only with the
     real port test). After `wait_s` a PhotoCraft that is still running gets up to `long_s` in all; one that closed itself
@@ -190,20 +226,24 @@ def start_photocraft(exe: str, cfg: dict, is_open=None, popen=subprocess.Popen, 
     host = pcc["host"]
     probe = is_open or (lambda: port_open(host, int(pcc["port"])))
     if probe():
-        return False                      # running with the control channel: only the window is missing
+        return False  # running with the control channel: only the window is missing
     if IS_MAC and exe:
-        exe = app_binary(Path(exe)) or exe                                 # a .app bundle: the program inside it
+        exe = app_binary(Path(exe)) or exe  # a .app bundle: the program inside it
     if not exe or not (is_flatpak(exe) or Path(exe).exists()):
-        raise LaunchError(f"PhotoCraft not found:\n{exe or '(no path given)'}\n"
-                          f"Start PxC with --photocraft \"<path>\", or set the path in config.toml ([photocraft] exe = ...).\n"
-                          f"{config_hint()}")
+        raise LaunchError(
+            f"PhotoCraft not found:\n{exe or '(no path given)'}\n"
+            f'Start PxC with --photocraft "<path>", or set the path in config.toml ([photocraft] exe = ...).\n'
+            f"{config_hint()}"
+        )
     if bindable is not None or is_open is None:
         ensure_control_port(cfg, bindable or can_bind, remember)
     port = int(pcc["port"])
     is_open = is_open or (lambda: port_open(host, port))
     Path(pcc["exchange_dir"]).expanduser().mkdir(parents=True, exist_ok=True)
-    Path(pcc["token_file"]).expanduser().parent.mkdir(parents=True, exist_ok=True)      # Flatpak: the folder must exist to be opened
-    kw = {} if IS_WINDOWS else {"start_new_session": True}                # Linux: PhotoCraft outlives the terminal
+    Path(pcc["token_file"]).expanduser().parent.mkdir(
+        parents=True, exist_ok=True
+    )  # Flatpak: the folder must exist to be opened
+    kw = {} if IS_WINDOWS else {"start_new_session": True}  # Linux: PhotoCraft outlives the terminal
     proc = popen(photocraft_args(exe, cfg), cwd=str(photocraft_cwd()), close_fds=True, **kw)
     start = time.monotonic()
     end = start + wait_s
@@ -213,19 +253,23 @@ def start_photocraft(exe: str, cfg: dict, is_open=None, popen=subprocess.Popen, 
                 return True
             sleep(0.2)
         code = _exit_code(proc)
-        if code is False and end < start + long_s:          # still running: a slow start, wait longer once
+        if code is False and end < start + long_s:  # still running: a slow start, wait longer once
             end = start + long_s
             continue
         break
     if code is not False and code is not None:
-        raise LaunchError(f"PhotoCraft closed right after the start (exit code {code}) and did not open the control port {port}.\n"
-                          "Is another PhotoCraft already running? Close every PhotoCraft (also in the Task Manager) and start "
-                          f"PxC again: PxC starts PhotoCraft itself.\nPhotoCraft: {exe}")
+        raise LaunchError(
+            f"PhotoCraft closed right after the start (exit code {code}) and did not open the control port {port}.\n"
+            "Is another PhotoCraft already running? Close every PhotoCraft (also in the Task Manager) and start "
+            f"PxC again: PxC starts PhotoCraft itself.\nPhotoCraft: {exe}"
+        )
     waited = int(long_s if code is False else wait_s)
-    raise LaunchError(f"PhotoCraft did not open the control port {port} within {waited} s.\n"
-                      "If PhotoCraft is still loading, wait until it is open and start PxC again. If another PhotoCraft was "
-                      "already running, close every PhotoCraft and start PxC again.\n"
-                      f"PhotoCraft: {exe}\n{config_hint()}")
+    raise LaunchError(
+        f"PhotoCraft did not open the control port {port} within {waited} s.\n"
+        "If PhotoCraft is still loading, wait until it is open and start PxC again. If another PhotoCraft was "
+        "already running, close every PhotoCraft and start PxC again.\n"
+        f"PhotoCraft: {exe}\n{config_hint()}"
+    )
 
 
 def _exit_code(proc):
@@ -244,30 +288,33 @@ def launch(exe: str) -> int:
     cfg = cfgmod.load()
     linux = not IS_WINDOWS and not IS_MAC
     if linux:
-        refresh_desktop_entry()        # B3: an entry of an older PxC still names the path; PhotoCraft's AppRun needs it gone
+        refresh_desktop_entry()  # B3: an entry of an older PxC still names the path; PhotoCraft's AppRun needs it gone
     moved = bool(linux and exe and not is_flatpak(exe) and not Path(exe).exists())
-    if moved:            # A5 (user 11.12.): the AppImage was moved or updated under a new name since the menu entry was made
+    if moved:  # A5 (user 11.12.): the AppImage was moved or updated under a new name since the menu entry was made
         exe = ""
-    if not exe:          # Linux; and the portable "Start PxC.bat" on Windows (PhotoCraft next to the folder, docs/plan/portable.md)
+    if (
+        not exe
+    ):  # Linux; and the portable "Start PxC.bat" on Windows (PhotoCraft next to the folder, docs/plan/portable.md)
         exe = configured_photocraft(cfg) or find_photocraft() or ""
         pcc = cfg["photocraft"]
         if not exe and linux and not port_open(pcc["host"], int(pcc["port"])):
-            if NOT_EXECUTABLE and offer_executable(NOT_EXECUTABLE[0]):     # A1: set the execute bit on his word
+            if NOT_EXECUTABLE and offer_executable(NOT_EXECUTABLE[0]):  # A1: set the execute bit on his word
                 exe = str(NOT_EXECUTABLE[0])
             elif NOT_EXECUTABLE:
-                _error(not_executable_hint())            # Linux: ask once and keep the answer (issue pxc #8)
+                _error(not_executable_hint())  # Linux: ask once and keep the answer (issue pxc #8)
                 return 1
             else:
                 exe = ask_photocraft() or ""
             remember_photocraft(exe)
         elif exe and linux and exe != os.environ.get("PHOTOCRAFT") and exe != cfgmod.get_setting(LINUX_PATH_KEY):
-            remember_photocraft(exe)                     # A5: found anew, quietly kept for the next start
+            remember_photocraft(exe)  # A5: found anew, quietly kept for the next start
     try:
         start_photocraft(exe, cfg)
     except LaunchError as e:
         _error(str(e))
         return 1
     from .gui import run_gui
+
     return run_gui(cfg)
 
 
@@ -285,6 +332,7 @@ def _error(text: str):
     try:
         import tkinter as tk
         from tkinter import messagebox
+
         root = tk.Tk()
         root.withdraw()
         messagebox.showerror(NAME, text, parent=root)
@@ -295,10 +343,16 @@ def _error(text: str):
 
 # ---------- the shortcut ----------
 
+
 def shortcut_spec(exe: str, name: str = NAME) -> dict:
     """What the shortcut holds: pythonw.exe runs pxc.pyw with the PhotoCraft path; PhotoCraft's icon."""
-    return {"name": name, "target": pythonw(), "args": f'"{SCRIPT}" --photocraft "{exe}"',
-            "workdir": str(ROOT), "icon": f"{exe},0"}
+    return {
+        "name": name,
+        "target": pythonw(),
+        "args": f'"{SCRIPT}" --photocraft "{exe}"',
+        "workdir": str(ROOT),
+        "icon": f"{exe},0",
+    }
 
 
 def _ps_quote(s: str) -> str:
@@ -310,20 +364,28 @@ def create_shortcut(exe: str, name: str = NAME, folder: str | None = None) -> Pa
     `folder`: somewhere else instead (the tests)."""
     spec = shortcut_spec(exe, name)
     where = _ps_quote(folder) if folder else "[Environment]::GetFolderPath('Desktop')"
-    ps = ("[Console]::OutputEncoding = [Text.Encoding]::UTF8; "       # the path comes back as UTF-8 (umlauts in the user name)
-          f"$d = {where}; "
-          f"$p = Join-Path $d ({_ps_quote(spec['name'])} + '.lnk'); "
-          f"$o = Join-Path $d {_ps_quote(LEGACY_SHORTCUT)}; if (Test-Path -LiteralPath $o) {{ Remove-Item -LiteralPath $o -Force }}; "
-          "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($p); "
-          f"$s.TargetPath = {_ps_quote(spec['target'])}; $s.Arguments = {_ps_quote(spec['args'])}; "
-          f"$s.WorkingDirectory = {_ps_quote(spec['workdir'])}; $s.IconLocation = {_ps_quote(spec['icon'])}; "
-          "$s.Description = 'PhotoCraft with PxC'; $s.Save(); $p")
-    out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, encoding="utf-8",
-                         errors="replace", timeout=60)
+    ps = (
+        "[Console]::OutputEncoding = [Text.Encoding]::UTF8; "  # the path comes back as UTF-8 (umlauts in the user name)
+        f"$d = {where}; "
+        f"$p = Join-Path $d ({_ps_quote(spec['name'])} + '.lnk'); "
+        f"$o = Join-Path $d {_ps_quote(LEGACY_SHORTCUT)}; if (Test-Path -LiteralPath $o) {{ Remove-Item -LiteralPath $o -Force }}; "
+        "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($p); "
+        f"$s.TargetPath = {_ps_quote(spec['target'])}; $s.Arguments = {_ps_quote(spec['args'])}; "
+        f"$s.WorkingDirectory = {_ps_quote(spec['workdir'])}; $s.IconLocation = {_ps_quote(spec['icon'])}; "
+        "$s.Description = 'PhotoCraft with PxC'; $s.Save(); $p"
+    )
+    out = subprocess.run(
+        ["powershell", "-NoProfile", "-Command", ps],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
+    )
     if out.returncode != 0:
         raise LaunchError(out.stderr.strip() or "could not create the shortcut")
     lines = out.stdout.strip().splitlines()
-    if not lines:           # PowerShell ended without error but named no file (issue pxc #7)
+    if not lines:  # PowerShell ended without error but named no file (issue pxc #7)
         raise LaunchError(out.stderr.strip() or "PowerShell did not name the shortcut it created")
     return Path(lines[-1])
 
@@ -345,8 +407,12 @@ def find_photocraft(roots: list[Path] | None = None) -> str | None:
         env = [os.environ.get(k) for k in ("ProgramFiles", "ProgramFiles(x86)")]
         local = Path(os.environ.get("LOCALAPPDATA", home)) / "Programs"
         # the MSI installs to %LOCALAPPDATA%\Programs\ArtCraft\PhotoCraft (per user; checked 5.11., 0.20.2) or the same under Program Files
-        roots = [ROOT.parent] + [Path(e) for e in env if e] + [Path(e) / "ArtCraft" for e in env if e] + [local, local / "ArtCraft",
-                                                              home / "Downloads", home / "Desktop"]
+        roots = (
+            [ROOT.parent]
+            + [Path(e) for e in env if e]
+            + [Path(e) / "ArtCraft" for e in env if e]
+            + [local, local / "ArtCraft", home / "Downloads", home / "Desktop"]
+        )
     found = []
     for root in roots:
         try:
@@ -358,21 +424,32 @@ def find_photocraft(roots: list[Path] | None = None) -> str | None:
     return str(max(found, key=_version) / "photocraft.exe") if found else None
 
 
-LINUX_PATH_KEY = "photocraft_path"      # the settings key of the path the user chose (Linux, issue pxc #8)
-NOT_EXECUTABLE: list[Path] = []         # AppImages the last search found without the execute bit
-QUOTES = "\"'"                          # stripped from a path typed in the terminal
+LINUX_PATH_KEY = "photocraft_path"  # the settings key of the path the user chose (Linux, issue pxc #8)
+NOT_EXECUTABLE: list[Path] = []  # AppImages the last search found without the execute bit
+QUOTES = "\"'"  # stripped from a path typed in the terminal
 
 
 def linux_roots() -> list[Path]:
     """Where an AppImage or a PhotoCraft folder is looked for: next to this folder, /opt, the home folder itself,
     ~/Applications (AppImageLauncher), ~/AppImages (Gear Lever), ~/.local/opt, ~/.local/bin, ~/bin, Downloads, Desktop."""
     home = Path.home()
-    return [ROOT.parent, Path("/opt"), home, home / "Applications", home / "AppImages", home / ".local" / "opt",
-            home / ".local" / "bin", home / "bin", home / "Downloads", home / "Desktop",
-            Path("/usr/local/bin"), Path("/usr/bin")]          # an AppImage put there by hand (user report 11.12.)
+    return [
+        ROOT.parent,
+        Path("/opt"),
+        home,
+        home / "Applications",
+        home / "AppImages",
+        home / ".local" / "opt",
+        home / ".local" / "bin",
+        home / "bin",
+        home / "Downloads",
+        home / "Desktop",
+        Path("/usr/local/bin"),
+        Path("/usr/bin"),
+    ]  # an AppImage put there by hand (user report 11.12.)
 
 
-NESTED_MAX = 200                        # subfolders of Downloads/Desktop looked into, at most
+NESTED_MAX = 200  # subfolders of Downloads/Desktop looked into, at most
 
 
 def nested_roots(parents: list[Path] | None = None) -> list[Path]:
@@ -399,6 +476,7 @@ def _exec_path(entry: Path) -> Path | None:
     """The program of a menu entry: the first word of Exec= in [Desktop Entry], only an absolute path (a bare name such
     as `photocraft` is found through PATH anyway); None when there is none or the file cannot be read."""
     import shlex
+
     try:
         text = entry.read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -469,6 +547,7 @@ def ask_yes(question: str) -> bool:
     try:
         import tkinter as tk
         from tkinter import messagebox
+
         root = tk.Tk()
         root.withdraw()
         root.attributes("-topmost", True)
@@ -481,8 +560,10 @@ def ask_yes(question: str) -> bool:
 
 def offer_executable(path, ask=ask_yes) -> bool:
     """A1: a downloaded AppImage has no execute bit: offer to set it; True when it can run now."""
-    if not ask(f"PhotoCraft was found at {path}, but it is not executable yet (normal for a downloaded AppImage). "
-               f"Make it executable now?"):
+    if not ask(
+        f"PhotoCraft was found at {path}, but it is not executable yet (normal for a downloaded AppImage). "
+        f"Make it executable now?"
+    ):
         return False
     err = make_executable(path)
     if err:
@@ -493,18 +574,24 @@ def offer_executable(path, ask=ask_yes) -> bool:
 
 
 def _fuse_hint() -> str:
-    return ("PhotoCraft's AppImage cannot start because FUSE is missing. Install it, then run the setup again:\n"
-            "  Ubuntu 24.04 / Mint 22 and newer:  sudo apt install libfuse2t64\n"
-            "  older Ubuntu, Mint, Debian:        sudo apt install libfuse2\n"
-            "  Fedora:                            sudo dnf install fuse-libs\n"
-            "  Arch, Manjaro:                     sudo pacman -S fuse2\n"
-            "Or install PhotoCraft as .deb, .rpm or Flatpak instead of the AppImage.")
+    return (
+        "PhotoCraft's AppImage cannot start because FUSE is missing. Install it, then run the setup again:\n"
+        "  Ubuntu 24.04 / Mint 22 and newer:  sudo apt install libfuse2t64\n"
+        "  older Ubuntu, Mint, Debian:        sudo apt install libfuse2\n"
+        "  Fedora:                            sudo dnf install fuse-libs\n"
+        "  Arch, Manjaro:                     sudo pacman -S fuse2\n"
+        "Or install PhotoCraft as .deb, .rpm or Flatpak instead of the AppImage."
+    )
 
 
 def _arch_hint(exe, machine: str) -> str:
-    want = {"x86_64": "x86_64", "amd64": "x86_64", "aarch64": "aarch64", "arm64": "aarch64"}.get(machine.lower(), machine)
-    return (f"{exe} is built for another processor. This computer is {machine}: download "
-            f"photocraft-<version>-linux-{want}.AppImage instead.")
+    want = {"x86_64": "x86_64", "amd64": "x86_64", "aarch64": "aarch64", "arm64": "aarch64"}.get(
+        machine.lower(), machine
+    )
+    return (
+        f"{exe} is built for another processor. This computer is {machine}: download "
+        f"photocraft-<version>-linux-{want}.AppImage instead."
+    )
 
 
 def check_appimage(exe: str, run=subprocess.run, machine=None) -> str:
@@ -514,6 +601,7 @@ def check_appimage(exe: str, run=subprocess.run, machine=None) -> str:
     (noexec), the wrong processor."""
     import errno
     import platform
+
     if not str(exe).lower().endswith(".appimage"):
         return ""
     machine = machine or platform.machine()
@@ -522,8 +610,10 @@ def check_appimage(exe: str, run=subprocess.run, machine=None) -> str:
     except subprocess.TimeoutExpired:
         return ""
     except PermissionError:
-        return (f"{exe} cannot run from this folder or drive (it allows no programs, \"noexec\"). Move the AppImage to "
-                f"~/Applications and run the setup again.")
+        return (
+            f'{exe} cannot run from this folder or drive (it allows no programs, "noexec"). Move the AppImage to '
+            f"~/Applications and run the setup again."
+        )
     except OSError as e:
         if e.errno == errno.ENOEXEC:
             return _arch_hint(exe, machine)
@@ -598,9 +688,9 @@ def _find_photocraft_linux(roots: list[Path] | None = None) -> str | None:
                         found.append((_version(d), d))
                     else:
                         if d not in NOT_EXECUTABLE:
-                            NOT_EXECUTABLE.append(d)              # downloaded, never made executable (issue pxc #8)
+                            NOT_EXECUTABLE.append(d)  # downloaded, never made executable (issue pxc #8)
                 elif d.is_file() and name == "photocraft" and os.access(d, os.X_OK):
-                    found.append(((), d))                        # the binary itself, without a version in its name
+                    found.append(((), d))  # the binary itself, without a version in its name
         except OSError:
             continue
     if found:
@@ -616,11 +706,12 @@ def app_binary(app: Path) -> str | None:
     macos = app / "Contents" / "MacOS"
     try:
         import plistlib
+
         with open(app / "Contents" / "Info.plist", "rb") as fh:
             name = plistlib.load(fh).get("CFBundleExecutable")
         if name and (macos / name).is_file():
             return str(macos / name)
-    except Exception:          # noqa: BLE001  (no or a broken Info.plist: look into the folder)
+    except Exception:  # noqa: BLE001  (no or a broken Info.plist: look into the folder)
         pass
     try:
         files = sorted(f for f in macos.iterdir() if f.is_file() and os.access(f, os.X_OK))
@@ -678,8 +769,17 @@ def desktop_entry(exe: str, python: str | None = None, name: str = NAME) -> str:
     Exec= (B2/B3, laptop test 11.12.): PhotoCraft's AppRun skips its own menu entry, and later deletes it, when any entry
     names the AppImage in Exec=; PxC takes the remembered path (LINUX_PATH_KEY) or searches. `exe` is kept for the callers."""
     exec_line = " ".join(_desktop_arg(a) for a in (python or bundled_python() or sys.executable, str(SCRIPT)))
-    lines = ["[Desktop Entry]", "Type=Application", f"Name={name}", "Comment=PhotoCraft with PxC",
-             f"Exec={exec_line}", f"Path={ROOT}", "Terminal=false", "Categories=Graphics;", "StartupWMClass=pccomfy"]
+    lines = [
+        "[Desktop Entry]",
+        "Type=Application",
+        f"Name={name}",
+        "Comment=PhotoCraft with PxC",
+        f"Exec={exec_line}",
+        f"Path={ROOT}",
+        "Terminal=false",
+        "Categories=Graphics;",
+        "StartupWMClass=pccomfy",
+    ]
     return "\n".join(lines) + "\n"
 
 
@@ -725,10 +825,22 @@ def native_dialog_cmd(start: Path, which=shutil.which, desktop: str | None = Non
         if not which(tool):
             continue
         if tool == "zenity":
-            return ["zenity", "--file-selection", f"--title={title}", f"--filename={start}/",
-                    "--file-filter=PhotoCraft | photocraft *.AppImage *.appimage", "--file-filter=All files | *"]
-        return ["kdialog", "--title", title, "--getopenfilename", str(start),
-                "photocraft *.AppImage *.appimage|PhotoCraft\n*|All files"]
+            return [
+                "zenity",
+                "--file-selection",
+                f"--title={title}",
+                f"--filename={start}/",
+                "--file-filter=PhotoCraft | photocraft *.AppImage *.appimage",
+                "--file-filter=All files | *",
+            ]
+        return [
+            "kdialog",
+            "--title",
+            title,
+            "--getopenfilename",
+            str(start),
+            "photocraft *.AppImage *.appimage|PhotoCraft\n*|All files",
+        ]
     return None
 
 
@@ -743,7 +855,7 @@ def _ask_native(run=subprocess.run, cmd=None) -> tuple[bool, str | None]:
         return False, None
     if r.returncode == 0:
         return True, (r.stdout or "").strip() or None
-    return (r.returncode == 1), None          # 1 = cancelled; anything else: the tool failed, Tk asks
+    return (r.returncode == 1), None  # 1 = cancelled; anything else: the tool failed, Tk asks
 
 
 # The --photocraft argument of an older entry to its end: the path was always the last word (desktop_entry until 11.12.).
@@ -754,7 +866,11 @@ def refresh_desktop_entry(folder: str | None = None) -> bool:
     """B3: a menu entry of an older PxC names the PhotoCraft path in Exec= (`--photocraft "<path>"`), which makes
     PhotoCraft's AppRun delete its own entry; take exactly that argument out, the rest of the line stays. Only an entry
     that is there (never a new one); True when it was rewritten, False when there is none, nothing to do or no write."""
-    where = Path(folder) if folder else Path(os.environ.get("XDG_DATA_HOME") or "~/.local/share").expanduser() / "applications"
+    where = (
+        Path(folder)
+        if folder
+        else Path(os.environ.get("XDG_DATA_HOME") or "~/.local/share").expanduser() / "applications"
+    )
     path = where / DESKTOP_FILE
     try:
         text = path.read_text(encoding="utf-8")
@@ -779,6 +895,7 @@ def ask_photocraft() -> str | None:
     try:
         import tkinter as tk
         from tkinter import filedialog
+
         root = tk.Tk()
         root.withdraw()
         root.attributes("-topmost", True)
@@ -815,7 +932,6 @@ def _ask_in_terminal(read=input, tty=None) -> str | None:
     return str(Path(typed).expanduser()) if typed else None
 
 
-
 def main_shortcut(exe: str | None = None, name: str = NAME) -> int:
     if IS_MAC:
         print("Not needed on macOS: start PxC with PxC.command (double-click in Finder or ./PxC.command)")
@@ -826,14 +942,16 @@ def main_shortcut(exe: str | None = None, name: str = NAME) -> int:
     if not exe:
         exe = configured_photocraft(cfgmod.load()) or find_photocraft()
         if not exe and not IS_WINDOWS and NOT_EXECUTABLE:
-            if offer_executable(NOT_EXECUTABLE[0]):          # A1: a downloaded AppImage, made executable on his word
+            if offer_executable(NOT_EXECUTABLE[0]):  # A1: a downloaded AppImage, made executable on his word
                 exe = str(NOT_EXECUTABLE[0])
             else:
                 print(not_executable_hint())
         if not exe:
             exe = ask_photocraft()
         if not exe:
-            print(f"{exe_name()} not found. Create the shortcut later: python -m pccomfy shortcut --photocraft <{exe_name()}>")
+            print(
+                f"{exe_name()} not found. Create the shortcut later: python -m pccomfy shortcut --photocraft <{exe_name()}>"
+            )
             return 1
         print(f"PhotoCraft: {exe}")
     if not (is_flatpak(exe) or Path(exe).exists()):
@@ -843,7 +961,7 @@ def main_shortcut(exe: str | None = None, name: str = NAME) -> int:
         print(f"PhotoCraft cannot run: {exe} is not executable. {chmod_hint(exe)}")
         return 1
     if not IS_WINDOWS:
-        problem = check_appimage(exe)                     # A4: does the AppImage start at all (FUSE, noexec, processor)?
+        problem = check_appimage(exe)  # A4: does the AppImage start at all (FUSE, noexec, processor)?
         if problem:
             print(problem)
             print("No menu entry yet: fix this, then run ./setup-linux.sh again.")

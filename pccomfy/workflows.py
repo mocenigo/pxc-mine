@@ -52,9 +52,9 @@ class GenParams:
     sampler: str = "dpmpp_2m"
     scheduler: str = "karras"
     seed: int = -1
-    writer_seed: int = 0      # the prompt writer's seed (user 17.11.); -1 = a new one each run
+    writer_seed: int = 0  # the prompt writer's seed (user 17.11.); -1 = a new one each run
     denoise: float = 1.0
-    clip: str = ""            # text model for nodes tagged pc:clip (e.g. the VGL writer); empty = the workflow's own
+    clip: str = ""  # text model for nodes tagged pc:clip (e.g. the VGL writer); empty = the workflow's own
     width: int = 1024
     height: int = 1024
     batch: int = 1
@@ -64,16 +64,31 @@ class GenParams:
 
 # ---------- wbudowane ----------
 
+
 def _base(p: GenParams) -> dict:
     return {
-        "ckpt": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": p.checkpoint},
-                 "_meta": {"title": "pc:model"}},
+        "ckpt": {
+            "class_type": "CheckpointLoaderSimple",
+            "inputs": {"ckpt_name": p.checkpoint},
+            "_meta": {"title": "pc:model"},
+        },
         "pos": {"class_type": "CLIPTextEncode", "inputs": {"text": p.prompt, "clip": ["ckpt", 1]}},
         "neg": {"class_type": "CLIPTextEncode", "inputs": {"text": p.negative, "clip": ["ckpt", 1]}},
-        "sampler": {"class_type": "KSampler", "inputs": {
-            "seed": p.seed, "steps": p.steps, "cfg": p.cfg, "sampler_name": p.sampler,
-            "scheduler": p.scheduler, "denoise": p.denoise,
-            "model": ["ckpt", 0], "positive": ["pos", 0], "negative": ["neg", 0], "latent_image": None}},
+        "sampler": {
+            "class_type": "KSampler",
+            "inputs": {
+                "seed": p.seed,
+                "steps": p.steps,
+                "cfg": p.cfg,
+                "sampler_name": p.sampler,
+                "scheduler": p.scheduler,
+                "denoise": p.denoise,
+                "model": ["ckpt", 0],
+                "positive": ["pos", 0],
+                "negative": ["neg", 0],
+                "latent_image": None,
+            },
+        },
         "decode": {"class_type": "VAEDecode", "inputs": {"samples": ["sampler", 0], "vae": ["ckpt", 2]}},
         "out": {"class_type": "PreviewImage", "inputs": {"images": ["decode", 0]}, "_meta": {"title": "pc:output"}},
     }
@@ -81,7 +96,10 @@ def _base(p: GenParams) -> dict:
 
 def txt2img(p: GenParams) -> dict:
     g = _base(p)
-    g["latent"] = {"class_type": "EmptyLatentImage", "inputs": {"width": p.width, "height": p.height, "batch_size": p.batch}}
+    g["latent"] = {
+        "class_type": "EmptyLatentImage",
+        "inputs": {"width": p.width, "height": p.height, "batch_size": p.batch},
+    }
     g["sampler"]["inputs"]["latent_image"] = ["latent", 0]
     g["sampler"]["inputs"]["denoise"] = 1.0
     return g
@@ -101,9 +119,17 @@ def inpaint(p: GenParams, image_name: str, mask_name: str) -> dict:
     g["load"] = {"class_type": "LoadImage", "inputs": {"image": image_name}}
     g["load_mask"] = {"class_type": "LoadImage", "inputs": {"image": mask_name}}
     g["mask"] = {"class_type": "ImageToMask", "inputs": {"image": ["load_mask", 0], "channel": "red"}}
-    g["cond"] = {"class_type": "InpaintModelConditioning", "inputs": {
-        "positive": ["pos", 0], "negative": ["neg", 0], "vae": ["ckpt", 2],
-        "pixels": ["load", 0], "mask": ["mask", 0], "noise_mask": True}}
+    g["cond"] = {
+        "class_type": "InpaintModelConditioning",
+        "inputs": {
+            "positive": ["pos", 0],
+            "negative": ["neg", 0],
+            "vae": ["ckpt", 2],
+            "pixels": ["load", 0],
+            "mask": ["mask", 0],
+            "noise_mask": True,
+        },
+    }
     g["batch"] = {"class_type": "RepeatLatentBatch", "inputs": {"samples": ["cond", 2], "amount": p.batch}}
     s = g["sampler"]["inputs"]
     s.update(positive=["cond", 0], negative=["cond", 1], latent_image=["batch", 0])
@@ -116,10 +142,18 @@ def inpaint(p: GenParams, image_name: str, mask_name: str) -> dict:
 
 # ---------- custom (templates) ----------
 
-DESCRIBE_WORKFLOW = Path(__file__).resolve().parent.parent / "workflows" / "describe-image.json"   # reference slots: Qwen 3.5 9B describes the picture
-BIREFNET_WORKFLOW = Path(__file__).resolve().parent.parent / "workflows" / "birefnet-remove-bg.json"   # reference slots: cut out the background
-RMBG2_WORKFLOW = Path(__file__).resolve().parent.parent / "workflows" / "rmbg2-remove-bg.json"   # the same graph with the RMBG-2.0 file (BiRefNet-based, Bria)
-RMBG3_WORKFLOW = Path(__file__).resolve().parent.parent / "workflows" / "rmbg3-remove-bg.json"   # Bria RMBG 3.0 on Fibo 2 (ComfyUI 0.46, docs/plan/rmbg3.md)
+DESCRIBE_WORKFLOW = (
+    Path(__file__).resolve().parent.parent / "workflows" / "describe-image.json"
+)  # reference slots: Qwen 3.5 9B describes the picture
+BIREFNET_WORKFLOW = (
+    Path(__file__).resolve().parent.parent / "workflows" / "birefnet-remove-bg.json"
+)  # reference slots: cut out the background
+RMBG2_WORKFLOW = (
+    Path(__file__).resolve().parent.parent / "workflows" / "rmbg2-remove-bg.json"
+)  # the same graph with the RMBG-2.0 file (BiRefNet-based, Bria)
+RMBG3_WORKFLOW = (
+    Path(__file__).resolve().parent.parent / "workflows" / "rmbg3-remove-bg.json"
+)  # Bria RMBG 3.0 on Fibo 2 (ComfyUI 0.46, docs/plan/rmbg3.md)
 # The background-removal models of the Cut out window (user 30.11.: one window, the tabs BiRefNet, RMBG-2.0, SAM 3, RMBG-3.0):
 # key, tab text, main model file, workflow. SAM 3 is no background remover: its tab is the click picking of sampick.
 CUTOUT_MODELS = (
@@ -127,13 +161,18 @@ CUTOUT_MODELS = (
     ("rmbg2", "RMBG-2.0", "rmbg-2.0.safetensors", RMBG2_WORKFLOW),
     ("rmbg3", "RMBG-3.0", "rmbg3_int8_convrot.safetensors", RMBG3_WORKFLOW),
 )
-CUTOUT_FILES = {        # every file a model needs (RMBG-3.0 also its text encoder and VAE, which Fibo uses too)
+CUTOUT_FILES = {  # every file a model needs (RMBG-3.0 also its text encoder and VAE, which Fibo uses too)
     "birefnet": ("birefnet.safetensors",),
     "rmbg2": ("rmbg-2.0.safetensors",),
     "rmbg3": ("rmbg3_int8_convrot.safetensors", "qwen3vl_4b_int8_convrot.safetensors", "flux2-vae.safetensors"),
 }
-CUT_TABS = ("sam3", "birefnet", "rmbg2", "rmbg3")       # the order of the tabs (user 30.11. afternoon: the two RMBG together, at the right)
-CUT_START = "birefnet"      # the tab the window opens on, when it can be used (user 30.11.)
+CUT_TABS = (
+    "sam3",
+    "birefnet",
+    "rmbg2",
+    "rmbg3",
+)  # the order of the tabs (user 30.11. afternoon: the two RMBG together, at the right)
+CUT_START = "birefnet"  # the tab the window opens on, when it can be used (user 30.11.)
 
 
 def cutout_model(key: str) -> tuple:
@@ -166,9 +205,15 @@ def rmbg3_options(graph: dict, note: str = "", hard: bool = False) -> dict:
 
 
 # TextGenerate with sampling on, as in the text-to-image workflows (temperature 0.7 ...): a new seed gives new words
-TEXT_SAMPLING = {"sampling_mode": "on", "sampling_mode.temperature": 0.7, "sampling_mode.top_k": 64,
-                 "sampling_mode.top_p": 0.95, "sampling_mode.min_p": 0.05, "sampling_mode.repetition_penalty": 1.05,
-                 "sampling_mode.presence_penalty": 0.0}
+TEXT_SAMPLING = {
+    "sampling_mode": "on",
+    "sampling_mode.temperature": 0.7,
+    "sampling_mode.top_k": 64,
+    "sampling_mode.top_p": 0.95,
+    "sampling_mode.min_p": 0.05,
+    "sampling_mode.repetition_penalty": 1.05,
+    "sampling_mode.presence_penalty": 0.0,
+}
 
 
 def text_sampling(graph: dict, seed: int) -> dict:
@@ -207,7 +252,9 @@ def _sampling_writers(graph: dict) -> list[dict]:
 def writer_samples(graph: dict) -> bool:
     """True when the graph's prompt writer samples, so its seed decides the words (the "Prompt writer seed" field)."""
     sampling = [id(n) for n in _sampling_writers(graph)]
-    return any(id(graph[x]) in sampling for nid in prompt_writers(graph) for x in _upstream(graph, writer_end(graph, nid)))
+    return any(
+        id(graph[x]) in sampling for nid in prompt_writers(graph) for x in _upstream(graph, writer_end(graph, nid))
+    )
 
 
 def set_writer_seed(graph: dict, seed: int) -> dict:
@@ -215,14 +262,14 @@ def set_writer_seed(graph: dict, seed: int) -> dict:
     picture and request give the same prompt again, while the image seed changes. In place."""
     for n in _sampling_writers(graph):
         if n.get("class_type") in SEED_WRITER_CLASSES:
-            if int(seed) != 0:          # 0 (the start value) keeps the graph's own seed: the same captions as before
+            if int(seed) != 0:  # 0 (the start value) keeps the graph's own seed: the same captions as before
                 n["inputs"]["seed"] = int(seed)
         else:
             n["inputs"]["sampling_mode.seed"] = int(seed)
     return graph
 
 
-_TEXT_CACHE: dict[str, tuple[int, int, str]] = {}      # path -> (mtime_ns, size, text)
+_TEXT_CACHE: dict[str, tuple[int, int, str]] = {}  # path -> (mtime_ns, size, text)
 
 
 def _cached_text(path: str | Path) -> str:
@@ -260,13 +307,19 @@ def resolve(path: str | Path) -> list[str]:
         data = json.loads(p.read_text(encoding="utf-8"))
         names = data.get("workflows") if isinstance(data, dict) else None
         if not names:
-            raise ValueError(f"{p.name}: a group file needs a non-empty \"workflows\" list.")
+            raise ValueError(f'{p.name}: a group file needs a non-empty "workflows" list.')
         return [str(p.parent / n) for n in names]
     return [str(p)]
 
 
-def apply_template(graph: dict, p: GenParams, image_name: str | None, mask_name: str | None,
-                   ref_name: "str | list[str] | None" = None, ref_first: bool = True) -> tuple[dict, str | None]:
+def apply_template(
+    graph: dict,
+    p: GenParams,
+    image_name: str | None,
+    mask_name: str | None,
+    ref_name: "str | list[str] | None" = None,
+    ref_first: bool = True,
+) -> tuple[dict, str | None]:
     """Fill parameters into `pc:*` nodes. Returns (graph, output node id or None).
 
     A title may carry several tags (e.g. "pc:prompt pc:size" for one node that takes the prompt and the size).
@@ -282,8 +335,11 @@ def apply_template(graph: dict, p: GenParams, image_name: str | None, mask_name:
     g = json.loads(json.dumps(graph))  # deep copy
     refs = [ref_name] if isinstance(ref_name, str) else [r for r in (ref_name or []) if r]
     if len(refs) > ref_slot_count(g) and refs:
-        raise ValueError(f"The workflow has room for {ref_slot_count(g)} reference image(s), {len(refs)} were given."
-                         if ref_slot_count(g) else "The workflow has no reference slot (a LoadImage node titled pc:ref).")
+        raise ValueError(
+            f"The workflow has room for {ref_slot_count(g)} reference image(s), {len(refs)} were given."
+            if ref_slot_count(g)
+            else "The workflow has no reference slot (a LoadImage node titled pc:ref)."
+        )
     out_node = None
     seen = set()
     for nid, node in g.items():
@@ -301,43 +357,51 @@ def apply_template(graph: dict, p: GenParams, image_name: str | None, mask_name:
                 if mask_name is not None:
                     inp["image"] = mask_name
             elif tag == "prompt":
-                key = str(node.get("_meta", {}).get("pc_prompt_key", "")) or next((k for k in ("text", "prompt") if k in inp), "prompt")
+                key = str(node.get("_meta", {}).get("pc_prompt_key", "")) or next(
+                    (k for k in ("text", "prompt") if k in inp), "prompt"
+                )
                 inp[key] = with_image_tag(p.prompt.strip() and p.prompt or default_prompt(node) or p.prompt, node)
             elif tag == "negative":
                 key = "text" if "text" in inp else "negative_prompt"
-                if p.negative.strip():          # an empty box keeps the workflow's own negative text (MOSS has a ready-made one)
+                if (
+                    p.negative.strip()
+                ):  # an empty box keeps the workflow's own negative text (MOSS has a ready-made one)
                     inp[key] = p.negative
             elif tag == "sampler":
                 for k, v in (("seed", p.seed), ("noise_seed", p.seed), ("denoise", p.denoise)):
                     if k in inp and not isinstance(inp[k], list):
                         inp[k] = v
-                if node.get("class_type") == "PrimitiveInt" and "value" in inp:   # a plain seed node (Flux 3 upscale, standard nodes)
+                if (
+                    node.get("class_type") == "PrimitiveInt" and "value" in inp
+                ):  # a plain seed node (Flux 3 upscale, standard nodes)
                     inp["value"] = p.seed
             elif tag in ("latent", "size"):
                 for k, v in (("width", p.width), ("height", p.height), ("batch_size", p.batch), ("amount", p.batch)):
                     if k in inp and not isinstance(inp[k], list):
                         inp[k] = v
                 rkey = str(node.get("_meta", {}).get("pc_ratio_key", ""))
-                if rkey and rkey in inp and not isinstance(inp[rkey], list):   # Ideogram's writer: "W:H" of the picture
+                if rkey and rkey in inp and not isinstance(inp[rkey], list):  # Ideogram's writer: "W:H" of the picture
                     inp[rkey] = ratio_text(p.width, p.height)
             elif tag == "clip":
                 if p.clip and "clip_name" in inp:
                     inp["clip_name"] = p.clip
-            elif tag == "checkpoint":       # SDXL (SX1) and Custom model: the file the user picked; empty keeps the workflow's own
+            elif (
+                tag == "checkpoint"
+            ):  # SDXL (SX1) and Custom model: the file the user picked; empty keeps the workflow's own
                 for k in ("ckpt_name", "unet_name"):
                     if p.checkpoint.strip() and k in inp:
                         inp[k] = p.checkpoint.strip()
             elif tag == "upscale":
                 if "megapixels" in p.extra and "megapixels" in inp and not isinstance(inp["megapixels"], list):
                     inp["megapixels"] = round(float(p.extra["megapixels"]), 4)
-                kandinsky.set_run(node, p.extra)       # a model with a factor and a creativity of its own
+                kandinsky.set_run(node, p.extra)  # a model with a factor and a creativity of its own
             elif tag == "output":
                 out_node = nid
             elif tag == "ref" and node.get("class_type") == "LoadImage":
                 if 1 <= slot_of(node) <= len(refs):
                     inp["image"] = refs[slot_of(node) - 1]
     if kandinsky.in_graph(g):
-        kandinsky.fit_result(g, p.extra)       # 1.5x and 3x
+        kandinsky.fit_result(g, p.extra)  # 1.5x and 3x
     if image_name is not None and "image" not in seen:
         raise ValueError("The workflow has no LoadImage node titled pc:image.")
     if mask_name is not None and "mask" not in seen:
@@ -348,7 +412,7 @@ def apply_template(graph: dict, p: GenParams, image_name: str | None, mask_name:
         raise ValueError("The workflow has a pc:image node, but this mode sends no image.")
     if mask_name is None and "mask" in seen and not drop_empty_slot(g, "mask"):
         raise ValueError("The workflow has a pc:mask node, but this mode has no mask (selection).")
-    drop_ref_slot(g, len(refs) + 1)     # the slots without a picture (all of them when there is no reference)
+    drop_ref_slot(g, len(refs) + 1)  # the slots without a picture (all of them when there is no reference)
     if refs and ref_first and len(refs) == 1:
         reference_first(g)
     return g, out_node
@@ -362,14 +426,30 @@ def add_layout(graph: dict, box: tuple[int, int, int, int], canvas: tuple[int, i
     x, y, w, h = (int(v) for v in box)
     meta = {"type": "obj", "text": "", "desc": desc, "palette": []}
     boxes = json.dumps([{"x": x, "y": y, "width": w, "height": h, "metadata": meta}])
-    for nid in [k for k, n in graph.items() if "pc:prompt" in n.get("_meta", {}).get("title", "").lower()
-                and n.get("class_type") == "CLIPTextEncode" and "text" in n.get("inputs", {})]:
+    for nid in [
+        k
+        for k, n in graph.items()
+        if "pc:prompt" in n.get("_meta", {}).get("title", "").lower()
+        and n.get("class_type") == "CLIPTextEncode"
+        and "text" in n.get("inputs", {})
+    ]:
         top = max((int(k) for k in graph if str(k).isdigit()), default=0)
         bb, lay = str(top + 1), str(top + 2)
-        graph[bb] = {"class_type": "CreateBoundingBoxes", "_meta": {"title": "Box (the selection)"},
-                     "inputs": {"width": int(canvas[0]), "height": int(canvas[1]), "editor_state": {"__value__": []}, "bboxes": boxes}}
-        graph[lay] = {"class_type": "Flux3LayoutPrompt", "_meta": {"title": "Layout prompt"},
-                      "inputs": {"prompt": graph[nid]["inputs"]["text"], "element": [bb, 2]}}
+        graph[bb] = {
+            "class_type": "CreateBoundingBoxes",
+            "_meta": {"title": "Box (the selection)"},
+            "inputs": {
+                "width": int(canvas[0]),
+                "height": int(canvas[1]),
+                "editor_state": {"__value__": []},
+                "bboxes": boxes,
+            },
+        }
+        graph[lay] = {
+            "class_type": "Flux3LayoutPrompt",
+            "_meta": {"title": "Layout prompt"},
+            "inputs": {"prompt": graph[nid]["inputs"]["text"], "element": [bb, 2]},
+        }
         graph[nid]["inputs"]["text"] = [lay, 0]
     return graph
 
@@ -383,8 +463,11 @@ def add_box_layout(graph: dict, layout: dict, builder: str, compact: bool = True
     inputs and box ids (layout.flux3_boxes). Changes `graph`;
     False when the graph has no such encoder or latent (the caller stops the run)."""
     from . import layout as _layout
+
     own = [k for k, n in graph.items() if isinstance(n, dict) and n.get("class_type") == builder]
-    if own:      # Ideogram 4 (LB3): the builder is the graph's own JSON prompt; only the boxes go in (width/height: pc:size)
+    if (
+        own
+    ):  # Ideogram 4 (LB3): the builder is the graph's own JSON prompt; only the boxes go in (width/height: pc:size)
         graph[own[-1]]["inputs"]["elements_data"] = _layout.elements_data(_layout.clean(layout))
         if "output_format" in graph[own[-1]]["inputs"]:
             graph[own[-1]]["inputs"]["output_format"] = "compact" if compact else "pretty"
@@ -407,17 +490,36 @@ def add_box_layout(graph: dict, layout: dict, builder: str, compact: bool = True
     if builder == _layout.FLUX3_BUILDER:
         # Flux 3 Klein (LB2b, probe LB2a variant A): the scene text and the box table straight into the text encoder; the
         # writer stays off (Layout to Image has no Enhance row), no tags, no colours, no output format
-        graph[new] = {"class_type": builder, "_meta": {"title": "Layout prompt (KJNodes FLUX.3)"},
-                      "inputs": {"width": w, "height": h, "prompt": enc["inputs"]["text"],
-                                 "elements_data": _layout.flux3_elements(lay), "bg_brightness": 25,
-                                 "import_mode": "when empty"}}
+        graph[new] = {
+            "class_type": builder,
+            "_meta": {"title": "Layout prompt (KJNodes FLUX.3)"},
+            "inputs": {
+                "width": w,
+                "height": h,
+                "prompt": enc["inputs"]["text"],
+                "elements_data": _layout.flux3_elements(lay),
+                "bg_brightness": 25,
+                "import_mode": "when empty",
+            },
+        }
         enc["inputs"]["text"] = [new, 0]
         return True
-    graph[new] = {"class_type": builder, "_meta": {"title": "Layout prompt (KJNodes)"},
-                  "inputs": {"width": w, "height": h, "prompt": enc["inputs"]["text"], "meta": lay["meta"],
-                             "canvas": _layout.BUILDER_CANVAS, "elements_data": _layout.elements_data(lay), "style_palette_data": "[]",
-                             "bg_brightness": 25, "import_mode": "when empty",
-                             "output_format": "compact" if compact else "pretty"}}
+    graph[new] = {
+        "class_type": builder,
+        "_meta": {"title": "Layout prompt (KJNodes)"},
+        "inputs": {
+            "width": w,
+            "height": h,
+            "prompt": enc["inputs"]["text"],
+            "meta": lay["meta"],
+            "canvas": _layout.BUILDER_CANVAS,
+            "elements_data": _layout.elements_data(lay),
+            "style_palette_data": "[]",
+            "bg_brightness": 25,
+            "import_mode": "when empty",
+            "output_format": "compact" if compact else "pretty",
+        },
+    }
     enc["inputs"]["text"] = [new, 0]
     return True
 
@@ -426,6 +528,7 @@ def ratio_text(width: int, height: int) -> str:
     """The picture's aspect ratio as "W:H" in its smallest whole numbers (1024 x 768 -> "4:3"); "1:1" for a missing size.
     Ideogram's writer copies it into the JSON (aspect_ratio) and places its boxes for it (user 1.12., C1b)."""
     import math
+
     try:
         w, h = int(width), int(height)
     except (TypeError, ValueError):
@@ -503,8 +606,13 @@ def drop_empty_slot(graph: dict, tag: str, only_keys: str = "") -> bool:
     that is harmless: nothing links to the mask at all (Fibo loads it and ignores it), and the picture is only linked
     into optional inputs starting with `only_keys` (Fibo's `images.image_N`, which may stay empty). False = untouched."""
     ids = {nid for nid, n in graph.items() if tag in _tags(n)}
-    uses = [(nid, k) for nid, n in graph.items() if nid not in ids
-            for k, v in n.get("inputs", {}).items() if isinstance(v, list) and v and str(v[0]) in ids]
+    uses = [
+        (nid, k)
+        for nid, n in graph.items()
+        if nid not in ids
+        for k, v in n.get("inputs", {}).items()
+        if isinstance(v, list) and v and str(v[0]) in ids
+    ]
     if any(not (only_keys and k.startswith(only_keys)) for _, k in uses):
         return False
     for nid in ids:
@@ -554,9 +662,13 @@ def drop_ref_slot(graph: dict, from_slot: int = 1) -> None:
                 inp[k] = v
 
 
-TEXT_ENCODERS = ("TextEncode", "CLIPTextEncode", "AUSBOSS_NODES_Text",
-                 "Ideogram4PromptBuilderKJ",   # plain text holders: not a text model (Ideogram 4: the JSON builder, LB3)
-                 "MiniMaxH3ImageConditioning")   # MiniMax Expand takes the prompt there directly (no writer, user 4.12.)
+TEXT_ENCODERS = (
+    "TextEncode",
+    "CLIPTextEncode",
+    "AUSBOSS_NODES_Text",
+    "Ideogram4PromptBuilderKJ",  # plain text holders: not a text model (Ideogram 4: the JSON builder, LB3)
+    "MiniMaxH3ImageConditioning",
+)  # MiniMax Expand takes the prompt there directly (no writer, user 4.12.)
 
 
 def _tags(node: dict) -> list[str]:
@@ -565,8 +677,11 @@ def _tags(node: dict) -> list[str]:
 
 def prompt_writers(graph: dict) -> list[str]:
     """Ids of the text-model nodes that write the prompt: pc:prompt nodes that are not a plain text encoder."""
-    return [nid for nid, n in graph.items()
-            if "prompt" in _tags(n) and not n.get("class_type", "").startswith(TEXT_ENCODERS)]
+    return [
+        nid
+        for nid, n in graph.items()
+        if "prompt" in _tags(n) and not n.get("class_type", "").startswith(TEXT_ENCODERS)
+    ]
 
 
 def _upstream(graph: dict, nid: str) -> set[str]:
@@ -644,12 +759,15 @@ def writer_key(graph: dict, hashes: dict | None = None) -> str:
     its name. "" when the graph has no writer, more than one, or its pc:vgl preview does not show the writer's end directly:
     then nothing is kept."""
     import hashlib
+
     writers = [str(x) for x in prompt_writers(graph)]
     if len(writers) != 1:
         return ""
     end = writer_end(graph, writers[0])
     vgl = [n for n in graph.values() if isinstance(n, dict) and "vgl" in _tags(n)]
-    if not vgl or any([str(v[0]) for v in n.get("inputs", {}).values() if isinstance(v, list) and v] != [end] for n in vgl):
+    if not vgl or any(
+        [str(v[0]) for v in n.get("inputs", {}).values() if isinstance(v, list) and v] != [end] for n in vgl
+    ):
         return ""
     hashes = hashes or {}
     part = {}
@@ -667,6 +785,7 @@ def run_key(graph: dict, hashes: dict | None = None) -> str:
     content (`hashes`: uploaded name -> sha256) instead of its name, which changes each run. Two runs with the same key
     give the same picture."""
     import hashlib
+
     hashes = hashes or {}
     part = {}
     for nid, n in graph.items():
@@ -692,10 +811,18 @@ def append_to_writer(graph: dict, text: str) -> dict:
     for w in [str(x) for x in prompt_writers(graph)]:
         end = writer_end(graph, w)
         cat = str(max((int(k) for k in graph if str(k).isdigit()), default=0) + 1)
-        users = [(n, k) for n in graph.values() if isinstance(n, dict)
-                 for k, v in n.get("inputs", {}).items() if isinstance(v, list) and len(v) == 2 and str(v[0]) == end and v[1] == 0]
-        graph[cat] = {"class_type": "StringConcatenate", "_meta": {"title": "Written prompt + reference sentence"},
-                      "inputs": {"string_a": [end, 0], "string_b": text, "delimiter": " "}}
+        users = [
+            (n, k)
+            for n in graph.values()
+            if isinstance(n, dict)
+            for k, v in n.get("inputs", {}).items()
+            if isinstance(v, list) and len(v) == 2 and str(v[0]) == end and v[1] == 0
+        ]
+        graph[cat] = {
+            "class_type": "StringConcatenate",
+            "_meta": {"title": "Written prompt + reference sentence"},
+            "inputs": {"string_a": [end, 0], "string_b": text, "delimiter": " "},
+        }
         for n, k in users:
             n["inputs"][k] = [cat, 0]
         graph[w].setdefault("_meta", {})["pc_prompt_out"] = cat
@@ -721,16 +848,44 @@ def add_empty_fallback(graph: dict) -> dict:
         end = writer_end(graph, w)
         top = max((int(k) for k in graph if str(k).isdigit()), default=0)
         cat, empty, keep = str(top + 1), str(top + 2), str(top + 3)
-        users = [(n, k) for n in graph.values() if isinstance(n, dict)
-                 for k, v in n.get("inputs", {}).items() if isinstance(v, list) and len(v) == 2 and str(v[0]) == end and v[1] == 0]
-        graph[cat] = {"class_type": "StringConcatenate", "_meta": {"title": "Written prompt + typed request"},
-                      "inputs": {"string_a": [end, 0], "string_b": request, "delimiter": FALLBACK_MARK}}
-        graph[empty] = {"class_type": "RegexReplace", "_meta": {"title": "Nothing written: the typed request"},
-                        "inputs": {"string": [cat, 0], "regex_pattern": r"^\s*" + re.escape(FALLBACK_MARK), "replace": "",
-                                   "case_insensitive": False, "multiline": False, "dotall": True, "count": 1}}
-        graph[keep] = {"class_type": "RegexReplace", "_meta": {"title": "Written: without the typed request"},
-                       "inputs": {"string": [empty, 0], "regex_pattern": r"\s*" + re.escape(FALLBACK_MARK) + r".*$",
-                                  "replace": "", "case_insensitive": False, "multiline": False, "dotall": True, "count": 1}}
+        users = [
+            (n, k)
+            for n in graph.values()
+            if isinstance(n, dict)
+            for k, v in n.get("inputs", {}).items()
+            if isinstance(v, list) and len(v) == 2 and str(v[0]) == end and v[1] == 0
+        ]
+        graph[cat] = {
+            "class_type": "StringConcatenate",
+            "_meta": {"title": "Written prompt + typed request"},
+            "inputs": {"string_a": [end, 0], "string_b": request, "delimiter": FALLBACK_MARK},
+        }
+        graph[empty] = {
+            "class_type": "RegexReplace",
+            "_meta": {"title": "Nothing written: the typed request"},
+            "inputs": {
+                "string": [cat, 0],
+                "regex_pattern": r"^\s*" + re.escape(FALLBACK_MARK),
+                "replace": "",
+                "case_insensitive": False,
+                "multiline": False,
+                "dotall": True,
+                "count": 1,
+            },
+        }
+        graph[keep] = {
+            "class_type": "RegexReplace",
+            "_meta": {"title": "Written: without the typed request"},
+            "inputs": {
+                "string": [empty, 0],
+                "regex_pattern": r"\s*" + re.escape(FALLBACK_MARK) + r".*$",
+                "replace": "",
+                "case_insensitive": False,
+                "multiline": False,
+                "dotall": True,
+                "count": 1,
+            },
+        }
         for n, k in users:
             n["inputs"][k] = [keep, 0]
         meta["pc_prompt_out"] = keep
@@ -750,7 +905,8 @@ REF_DESCRIBE_SYSTEM = (
     "You describe the main object of a reference picture for an image editing model. Write two or three plain English "
     "sentences about how it looks: what it is, its shape, colours, materials and patterns, any printed text or logo, and for a "
     "person or animal the face, hair or fur, build and clothing. Describe only that object, not the background or the "
-    "lighting. Leave out its pose, posture and where it looks or stands: the edit decides those. No lead-in, no guesses.")
+    "lighting. Leave out its pose, posture and where it looks or stands: the edit decides those. No lead-in, no guesses."
+)
 # (the pose sentence: window test 15.11., Qwen took the standing pose of the reference instead of the scribble's)
 
 
@@ -766,15 +922,35 @@ def describe_reference(graph: dict, ref_id: str, name: str) -> dict:
             continue
         top = max((int(k) for k in graph if str(k).isdigit()), default=0)
         sysid, gen, cat = str(top + 1), str(top + 2), str(top + 3)
-        graph[sysid] = {"class_type": "PrimitiveStringMultiline", "_meta": {"title": "Text (System prompt, reference)"},
-                        "inputs": {"value": REF_DESCRIBE_SYSTEM}}
+        graph[sysid] = {
+            "class_type": "PrimitiveStringMultiline",
+            "_meta": {"title": "Text (System prompt, reference)"},
+            "inputs": {"value": REF_DESCRIBE_SYSTEM},
+        }
         inputs = json.loads(json.dumps(node["inputs"]))
-        inputs.update({"system_prompt": [sysid, 0], "prompt": f"Describe the {name} in this picture.",
-                       "image": [str(ref_id), 0], "max_length": 512, "thinking": False})
-        graph[gen] = {"class_type": "TextGenerate", "_meta": {"title": "Reference description (text model)"}, "inputs": inputs}
-        graph[cat] = {"class_type": "StringConcatenate", "_meta": {"title": "Request + reference description"},
-                      "inputs": {"string_a": request, "string_b": [gen, 0],
-                                 "delimiter": f" The {name} in the reference picture looks like this: "}}
+        inputs.update(
+            {
+                "system_prompt": [sysid, 0],
+                "prompt": f"Describe the {name} in this picture.",
+                "image": [str(ref_id), 0],
+                "max_length": 512,
+                "thinking": False,
+            }
+        )
+        graph[gen] = {
+            "class_type": "TextGenerate",
+            "_meta": {"title": "Reference description (text model)"},
+            "inputs": inputs,
+        }
+        graph[cat] = {
+            "class_type": "StringConcatenate",
+            "_meta": {"title": "Request + reference description"},
+            "inputs": {
+                "string_a": request,
+                "string_b": [gen, 0],
+                "delimiter": f" The {name} in the reference picture looks like this: ",
+            },
+        }
         node["inputs"]["prompt"] = [cat, 0]
     return graph
 
@@ -795,7 +971,7 @@ def bypass_lora(graph: dict) -> dict:
 
     def source(nid: str):
         link = g[nid].get("inputs", {}).get("model")
-        while isinstance(link, list) and link and str(link[0]) in loras:   # two LoRAs in a row
+        while isinstance(link, list) and link and str(link[0]) in loras:  # two LoRAs in a row
             link = g[str(link[0])].get("inputs", {}).get("model")
         return link
 
@@ -836,8 +1012,14 @@ def add_loras(graph: dict, loras: list) -> dict:
     loras = [(str(n), float(st)) for n, st in loras or [] if n]
     if not loras:
         return g
-    sinks = [(nid, n) for nid, n in g.items() if isinstance(n, dict) and n.get("class_type") in SAMPLING_NODES
-             and isinstance(n.get("inputs", {}).get("model"), list) and "seedvr" not in _model_root(g, n["inputs"]["model"]).lower()]
+    sinks = [
+        (nid, n)
+        for nid, n in g.items()
+        if isinstance(n, dict)
+        and n.get("class_type") in SAMPLING_NODES
+        and isinstance(n.get("inputs", {}).get("model"), list)
+        and "seedvr" not in _model_root(g, n["inputs"]["model"]).lower()
+    ]
     made: dict[tuple, list] = {}
     for nid, n in sinks:
         src = n["inputs"]["model"]
@@ -848,8 +1030,11 @@ def add_loras(graph: dict, loras: list) -> dict:
                 new = f"pcx{len(g)}_{i}"
                 while new in g:
                     new += "_"
-                g[new] = {"class_type": "LoraLoaderModelOnly", "inputs": {"lora_name": name, "strength_model": round(st, 3), "model": link},
-                          "_meta": {"title": f"Extra LoRA {name}"}}
+                g[new] = {
+                    "class_type": "LoraLoaderModelOnly",
+                    "inputs": {"lora_name": name, "strength_model": round(st, 3), "model": link},
+                    "_meta": {"title": f"Extra LoRA {name}"},
+                }
                 link = [new, 0]
             made[key] = link
         n["inputs"]["model"] = made[key]
@@ -860,15 +1045,29 @@ def add_loras(graph: dict, loras: list) -> dict:
 # workflows/sdxl-t2i.json: CheckpointLoaderSimple (pc:checkpoint) -> CLIPSetLastLayer (clip skip) and ModelSamplingDiscrete
 # (v-prediction) -> CLIPTextEncode pc:prompt / pc:negative -> EmptyLatentImage pc:latent -> KSampler pc:sampler -> VAEDecode
 # -> pc:output; core nodes only. The nodes fill_sdxl changes carry `pc_sdxl` in their _meta (checkpoint, clip_skip, prediction).
-SDXL_SIZES = ((1024, 1024), (1152, 896), (896, 1152), (1216, 832), (832, 1216), (1344, 768), (768, 1344), (1536, 640),
-              (640, 1536))      # the sizes SDXL was trained on (note of the official ComfyUI example)
-SDXL_PREDICTIONS = ("auto", "v-prediction")     # auto: ComfyUI reads the file's marks (v_pred, ztsnr); v-prediction: forced
-CLIP_SKIP_MIN, CLIP_SKIP_OFF = -24, -1           # CLIPSetLastLayer's range; -1 = off (fill_sdxl drops the node)
+SDXL_SIZES = (
+    (1024, 1024),
+    (1152, 896),
+    (896, 1152),
+    (1216, 832),
+    (832, 1216),
+    (1344, 768),
+    (768, 1344),
+    (1536, 640),
+    (640, 1536),
+)  # the sizes SDXL was trained on (note of the official ComfyUI example)
+SDXL_PREDICTIONS = (
+    "auto",
+    "v-prediction",
+)  # auto: ComfyUI reads the file's marks (v_pred, ztsnr); v-prediction: forced
+CLIP_SKIP_MIN, CLIP_SKIP_OFF = -24, -1  # CLIPSetLastLayer's range; -1 = off (fill_sdxl drops the node)
 
 
 def _sdxl_node(graph: dict, role: str) -> str | None:
     """Id of the node whose _meta says `pc_sdxl: role` (None when the graph has none)."""
-    return next((nid for nid, n in graph.items() if isinstance(n, dict) and n.get("_meta", {}).get("pc_sdxl") == role), None)
+    return next(
+        (nid for nid, n in graph.items() if isinstance(n, dict) and n.get("_meta", {}).get("pc_sdxl") == role), None
+    )
 
 
 def is_sdxl(graph: dict) -> bool:
@@ -884,7 +1083,7 @@ def clip_skip_value(value) -> int:
     except (TypeError, ValueError):
         return CLIP_SKIP_OFF
     if v > 0:
-        v = -v                   # "Clip skip 2" elsewhere = -2 here
+        v = -v  # "Clip skip 2" elsewhere = -2 here
     return max(CLIP_SKIP_MIN, min(CLIP_SKIP_OFF, v)) if v else CLIP_SKIP_OFF
 
 
@@ -898,8 +1097,9 @@ def _relink(graph: dict, old: list, new: list, skip: set = frozenset()) -> None:
                 n["inputs"][k] = list(new)
 
 
-def fill_sdxl(graph: dict, clip_skip=CLIP_SKIP_OFF, prediction: str = "auto", loras=(), zsnr: bool = False,
-              rescale: float = 0.0) -> dict:
+def fill_sdxl(
+    graph: dict, clip_skip=CLIP_SKIP_OFF, prediction: str = "auto", loras=(), zsnr: bool = False, rescale: float = 0.0
+) -> dict:
     """The SDXL graph with the settings of one checkpoint (a copy; the checkpoint name itself goes in through pc:checkpoint):
     `clip_skip` into CLIPSetLastLayer (-1 = off drops the node: SDXL's own penultimate layer), `prediction` "auto" drops ModelSamplingDiscrete (ComfyUI decides from the file) and
     "v-prediction" keeps it (v_prediction, `zsnr`), `loras` [(file, strength), ...] become a LoraLoader chain (model and
@@ -924,22 +1124,32 @@ def fill_sdxl(graph: dict, clip_skip=CLIP_SKIP_OFF, prediction: str = "auto", lo
     if pred is not None:
         if prediction in ("v-prediction", "v_prediction"):
             g[pred]["inputs"].update(sampling="v_prediction", zsnr=bool(zsnr))
-        else:                    # auto (and anything unknown): out of the graph, its readers take the model it was given
+        else:  # auto (and anything unknown): out of the graph, its readers take the model it was given
             _relink(g, [pred, 0], g[pred]["inputs"]["model"])
             del g[pred]
     rows = [(str(n), float(st)) for n, st in (loras or ()) if n]
     if rows:
         # the text encoder: the checkpoint's own, or a separate loader (Custom model, an SD 1.5 model file; pc_custom: clip)
-        sep = next((nid for nid, n in g.items() if isinstance(n, dict) and n.get("_meta", {}).get("pc_custom") == "clip"), None)
+        sep = next(
+            (nid for nid, n in g.items() if isinstance(n, dict) and n.get("_meta", {}).get("pc_custom") == "clip"), None
+        )
         clip_src = [sep, 0] if sep is not None else [ckpt, 1]
         model, clip, made = [ckpt, 0], list(clip_src), set()
         for i, (name, st) in enumerate(rows):
             nid = f"pcsdxl_lora_{i}"
             while nid in g:
                 nid += "_"
-            g[nid] = {"class_type": "LoraLoader", "inputs": {"lora_name": name, "strength_model": round(st, 3),
-                                                              "strength_clip": round(st, 3), "model": model, "clip": clip},
-                      "_meta": {"title": f"Extra LoRA {name}"}}
+            g[nid] = {
+                "class_type": "LoraLoader",
+                "inputs": {
+                    "lora_name": name,
+                    "strength_model": round(st, 3),
+                    "strength_clip": round(st, 3),
+                    "model": model,
+                    "clip": clip,
+                },
+                "_meta": {"title": f"Extra LoRA {name}"},
+            }
             made.add(nid)
             model, clip = [nid, 0], [nid, 1]
         _relink(g, [ckpt, 0], model, made)
@@ -949,8 +1159,11 @@ def fill_sdxl(graph: dict, clip_skip=CLIP_SKIP_OFF, prediction: str = "auto", lo
         nid = "pcsdxl_rescale"
         while nid in g:
             nid += "_"
-        g[nid] = {"class_type": "RescaleCFG", "inputs": {"model": g[ks]["inputs"]["model"], "multiplier": round(float(rescale), 3)},
-                  "_meta": {"title": "RescaleCFG"}}
+        g[nid] = {
+            "class_type": "RescaleCFG",
+            "inputs": {"model": g[ks]["inputs"]["model"], "multiplier": round(float(rescale), 3)},
+            "_meta": {"title": "RescaleCFG"},
+        }
         g[ks]["inputs"]["model"] = [nid, 0]
     return g
 
@@ -960,22 +1173,36 @@ def fill_sdxl(graph: dict, clip_skip=CLIP_SKIP_OFF, prediction: str = "auto", lo
 # decode, Lanczos, VAE encode) and "latent" (LatentUpscaleBy). Core nodes only.
 HIRES_FACTORS = (1.5, 2.0)
 HIRES_METHODS = ("pixel", "latent", "model")
-HIRES_DENOISE = 0.5          # user 9.12. (with 4x-UltraSharp)
+HIRES_DENOISE = 0.5  # user 9.12. (with 4x-UltraSharp)
 # "model": an upscale model instead of Lanczos (user 9.12.: "upscale weg mit 4x ultra sharp ... testen"), then Lanczos down to
 # the factor; the model enlarges by HIRES_MODEL_SCALE
 HIRES_MODEL, HIRES_MODEL_SCALE = "4x-UltraSharpV2.safetensors", 4
 
 
-def add_hires(graph: dict, factor: float, denoise: float = HIRES_DENOISE, method: str = "pixel",
-              upscale_model: str = HIRES_MODEL, model_scale: float = HIRES_MODEL_SCALE) -> bool:
+def add_hires(
+    graph: dict,
+    factor: float,
+    denoise: float = HIRES_DENOISE,
+    method: str = "pixel",
+    upscale_model: str = HIRES_MODEL,
+    model_scale: float = HIRES_MODEL_SCALE,
+) -> bool:
     """A second sampler behind the main one, on its result made `factor` times larger (in place, after apply_template, so
     it copies the filled seed, steps, CFG, sampler and scheduler). The decoder that read the first result reads the second.
     False when the graph has no main KSampler or no decoder behind it (nothing changed)."""
     ks = main_sampler(graph)
     if ks is None or graph[ks].get("class_type") != "KSampler" or float(factor) <= 1.0:
         return False
-    dec = next((nid for nid, n in graph.items() if isinstance(n, dict) and n.get("class_type") == "VAEDecode"
-                and n.get("inputs", {}).get("samples") == [ks, 0]), None)
+    dec = next(
+        (
+            nid
+            for nid, n in graph.items()
+            if isinstance(n, dict)
+            and n.get("class_type") == "VAEDecode"
+            and n.get("inputs", {}).get("samples") == [ks, 0]
+        ),
+        None,
+    )
     if dec is None:
         return False
     vae = list(graph[dec]["inputs"]["vae"])
@@ -989,26 +1216,43 @@ def add_hires(graph: dict, factor: float, denoise: float = HIRES_DENOISE, method
     scale = round(float(factor), 3)
     if method == "latent":
         up = new_id("pchires_upscale")
-        graph[up] = {"class_type": "LatentUpscaleBy", "inputs": {"upscale_method": "nearest-exact", "scale_by": scale,
-                                                                  "samples": [ks, 0]},
-                     "_meta": {"title": "Hires fix: latent larger"}}
+        graph[up] = {
+            "class_type": "LatentUpscaleBy",
+            "inputs": {"upscale_method": "nearest-exact", "scale_by": scale, "samples": [ks, 0]},
+            "_meta": {"title": "Hires fix: latent larger"},
+        }
         start = [up, 0]
     else:
         first, up, enc = new_id("pchires_decode"), new_id("pchires_upscale"), new_id("pchires_encode")
-        graph[first] = {"class_type": "VAEDecode", "inputs": {"samples": [ks, 0], "vae": vae},
-                        "_meta": {"title": "Hires fix: first picture"}}
+        graph[first] = {
+            "class_type": "VAEDecode",
+            "inputs": {"samples": [ks, 0], "vae": vae},
+            "_meta": {"title": "Hires fix: first picture"},
+        }
         image, by = [first, 0], scale
-        if method == "model":        # the upscale model makes it model_scale times larger, Lanczos brings it to the factor
+        if method == "model":  # the upscale model makes it model_scale times larger, Lanczos brings it to the factor
             loader, big = new_id("pchires_model"), new_id("pchires_model_up")
-            graph[loader] = {"class_type": "UpscaleModelLoader", "inputs": {"model_name": upscale_model},
-                             "_meta": {"title": "Hires fix: upscale model"}}
-            graph[big] = {"class_type": "ImageUpscaleWithModel", "inputs": {"upscale_model": [loader, 0], "image": image},
-                          "_meta": {"title": "Hires fix: upscale model larger"}}
+            graph[loader] = {
+                "class_type": "UpscaleModelLoader",
+                "inputs": {"model_name": upscale_model},
+                "_meta": {"title": "Hires fix: upscale model"},
+            }
+            graph[big] = {
+                "class_type": "ImageUpscaleWithModel",
+                "inputs": {"upscale_model": [loader, 0], "image": image},
+                "_meta": {"title": "Hires fix: upscale model larger"},
+            }
             image, by = [big, 0], round(float(factor) / float(model_scale), 4)
-        graph[up] = {"class_type": "ImageScaleBy", "inputs": {"upscale_method": "lanczos", "scale_by": by, "image": image},
-                     "_meta": {"title": "Hires fix: larger"}}
-        graph[enc] = {"class_type": "VAEEncode", "inputs": {"pixels": [up, 0], "vae": vae},
-                      "_meta": {"title": "Hires fix: back to latent"}}
+        graph[up] = {
+            "class_type": "ImageScaleBy",
+            "inputs": {"upscale_method": "lanczos", "scale_by": by, "image": image},
+            "_meta": {"title": "Hires fix: larger"},
+        }
+        graph[enc] = {
+            "class_type": "VAEEncode",
+            "inputs": {"pixels": [up, 0], "vae": vae},
+            "_meta": {"title": "Hires fix: back to latent"},
+        }
         start = [enc, 0]
     second = new_id("pchires_sampler")
     inputs = dict(graph[ks]["inputs"])
@@ -1067,7 +1311,7 @@ def writer_name(graph: dict) -> str:
         if name:
             return name
     raw = writer_model(graph)
-    if not raw or " " in raw.strip():     # a sentence (pc_llm_tip) is not a name
+    if not raw or " " in raw.strip():  # a sentence (pc_llm_tip) is not a name
         return ""
     return re.sub(r"\.(safetensors|gguf)$", "", raw.strip())
 
@@ -1075,9 +1319,16 @@ def writer_name(graph: dict) -> str:
 def main_sampler(graph: dict) -> str | None:
     """Id of the sampler that draws the picture: a KSampler / KSamplerAdvanced titled pc:sampler, else the last one that is
     not fed by a helper model (SeedVR2). None when the workflow has none (or sets its values another way)."""
-    nodes = [(nid, n) for nid, n in graph.items() if isinstance(n, dict) and n.get("class_type") in ("KSampler", "KSamplerAdvanced")
-             and "seedvr" not in _model_root(graph, n.get("inputs", {}).get("model")).lower()]
-    tagged = [nid for nid, n in nodes if "sampler" in _tags(n) and isinstance(n.get("inputs", {}).get("steps"), (int, float))]
+    nodes = [
+        (nid, n)
+        for nid, n in graph.items()
+        if isinstance(n, dict)
+        and n.get("class_type") in ("KSampler", "KSamplerAdvanced")
+        and "seedvr" not in _model_root(graph, n.get("inputs", {}).get("model")).lower()
+    ]
+    tagged = [
+        nid for nid, n in nodes if "sampler" in _tags(n) and isinstance(n.get("inputs", {}).get("steps"), (int, float))
+    ]
     if tagged:
         return tagged[-1]
     return nodes[-1][0] if nodes else None
@@ -1091,7 +1342,13 @@ def sampler_values(graph: dict) -> dict:
     if nid is None:
         return _custom_values(graph)
     inp = graph[nid].get("inputs", {})
-    for key, name in (("steps", "steps"), ("cfg", "cfg"), ("denoise", "denoise"), ("sampler", "sampler_name"), ("scheduler", "scheduler")):
+    for key, name in (
+        ("steps", "steps"),
+        ("cfg", "cfg"),
+        ("denoise", "denoise"),
+        ("sampler", "sampler_name"),
+        ("scheduler", "scheduler"),
+    ):
         v = inp.get(name)
         if v is not None and not isinstance(v, list):
             out[key] = v
@@ -1102,7 +1359,7 @@ def cfg_fixed(graph: dict) -> bool:
     """True when the main sampler's _meta carries `pc_cfg_fixed`: the model runs only at its own CFG (Z-Image Turbo: CFG 1, no
     negative; user 3.12.: the CFG field "grau"). The window greys the CFG field out and sends no CFG of its own."""
     nid = main_sampler(graph)
-    if nid is None:     # a SamplerCustomAdvanced graph: the mark sits on its guider (Ideogram 4.6, user 9.12.)
+    if nid is None:  # a SamplerCustomAdvanced graph: the mark sits on its guider (Ideogram 4.6, user 9.12.)
         nid = _custom_nodes(graph).get("guider")
     return bool(nid is not None and graph[nid].get("_meta", {}).get("pc_cfg_fixed"))
 
@@ -1122,8 +1379,11 @@ def real_negative(graph: dict) -> bool:
     clip = enc.get("inputs", {}).get("clip") if isinstance(enc, dict) else None
     if clip is None:
         return False
-    graph[str(link[0])] = {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": list(clip)},
-                           "_meta": {"title": "pc:negative Negative prompt"}}
+    graph[str(link[0])] = {
+        "class_type": "CLIPTextEncode",
+        "inputs": {"text": "", "clip": list(clip)},
+        "_meta": {"title": "pc:negative Negative prompt"},
+    }
     return True
 
 
@@ -1135,7 +1395,11 @@ def _decode_vae(graph: dict, sampler_id: str):
     for n in graph.values():
         if isinstance(n, dict) and n.get("class_type") in ("VAEDecode", "VAEDecodeTiled"):
             inp = n.get("inputs", {})
-            if isinstance(inp.get("samples"), list) and str(inp["samples"][0]) == str(sampler_id) and isinstance(inp.get("vae"), list):
+            if (
+                isinstance(inp.get("samples"), list)
+                and str(inp["samples"][0]) == str(sampler_id)
+                and isinstance(inp.get("vae"), list)
+            ):
                 return list(inp["vae"])
     return None
 
@@ -1168,25 +1432,42 @@ def start_from_image(graph: dict, image_name: str, denoise: float, batch: int = 
     if node["class_type"] in SAMPLERS_CUSTOM and not isinstance(inp.get("sigmas"), list):
         return False
     load, enc = f"{sid}_pci2i_load", f"{sid}_pci2i_enc"
-    graph[load] = {"class_type": "LoadImage", "inputs": {"image": image_name}, "_meta": {"title": "Start picture (image to image)"}}
-    graph[enc] = {"class_type": "VAEEncode", "inputs": {"pixels": [load, 0], "vae": vae}, "_meta": {"title": "Start latent"}}
+    graph[load] = {
+        "class_type": "LoadImage",
+        "inputs": {"image": image_name},
+        "_meta": {"title": "Start picture (image to image)"},
+    }
+    graph[enc] = {
+        "class_type": "VAEEncode",
+        "inputs": {"pixels": [load, 0], "vae": vae},
+        "_meta": {"title": "Start latent"},
+    }
     latent = [enc, 0]
     if batch > 1:
         rep = f"{sid}_pci2i_rep"
-        graph[rep] = {"class_type": "RepeatLatentBatch", "inputs": {"samples": latent, "amount": int(batch)},
-                      "_meta": {"title": "Start latent (variants)"}}
+        graph[rep] = {
+            "class_type": "RepeatLatentBatch",
+            "inputs": {"samples": latent, "amount": int(batch)},
+            "_meta": {"title": "Start latent (variants)"},
+        }
         latent = [rep, 0]
     inp["latent_image"] = latent
     if node["class_type"] in SAMPLERS_CUSTOM:
         split = f"{sid}_pci2i_split"
-        graph[split] = {"class_type": "SplitSigmasDenoise", "inputs": {"sigmas": inp["sigmas"], "denoise": denoise},
-                        "_meta": {"title": "Denoise (image to image)"}}
-        inp["sigmas"] = [split, 1]          # low_sigmas: the last part of the schedule
+        graph[split] = {
+            "class_type": "SplitSigmasDenoise",
+            "inputs": {"sigmas": inp["sigmas"], "denoise": denoise},
+            "_meta": {"title": "Denoise (image to image)"},
+        }
+        inp["sigmas"] = [split, 1]  # low_sigmas: the last part of the schedule
     elif node["class_type"] == "KSampler":
-        if shift:          # the model's own shift replaced for this run (I2I_SHIFT)
+        if shift:  # the model's own shift replaced for this run (I2I_SHIFT)
             ms = f"{sid}_pci2i_shift"
-            graph[ms] = {"class_type": "ModelSamplingAuraFlow", "inputs": {"model": inp["model"], "shift": float(shift)},
-                         "_meta": {"title": "Shift (image to image)"}}
+            graph[ms] = {
+                "class_type": "ModelSamplingAuraFlow",
+                "inputs": {"model": inp["model"], "shift": float(shift)},
+                "_meta": {"title": "Shift (image to image)"},
+            }
             inp["model"] = [ms, 0]
         graph[sid] = ksampler_advanced_start(node, denoise)
     else:
@@ -1204,11 +1485,21 @@ def inpaint_from_image(graph: dict, image_name: str, mask_name: str, denoise: fl
     inp = graph[sid]["inputs"]
     load, msk, lat, dd = (f"{sid}_pcblend_{k}" for k in ("load", "mask", "latent", "model"))
     graph[load] = {"class_type": "LoadImage", "inputs": {"image": mask_name}, "_meta": {"title": "Selection"}}
-    graph[msk] = {"class_type": "ImageToMask", "inputs": {"image": [load, 0], "channel": "red"}, "_meta": {"title": "Selection as a mask"}}
-    graph[lat] = {"class_type": "SetLatentNoiseMask", "inputs": {"samples": inp["latent_image"], "mask": [msk, 0]},
-                  "_meta": {"title": "Only the selection"}}
-    graph[dd] = {"class_type": "DifferentialDiffusion", "inputs": {"model": inp["model"], "strength": 1.0},
-                 "_meta": {"title": "Soft edge (Differential Diffusion)"}}
+    graph[msk] = {
+        "class_type": "ImageToMask",
+        "inputs": {"image": [load, 0], "channel": "red"},
+        "_meta": {"title": "Selection as a mask"},
+    }
+    graph[lat] = {
+        "class_type": "SetLatentNoiseMask",
+        "inputs": {"samples": inp["latent_image"], "mask": [msk, 0]},
+        "_meta": {"title": "Only the selection"},
+    }
+    graph[dd] = {
+        "class_type": "DifferentialDiffusion",
+        "inputs": {"model": inp["model"], "strength": 1.0},
+        "_meta": {"title": "Soft edge (Differential Diffusion)"},
+    }
     inp["latent_image"], inp["model"] = [lat, 0], [dd, 0]
     return True
 
@@ -1226,12 +1517,27 @@ def noise_mask_start(graph: dict, image_name: str, mask_name: str) -> bool:
         return False
     inp = graph[sid]["inputs"]
     load, enc, mload, msk, lat = (f"{sid}_pcnm_{k}" for k in ("load", "enc", "mload", "mask", "latent"))
-    graph[load] = {"class_type": "LoadImage", "inputs": {"image": image_name}, "_meta": {"title": "Start picture (the crop)"}}
-    graph[enc] = {"class_type": "VAEEncode", "inputs": {"pixels": [load, 0], "vae": vae}, "_meta": {"title": "Start latent"}}
+    graph[load] = {
+        "class_type": "LoadImage",
+        "inputs": {"image": image_name},
+        "_meta": {"title": "Start picture (the crop)"},
+    }
+    graph[enc] = {
+        "class_type": "VAEEncode",
+        "inputs": {"pixels": [load, 0], "vae": vae},
+        "_meta": {"title": "Start latent"},
+    }
     graph[mload] = {"class_type": "LoadImage", "inputs": {"image": mask_name}, "_meta": {"title": "Selection"}}
-    graph[msk] = {"class_type": "ImageToMask", "inputs": {"image": [mload, 0], "channel": "red"}, "_meta": {"title": "Selection as a mask"}}
-    graph[lat] = {"class_type": "SetLatentNoiseMask", "inputs": {"samples": [enc, 0], "mask": [msk, 0]},
-                  "_meta": {"title": "Only the selection"}}
+    graph[msk] = {
+        "class_type": "ImageToMask",
+        "inputs": {"image": [mload, 0], "channel": "red"},
+        "_meta": {"title": "Selection as a mask"},
+    }
+    graph[lat] = {
+        "class_type": "SetLatentNoiseMask",
+        "inputs": {"samples": [enc, 0], "mask": [msk, 0]},
+        "_meta": {"title": "Only the selection"},
+    }
     inp["latent_image"] = [lat, 0]
     return True
 
@@ -1252,15 +1558,25 @@ def ksampler_advanced_start(node: dict, denoise: float) -> dict:
     total, start = advanced_start_steps(inp.get("steps", 20), denoise)
     new = {k: v for k, v in node.items() if k not in ("class_type", "inputs")}
     new["class_type"] = "KSamplerAdvanced"
-    new["inputs"] = {"model": inp["model"], "add_noise": "enable", "noise_seed": inp.get("seed", 0), "steps": total,
-                     "cfg": inp.get("cfg", 1.0), "sampler_name": inp.get("sampler_name", "euler"),
-                     "scheduler": inp.get("scheduler", "simple"), "positive": inp["positive"], "negative": inp["negative"],
-                     "latent_image": inp["latent_image"], "start_at_step": start, "end_at_step": 10000,
-                     "return_with_leftover_noise": "disable"}
+    new["inputs"] = {
+        "model": inp["model"],
+        "add_noise": "enable",
+        "noise_seed": inp.get("seed", 0),
+        "steps": total,
+        "cfg": inp.get("cfg", 1.0),
+        "sampler_name": inp.get("sampler_name", "euler"),
+        "scheduler": inp.get("scheduler", "simple"),
+        "positive": inp["positive"],
+        "negative": inp["negative"],
+        "latent_image": inp["latent_image"],
+        "start_at_step": start,
+        "end_at_step": 10000,
+        "return_with_leftover_noise": "disable",
+    }
     return new
 
 
-FLUX2_SCHEDULER = "Flux2Scheduler"      # what a Flux 2 Klein workflow runs when no other scheduler is picked
+FLUX2_SCHEDULER = "Flux2Scheduler"  # what a Flux 2 Klein workflow runs when no other scheduler is picked
 # Ideogram 4 (LB3, user 30.11.: "Auswahl Quality/Default/Turbo"): the presets of the Comfy template, (steps, mu, std); they stand
 # in the Scheduler field of the Advanced settings, a preset sets the steps too (a typed Steps value wins)
 IDEOGRAM_PRESETS = {"Quality": (48, 0.0, 1.5), "Default": (20, 0.0, 1.75), "Turbo": (12, 0.5, 1.75)}
@@ -1270,7 +1586,11 @@ IDEOGRAM_SCHEDULER = "Ideogram4Scheduler"
 def _custom_nodes(graph: dict) -> dict:
     """The parts of a SamplerCustomAdvanced workflow (Flux 2 Klein): {select, guider, sched} node ids (missing ones are absent)."""
     out = {}
-    for key, cls in (("select", ("KSamplerSelect",)), ("guider", ("CFGGuider", "DualModelGuider")), ("sched", ("Flux2Scheduler", "BasicScheduler", IDEOGRAM_SCHEDULER))):
+    for key, cls in (
+        ("select", ("KSamplerSelect",)),
+        ("guider", ("CFGGuider", "DualModelGuider")),
+        ("sched", ("Flux2Scheduler", "BasicScheduler", IDEOGRAM_SCHEDULER)),
+    ):
         ids = [nid for nid, n in graph.items() if isinstance(n, dict) and n.get("class_type") in cls]
         if ids:
             out[key] = ids[-1]
@@ -1279,9 +1599,11 @@ def _custom_nodes(graph: dict) -> dict:
 
 def _custom_values(graph: dict) -> dict:
     parts, out = _custom_nodes(graph), {}
+
     def plain(nid, name):
         v = graph[nid].get("inputs", {}).get(name)
         return v if v is not None and not isinstance(v, list) else None
+
     if "select" in parts and isinstance(plain(parts["select"], "sampler_name"), str):
         out["sampler"] = plain(parts["select"], "sampler_name")
     if "guider" in parts and isinstance(plain(parts["guider"], "cfg"), (int, float)):
@@ -1290,8 +1612,13 @@ def _custom_values(graph: dict) -> dict:
         n = graph[parts["sched"]]
         if isinstance(plain(parts["sched"], "steps"), (int, float)):
             out["steps"] = plain(parts["sched"], "steps")
-        out["scheduler"] = (FLUX2_SCHEDULER if n["class_type"] == "Flux2Scheduler" else ideogram_preset(n.get("inputs", {}))
-                            if n["class_type"] == IDEOGRAM_SCHEDULER else plain(parts["sched"], "scheduler"))
+        out["scheduler"] = (
+            FLUX2_SCHEDULER
+            if n["class_type"] == "Flux2Scheduler"
+            else ideogram_preset(n.get("inputs", {}))
+            if n["class_type"] == IDEOGRAM_SCHEDULER
+            else plain(parts["sched"], "scheduler")
+        )
     return {k: v for k, v in out.items() if v is not None}
 
 
@@ -1306,16 +1633,26 @@ def _set_custom(g: dict, steps, cfg, sampler, scheduler) -> None:
         if steps is not None and not isinstance(node["inputs"].get("steps"), list):
             node["inputs"]["steps"] = int(steps)
         if node["class_type"] == IDEOGRAM_SCHEDULER:
-            if scheduler in IDEOGRAM_PRESETS and ideogram_preset(node["inputs"]) is not None:    # not Ideogram 4.6
+            if scheduler in IDEOGRAM_PRESETS and ideogram_preset(node["inputs"]) is not None:  # not Ideogram 4.6
                 n_steps, mu, std = IDEOGRAM_PRESETS[scheduler]
                 node["inputs"].update(mu=mu, std=std)
                 if steps is None and not isinstance(node["inputs"].get("steps"), list):
                     node["inputs"]["steps"] = n_steps
         elif scheduler and scheduler != FLUX2_SCHEDULER:
-            if node["class_type"] == "Flux2Scheduler" and "guider" in parts:     # another scheduler: a plain one in its place
+            if (
+                node["class_type"] == "Flux2Scheduler" and "guider" in parts
+            ):  # another scheduler: a plain one in its place
                 model = g[parts["guider"]]["inputs"].get("model")
-                g[parts["sched"]] = {"class_type": "BasicScheduler", "_meta": node.get("_meta", {}),
-                                     "inputs": {"model": model, "scheduler": scheduler, "steps": node["inputs"].get("steps", 4), "denoise": 1.0}}
+                g[parts["sched"]] = {
+                    "class_type": "BasicScheduler",
+                    "_meta": node.get("_meta", {}),
+                    "inputs": {
+                        "model": model,
+                        "scheduler": scheduler,
+                        "steps": node["inputs"].get("steps", 4),
+                        "denoise": 1.0,
+                    },
+                }
             elif node["class_type"] == "BasicScheduler":
                 node["inputs"]["scheduler"] = scheduler
 
@@ -1395,8 +1732,11 @@ def stage_switches(graph: dict) -> list[tuple[str, str]]:
     ({"label": ..., "set": {input: link}, "set_nodes": {node id: {input: link}}, "remove": [node ids], "rewire": [node ids], "default_on": bool}) - e.g. the
     SeedVR2 pre-cleaning of the Flux 3 upscale, or an optional LoRA / skip-layer patch of MOSS (`rewire`: the node
     drops out and whatever read its model reads the model it was given)."""
-    return [(nid, str(n["_meta"]["pc_stage_off"].get("label", "Stage"))) for nid, n in graph.items()
-            if isinstance(n, dict) and isinstance(n.get("_meta", {}).get("pc_stage_off"), dict)]
+    return [
+        (nid, str(n["_meta"]["pc_stage_off"].get("label", "Stage")))
+        for nid, n in graph.items()
+        if isinstance(n, dict) and isinstance(n.get("_meta", {}).get("pc_stage_off"), dict)
+    ]
 
 
 def stage_info(graph: dict) -> list[dict]:
@@ -1406,12 +1746,21 @@ def stage_info(graph: dict) -> list[dict]:
     for nid, label in stage_switches(graph):
         spec = graph[nid]["_meta"]["pc_stage_off"]
         strength = None
-        if spec.get("strength"):    # a stage that is a LoRA loader: the window shows a strength slider for it
+        if spec.get("strength"):  # a stage that is a LoRA loader: the window shows a strength slider for it
             v = graph[nid].get("inputs", {}).get("strength_model")
             strength = float(v) if isinstance(v, (int, float)) else 1.0
-        out.append({"id": nid, "label": label, "tip": str(spec.get("tip", "")), "default_on": bool(spec.get("default_on", True)),
-                    "strength": strength, "advanced": bool(spec.get("advanced")), "auto_mp": float(spec.get("auto_on_above_mp", 0) or 0),
-                    "excludes": [str(x) for x in spec.get("excludes", [])]})
+        out.append(
+            {
+                "id": nid,
+                "label": label,
+                "tip": str(spec.get("tip", "")),
+                "default_on": bool(spec.get("default_on", True)),
+                "strength": strength,
+                "advanced": bool(spec.get("advanced")),
+                "auto_mp": float(spec.get("auto_on_above_mp", 0) or 0),
+                "excludes": [str(x) for x in spec.get("excludes", [])],
+            }
+        )
     return out
 
 
@@ -1462,7 +1811,9 @@ def bypass_stage(graph: dict, only=None) -> dict:
     gone = set()
     for nid in off:
         g[nid]["inputs"].update(specs[nid].get("set", {}))
-        for other, ins in specs[nid].get("set_nodes", {}).items():     # inputs of OTHER nodes (Fibo Upscale: the size and the reference read the picture again)
+        for other, ins in (
+            specs[nid].get("set_nodes", {}).items()
+        ):  # inputs of OTHER nodes (Fibo Upscale: the size and the reference read the picture again)
             if str(other) in g:
                 g[str(other)]["inputs"].update(ins)
     for nid in off:
@@ -1496,7 +1847,7 @@ def lora_file(name: str, available) -> str | None:
     by_key = {key(a): a for a in available}
     if key(name) in by_key:
         return by_key[key(name)]
-    tail = key(name).rsplit("/", 1)[-1]       # same file name in another folder
+    tail = key(name).rsplit("/", 1)[-1]  # same file name in another folder
     hits = [a for k, a in by_key.items() if k.rsplit("/", 1)[-1] == tail]
     return hits[0] if len(hits) == 1 else None
 
@@ -1518,7 +1869,7 @@ def fix_lora_names(graph: dict, available, find=None) -> tuple[dict, list[str]]:
                     inp["lora_name"] = real
                 else:
                     missing.append(name)
-        elif isinstance(inp.get("loras"), str):        # AusBoss' LoRA Loader: a JSON list of rows {name, strength, enabled}
+        elif isinstance(inp.get("loras"), str):  # AusBoss' LoRA Loader: a JSON list of rows {name, strength, enabled}
             try:
                 rows = json.loads(inp["loras"])
             except ValueError:

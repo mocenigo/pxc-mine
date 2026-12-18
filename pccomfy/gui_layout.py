@@ -8,6 +8,7 @@ the JSON of the whole layout can be opened and edited (3B). Every change is kept
 name. Since 1.12. evening: a drag inside a box moves it (Ctrl+drag draws), each box shows its number and type, the list
 sorts by drag and drop and gets narrower by its strip, colours come from PxC's own picker (colorpick.py). The logic without
 Tk is pccomfy/layout.py, the graph part workflows.add_box_layout."""
+
 from __future__ import annotations
 
 import copy
@@ -22,21 +23,22 @@ from . import colorpick, config as cfgmod, hostos, jobqueue, layout as lay, mani
 from .gui_theme import SMALL_ICON_PX
 from .popmenu import PopMenu
 
-LAYOUT_SIDE = 520             # the long side of the canvas when the window opens (px before scaling)
-LAYOUT_SIDE_MIN, LAYOUT_SIDE_MAX = 300, 1100
-LAYOUT_DRAG = 4               # px the mouse moves before a press counts as a drag
-LAYOUT_HANDLE = 4             # half the side of a handle (px before scaling)
-LAYOUT_GRAB = 7               # how near a handle counts (px before scaling)
-LAYOUT_WORDS_MIN_W = 120       # px before scaling: the words of a narrower box wrap at this width, past its edge (G26)
-CTRL_MASK = 0x4 | (0x8 if hostos.IS_MAC else 0)      # the Control (macOS: also Command) bit of an event's state
-LAYOUT_UNDO = 60              # steps Ctrl+Z goes back
+LAYOUT_SIDE = 520  # the long side of the canvas when the window opens (px before scaling)
+LAYOUT_SIDE_MIN = 300  # the smallest long side of the canvas; the corner grip sizes the window freely above it (G130)
+LAYOUT_GRIP_TIP = "Drag to make the window larger or smaller. The canvas keeps the shape of the picture."
+LAYOUT_DRAG = 4  # px the mouse moves before a press counts as a drag
+LAYOUT_HANDLE = 4  # half the side of a handle (px before scaling)
+LAYOUT_GRAB = 7  # how near a handle counts (px before scaling)
+LAYOUT_WORDS_MIN_W = 120  # px before scaling: the words of a narrower box wrap at this width, past its edge (G26)
+CTRL_MASK = 0x4 | (0x8 if hostos.IS_MAC else 0)  # the Control (macOS: also Command) bit of an event's state
+LAYOUT_UNDO = 60  # steps Ctrl+Z goes back
 LAYOUT_POLL_MS = 60
 LAYOUT_CANVAS_BG = "#000000"
-LAYOUT_BUTTON = "Draw layout"                 # no "…" and no ✕ beside it (G15, user 3.12.)
-LAYOUT_ROW_GAP = 3                            # px under the Draw layout row (G82; was 6)
+LAYOUT_BUTTON = "Draw layout"  # no "…" and no ✕ beside it (G15, user 3.12.)
+LAYOUT_ROW_GAP = 3  # px under the Draw layout row (G82; was 6)
 LAYOUT_BUTTON_TIP = "Opens the Layout window (L): draw boxes where objects, figures and texts go."
 LAYOUT_CLEAR_TIP = "Removes every box (Ctrl+Z in the Layout window brings them back)."
-LAYOUT_NO_MODEL = "Layouts work with MOSS Image, Ideogram 4 and Flux 3 Klein."   # wording: user 4.12. (B)
+LAYOUT_NO_MODEL = "Layouts work with MOSS Image, Ideogram 4 and Flux 3 Klein."  # wording: user 4.12. (B)
 LAYOUT_NO_NODE = "Layouts need a newer ComfyUI-KJNodes: update it in ComfyUI, then restart ComfyUI."
 LAYOUT_EMPTY = "Draw at least one box first (Draw layout)."
 # the tips are only behind the "?" top left beside Output (G13, user 2.12.: the hint line below set the window's minimum
@@ -55,91 +57,111 @@ LAYOUT_TIPS = (
 LAYOUT_HINT_TIP = "\n".join("• " + t for t in LAYOUT_TIPS)
 LAYOUT_NO_PICTURE = "No picture open in PhotoCraft: the canvas is square for now."
 LAYOUT_PROMPT_TIP = "What the whole picture shows. The boxes say what goes where."
-LAYOUT_PROMPT_PLACEHOLDER = ("Describe the scene and its style here. "
-                             "Draw what goes where in the Layout window.")   # the main window's field (user 1.12. evening)
-LAYOUT_TITLE = "Layout to Image"   # the window's title (user 1.12. evening, was "Layout")
-LAYOUT_MENU = "Templates ▾"        # saved layouts, named and laid out like the KJNodes box editor (user 1.12. evening)
+LAYOUT_PROMPT_PLACEHOLDER = (
+    "Describe the scene and its style here. "
+    "Draw what goes where in the Layout window."
+)  # the main window's field (user 1.12. evening)
+LAYOUT_TITLE = "Layout to Image"  # the window's title (user 1.12. evening, was "Layout")
+LAYOUT_MENU = "Templates ▾"  # saved layouts, named and laid out like the KJNodes box editor (user 1.12. evening)
 LAYOUT_MENU_TIP = "Save this layout as a template, or load, insert, overwrite or delete a saved one."
-LAYOUT_TPL_SAVE = "Save as…"      # without the "+" of KJNodes (user 1.12. evening)
+LAYOUT_TPL_SAVE = "Save as…"  # without the "+" of KJNodes (user 1.12. evening)
 LAYOUT_TPL_NAME = "Name of the template:"
 LAYOUT_MIN_TIP = "Minimise: only this header stays. Click again to show the Layout window."
 LAYOUT_UNMIN_TIP = "Show the Layout window again."
 # the hints inside the fields, worded like the KJNodes box editor (user 1.12. evening: no labels, the hint in the box)
-LAYOUT_TEXT_HINT = "text to render (verbatim)"
-LAYOUT_DESC_HINT = "caption: what this box looks like"
-LAYOUT_STYLE_HINT = "caption: how the words look (optional)"
-LAYOUT_TAGS_HINT = "tags, comma separated (optional)"
-LAYOUT_META_HINT = "tags for the whole picture, comma separated (optional): poster, photograph"
+LAYOUT_TEXT_HINT = "Text to render (verbatim)"
+LAYOUT_DESC_HINT = "Caption: what this box looks like"
+LAYOUT_STYLE_HINT = "Caption: how the words look (optional)"
+LAYOUT_TAGS_HINT = "Tags, comma separated (optional)"
+LAYOUT_META_HINT = "Tags for the whole picture, comma separated (optional): poster, photograph"
 LAYOUT_JSON_SHOW, LAYOUT_JSON_HIDE = "Show JSON", "Hide JSON"
 LAYOUT_JSON_COPY_TIP = "Copies the JSON of the whole layout."
 LAYOUT_OUTPUT_TIP = "Output: compact JSON (what the model is given) or indented."
 LAYOUT_GRID_TIP = "Guides on the canvas (thirds, grid, golden ratio), the grid size and snap to grid."
 LAYOUT_TEXTMENU_TIP = "The words in the boxes: show or hide, their size, and how strongly the boxes are filled."
-LAYOUT_SNAP_TIP = "Boxes move and resize in whole grid cells. Works while Grid shows the grid."   # G14, user 3.12.
-LAYOUT_LINES = {"thirds": (1 / 3, 2 / 3), "golden": (0.382, 0.618)}   # the guide lines, share of the side
+LAYOUT_SNAP_TIP = "Boxes move and resize in whole grid cells. Works while Grid shows the grid."  # G14, user 3.12.
+LAYOUT_LINES = {"thirds": (1 / 3, 2 / 3), "golden": (0.382, 0.618)}  # the guide lines, share of the side
 LAYOUT_GUIDES = (("none", "No guide"), ("thirds", "Thirds"), ("grid", "Grid"), ("golden", "Golden ratio"))
-LAYOUT_GRID_RANGE = (4, 32)        # Grid size slider: cells along the shorter side (user 1.12. evening: sliders like KJNodes)
-LAYOUT_FONT_RANGE = (8, 20)        # Font size slider: pt of the words in the boxes
-LAYOUT_RECHECK_MS = 1500           # how often the Layout window asks PhotoCraft for the shape of the picture in front
-LAYOUT_GO_MS = 300                 # how often its Generate follows the PxC window's (Generate / Add to queue)
-LAYOUT_FULL = 0.98                 # a box at least this wide and high covers the whole canvas: a drag in it draws (KJNodes)
-LAYOUT_BOXCOL = "Box colour"          # the title of the picker window (no button of this name any more, G12, user 2.12.)
-LAYOUT_BOXCOL_TIP = ("The colour of this box, one per box: the frame shows it, and MOSS Image and Ideogram 4 give the object "
-                     "this colour. Click to change it (click again to close the picker), right-click to remove it. Without "
-                     "one the frame has a neon colour of its own, which the model is not told.")
-LAYOUT_BOXCOL_SWATCH_TIP = "{c}: the object gets this colour. Click to change (click again to close), right-click to remove."
-LAYOUT_BOXCOL_FLUX3_TIP = ("Flux 3 Klein does not take box colours: the frame keeps its colour, the picture does not get it. "
-                           "Switch to MOSS Image or Ideogram 4 to colour objects.")
+LAYOUT_GRID_RANGE = (4, 32)  # Grid size slider: cells along the shorter side (user 1.12. evening: sliders like KJNodes)
+LAYOUT_FONT_RANGE = (8, 20)  # Font size slider: pt of the words in the boxes
+LAYOUT_RECHECK_MS = 1500  # how often the Layout window asks PhotoCraft for the shape of the picture in front
+LAYOUT_GO_MS = 300  # how often its Generate follows the PxC window's (Generate / Add to queue)
+LAYOUT_FULL = 0.98  # a box at least this wide and high covers the whole canvas: a drag in it draws (KJNodes)
+LAYOUT_BOXCOL = "Box colour"  # the title of the picker window (no button of this name any more, G12, user 2.12.)
+LAYOUT_BOXCOL_TIP = (
+    "The colour of this box, one per box: the frame shows it, and MOSS Image and Ideogram 4 give the object "
+    "this colour. Click to change it (click again to close the picker), right-click to remove it. Without "
+    "one the frame has a neon colour of its own, which the model is not told."
+)
+LAYOUT_BOXCOL_SWATCH_TIP = (
+    "{c}: the object gets this colour. Click to change (click again to close), right-click to remove."
+)
+LAYOUT_BOXCOL_FLUX3_TIP = (
+    "Flux 3 Klein does not take box colours: the frame keeps its colour, the picture does not get it. "
+    "Switch to MOSS Image or Ideogram 4 to colour objects."
+)
 # in the picker, under its title (user 15.12., before beside the swatch; G38, user 7.12.: "es muss klarer werden dass die voreingestellten farben keine auswirkung haben"); user 7.12.:
 # without a colour of its own the swatch shows the neon frame colour, which the model is not told; with one, it goes onto the object
-LAYOUT_BOXCOL_NOTE = "Has no effect on the picture until you choose a color"   # user 8.12. (G38), his words
+LAYOUT_BOXCOL_NOTE = "Has no effect on the picture until you choose a color"  # user 8.12. (G38), his words
 LAYOUT_BOXCOL_NOTE_OWN = "This colour goes onto the object"
-LAYOUT_BOXCOL_NOTE_FLUX3 = "Flux 3 ignores the box colours"      # Flux 3: the swatch grey (user 4.12.)
-LAYOUT_BOXCOL_OFF = "#5c5c5c"                                    # the grey swatch at Flux 3
+LAYOUT_BOXCOL_NOTE_FLUX3 = "Flux 3 ignores the box colours"  # Flux 3: the swatch grey (user 4.12.)
+LAYOUT_BOXCOL_OFF = "#5c5c5c"  # the grey swatch at Flux 3
 LAYOUT_GO_TIP = "Generate with this layout (like Generate in the PxC window)."
-LAYOUT_QUEUE_TIP = "A run is on: this layout waits in the queue and runs after it (like Add to queue in the PxC window)."
-LAYOUT_FILLS = (("none", "No fill", ""), ("light", "Light", "gray12"), ("medium", "Medium", "gray25"),
-                ("strong", "Strong", "gray50"))         # Tk has no see-through fill: a stipple pattern
+LAYOUT_QUEUE_TIP = (
+    "A run is on: this layout waits in the queue and runs after it (like Add to queue in the PxC window)."
+)
+LAYOUT_FILLS = (
+    ("none", "No fill", ""),
+    ("light", "Light", "gray12"),
+    ("medium", "Medium", "gray25"),
+    ("strong", "Strong", "gray50"),
+)  # Tk has no see-through fill: a stipple pattern
 LAYOUT_VIEW = {"compact": True, "guide": "none", "grid": 10, "snap": False, "labels": True, "font": 9, "fill": "none"}
 LAYOUT_TPL_NONE = "No templates saved."
 LAYOUT_TPL_LOAD = "Load (replaces everything)"
 LAYOUT_TPL_INSERT = "Insert its boxes only"
 LAYOUT_TPL_OVERWRITE = "Save current (overwrite)"
 LAYOUT_TPL_DELETE = "Delete template"
-LAYOUT_LIST_W = 240                # the box list's width (px before scaling); fixed since G100 (user 15.12.)
-LAYOUT_STRIP_W = 14                # the strip with the white arrow between the canvas and the list
-LAYOUT_STRIP_TIPS = {False: "Show the list of the boxes.", True: "Hide the list of the boxes."}     # by "is open"
-LAYOUT_LIST_TIP = ("Click to choose a box, double-click to type its description, drag a row up or down to change the "
-                   "order.")
-LAYOUT_STYLE_TIP = "Optional: how the words look, like \"red neon letters\"."
+LAYOUT_LIST_W = 204  # the box list's width (px before scaling); fixed since G100, 85 % of the old 240 (G133)
+LAYOUT_STRIP_W = 14  # the strip with the white arrow between the canvas and the list
+LAYOUT_STRIP_TIPS = {False: "Show the list of the boxes.", True: "Hide the list of the boxes."}  # by "is open"
+LAYOUT_LIST_TIP = (
+    "Click to choose a box, double-click to type its description, drag a row up or down to change the order."
+)
+LAYOUT_STYLE_TIP = 'Optional: how the words look, like "red neon letters".'
 LAYOUT_NO_DESC = "(no description)"
 LAYOUT_WARN_DESC = "Box {n} has no description: the model guesses what goes there."
 LAYOUT_WARN_DESCS = "Boxes {n} have no description: the model guesses what goes there."
 LAYOUT_WARN_TEXT = "Text box {n} has no words."
-LAYOUT_EDIT_MIN = (70, 42)     # the least size of the field a double-click opens in a box (px before scaling; KJNodes)
-LAYOUT_PROMPT_LINES = 3      # the Layout window's prompt field at the start (its strip makes it taller, kept)
-LAYOUT_META_TIP = "Optional: tags for the whole picture, comma separated, like \"poster, photograph\"."
-LAYOUT_DESC_TIP = "What is in this box, like \"red vintage car, side view\"."
+LAYOUT_EDIT_MIN = (70, 42)  # the least size of the field a double-click opens in a box (px before scaling; KJNodes)
+LAYOUT_PROMPT_LINES = 3  # the Layout window's prompt field at the start (its strip makes it taller, kept)
+LAYOUT_META_TIP = 'Optional: tags for the whole picture, comma separated, like "poster, photograph".'
+LAYOUT_DESC_TIP = 'What is in this box, like "red vintage car, side view".'
 LAYOUT_TEXT_TIP = "The exact words this text box shows in the picture."
-LAYOUT_TAGS_TIP = "Optional: keywords for how it looks, comma separated, like \"metallic, glossy\"."
+LAYOUT_TAGS_TIP = 'Optional: keywords for how it looks, comma separated, like "metallic, glossy".'
 LAYOUT_JSON_TIP = "The whole layout as text: edit it and press Apply JSON."
 # LB5 (user 13.12.: "den aktuellen canvas im hintergrund zu laden (button \"load canvas\" und transparency slider)"): the
 # row right over the canvas (G100, user 15.12.; under it before), where it acts (one look: the picture, the boxes on it, how strongly it shows)
 LAYOUT_BG_LOAD = "Load canvas as background"
-LAYOUT_BG_LOAD_TIP = ("Puts the picture open in PhotoCraft behind the boxes, so you can draw them where things are in it. "
-                      "Click again after a change in PhotoCraft to load it anew. Only shown here: the model is not given it.")
+LAYOUT_BG_LOAD_TIP = (
+    "Puts the picture open in PhotoCraft behind the boxes, so you can draw them where things are in it. "
+    "Click again after a change in PhotoCraft to load it anew. Only shown here: the model is not given it."
+)
 LAYOUT_BG_REMOVE = "Remove"
 LAYOUT_BG_REMOVE_TIP = "Takes the picture away from behind the boxes."
 LAYOUT_BG_OPACITY_LABEL = "Opacity"
 LAYOUT_BG_OPACITY_TIP = "How strongly the picture shows behind the boxes: 0 % hidden, 100 % full strength."
-LAYOUT_BG_OPACITY = 50             # % at the start; moved, kept in the settings (layout_bg_opacity)
+LAYOUT_BG_OPACITY = 50  # % at the start; moved, kept in the settings (layout_bg_opacity)
 LAYOUT_BG_SETTING = "layout_bg_opacity"
-LAYOUT_BG_MAX_SIDE = 2048          # the loaded picture is kept at most this large (px), the canvas is never larger
+LAYOUT_BG_MAX_SIDE = 2048  # the loaded picture is kept at most this large (px), the canvas is never larger
 LAYOUT_BG_LOADING = "Loading the canvas…"
 LAYOUT_BG_NO_DOC = "No picture open in PhotoCraft: open one there, then click Load canvas as background again."
 LAYOUT_BG_BUSY = "PxC is busy with a run: load the canvas when it is done."
-LAYOUT_TYPE_TIPS = {"object": "A thing or a background area.", "character": "A person, animal or figure.",
-                    "text": "Words that appear in the picture: type them in Text."}
+LAYOUT_TYPE_TIPS = {
+    "object": "A thing or a background area.",
+    "character": "A person, animal or figure.",
+    "text": "Words that appear in the picture: type them in Text.",
+}
 
 
 class _EntryUndo:
@@ -152,13 +174,19 @@ class _EntryUndo:
 
     def __init__(self, entry, var):
         import time
+
         self._time = time.monotonic
         self.entry, self.var = entry, var
         self.undo, self.redo = [], []
         self.last, self.at, self.busy = var.get(), 0.0, False
         var.trace_add("write", lambda *a: self._changed())
-        for seq, fn in (("<Control-z>", self.do_undo), ("<Control-Z>", self.do_undo),     # Z: Caps Lock
-                        ("<Control-Shift-Z>", self.do_redo), ("<Control-y>", self.do_redo), ("<Control-Y>", self.do_redo)):
+        for seq, fn in (
+            ("<Control-z>", self.do_undo),
+            ("<Control-Z>", self.do_undo),  # Z: Caps Lock
+            ("<Control-Shift-Z>", self.do_redo),
+            ("<Control-y>", self.do_redo),
+            ("<Control-Y>", self.do_redo),
+        ):
             hostos.bind_shortcut(entry, seq, lambda e, f=fn: (f(), "break")[1])
 
     def reset(self):
@@ -173,9 +201,9 @@ class _EntryUndo:
             self.last = now
             return
         t = self._time()
-        if not self.undo or t - self.at > self.UNDO_GAP:      # a new step; typing on joins the open one
+        if not self.undo or t - self.at > self.UNDO_GAP:  # a new step; typing on joins the open one
             self.undo.append(self.last)
-            del self.undo[:-self.LIMIT]
+            del self.undo[: -self.LIMIT]
         self.redo.clear()
         self.last, self.at = now, t
 
@@ -199,6 +227,9 @@ class _EntryUndo:
             self._put(self.redo.pop())
 
 
+OPEN_EDGE, LOCKED_EDGE = "#454545", "#4a4a4a"  # the field's thin edge, open and locked (as PxC's greyed-out chips)
+
+
 class _WrapEntry(tk.Text):
     """A one-line field of a box under the canvas that wraps (G71, user 12.12.: "er muss hier eine zweite zeile erzeugen,
     wenn zu lang"): a Text tied to a StringVar, as high as its wrapped lines (1 to WRAP_MAX_LINES). Return leaves the
@@ -208,9 +239,24 @@ class _WrapEntry(tk.Text):
     WRAP_MAX_LINES = 4
 
     def __init__(self, master, textvariable: tk.StringVar):
-        super().__init__(master, height=1, width=10, wrap="word", bg=PANEL, fg=FG, insertbackground=FG, relief="flat", bd=0,
-                         highlightthickness=1, highlightbackground="#454545", highlightcolor=ACCENT, padx=4, pady=3,
-                         font="TkDefaultFont", undo=False)
+        super().__init__(
+            master,
+            height=1,
+            width=10,
+            wrap="word",
+            bg=PANEL,
+            fg=FG,
+            insertbackground=FG,
+            relief="flat",
+            bd=0,
+            highlightthickness=1,
+            highlightbackground=OPEN_EDGE,
+            highlightcolor=ACCENT,
+            padx=4,
+            pady=3,
+            font="TkDefaultFont",
+            undo=False,
+        )
         self.var, self._busy = textvariable, False
         self._from_var()
         textvariable.trace_add("write", lambda *a: self._from_var())
@@ -251,7 +297,7 @@ class _WrapEntry(tk.Text):
 
     def _fit(self):
         try:
-            n = self.count("1.0", "end", "displaylines")       # the wrapped lines of the words (Tk counts the last one too)
+            n = self.count("1.0", "end", "displaylines")  # the wrapped lines of the words (Tk counts the last one too)
             n = (n[0] if isinstance(n, tuple) else n) or 1
             h = max(1, min(self.WRAP_MAX_LINES, int(n)))
             if int(self.cget("height")) != h:
@@ -262,6 +308,19 @@ class _WrapEntry(tk.Text):
     def icursor(self, index):
         self.mark_set("insert", "end-1c" if index == "end" else index)
 
+    def set_locked(self, locked: bool):
+        """Locked: drawn like a greyed-out field of PxC (window grey, dim edge, no text cursor), so an empty field
+        without a chosen box does not look as if it took typing (G134). The hint inside takes the same grey."""
+        bg = BG if locked else PANEL
+        self.configure(
+            state="disabled" if locked else "normal",
+            bg=bg,
+            highlightbackground=LOCKED_EDGE if locked else OPEN_EDGE,
+            cursor="arrow" if locked else "xterm",
+        )
+        for w in self.winfo_children() or ():
+            w.configure(bg=bg, cursor="arrow" if locked else "xterm")
+
 
 class _Hint:
     """A grey hint inside an empty field, gone as soon as the field has any text, also while it has the keyboard (sixth
@@ -271,8 +330,18 @@ class _Hint:
 
     def __init__(self, entry, var, text: str, focus):
         self.entry, self.var = entry, var
-        self.label = tk.Label(entry, text=text, fg=DISABLED, bg=PANEL, bd=0, padx=0, pady=0, anchor="w", cursor="xterm",
-                              font="TkDefaultFont")
+        self.label = tk.Label(
+            entry,
+            text=text,
+            fg=DISABLED,
+            bg=PANEL,
+            bd=0,
+            padx=0,
+            pady=0,
+            anchor="w",
+            cursor="xterm",
+            font="TkDefaultFont",
+        )
         self.label.bind("<Button-1>", lambda e: (focus(entry), "break")[1])
         entry.bind("<FocusIn>", lambda e: self.update(), add="+")
         entry.bind("<FocusOut>", lambda e: self.update(), add="+")
@@ -356,12 +425,17 @@ class LayoutWinMixin:
         # promptfeld geben, und ein icon dazu. klarer machen", choice "Breite des Promptfelds")
         f = self.f_layout = ttk.Frame(parent)
         # white on grey, the icon too: no hover colour, as the two Fill buttons (G96, user 14.12.)
-        icon = self._icon("fn-layout", px=round(SMALL_ICON_PX * 0.9))
-        self._icons["layout_btn"] = (icon[0], "disabled", icon[2])
-        self.b_layout = ttk.Button(f, text=LAYOUT_BUTTON, image=self._icons["layout_btn"], compound="left",
-                                   style="TButton", command=self.toggle_layout)
+        self.b_layout = ttk.Button(
+            f,
+            **self._icon_opts(
+                "fn-layout", px=round(SMALL_ICON_PX * 0.9), style="TButton", text=LAYOUT_BUTTON, hot=None
+            ),
+            command=self.toggle_layout,
+        )
         self.b_layout.pack(fill="x")
-        self.tt_layout = Tooltip(self.b_layout, LAYOUT_BUTTON_TIP)     # Clear all is in the Layout window (G15, user 3.12.)
+        self.tt_layout = Tooltip(
+            self.b_layout, LAYOUT_BUTTON_TIP
+        )  # Clear all is in the Layout window (G15, user 3.12.)
 
     def _update_layout_row(self):
         f = getattr(self, "f_layout", None)
@@ -375,9 +449,9 @@ class LayoutWinMixin:
                 try:
                     side = self.f_prompt.pack_info()["padx"]
                     side = (int(side),) * 2 if isinstance(side, int) else tuple(int(v) for v in side)
-                    padx = tuple(spacing.Keep(v) for v in side)     # already pixels: not scaled again
+                    padx = tuple(spacing.Keep(v) for v in side)  # already pixels: not scaled again
                 except (tk.TclError, TypeError, KeyError, ValueError):
-                    padx = 10            # the stubbed Tk of the tests
+                    padx = 10  # the stubbed Tk of the tests
                 # 3 px under it: then as much room under the button as over it (G82, user 14.12.; measured 5 over, 8 under)
                 f.pack(fill="x", padx=padx, pady=(0, LAYOUT_ROW_GAP), before=self.f_ptop)
                 if getattr(self, "_sized", False):
@@ -390,7 +464,7 @@ class LayoutWinMixin:
             self.b_layout.configure(state="disabled" if reason else "normal")
             self.tt_layout.text = LAYOUT_BUTTON_TIP + ("\n\n" + reason if reason else "")
             if self._alive(getattr(self, "_layout_win", None)):
-                self._ly_fill_fields()      # another model: the box types and the colour swatch follow it (Flux 3 grey)
+                self._ly_fill_fields()  # another model: the box types and the colour swatch follow it (Flux 3 grey)
         except (tk.TclError, AttributeError):
             pass
 
@@ -423,17 +497,18 @@ class LayoutWinMixin:
         # minimise like the PxC window (user 1.12. evening): the button left of ✕, a double-click on the header
         self._ly_min = False
         self.b_ly_min, self.tt_ly_min = self._small_min_button(win, self._ly_toggle_min, LAYOUT_MIN_TIP)
-        self._small_lock_button(win, "layout")      # left of the minimise button (user 9.12.)
+        self._small_lock_button(win, "layout")  # left of the minimise button (user 9.12.)
         self._ly_sel = None if not self._layout_get()["boxes"] else 0
-        self._ly_mode = None            # what a drag does: ("draw", x, y) / ("move", i, box) / ("resize", i, handle, box)
+        self._ly_mode = None  # what a drag does: ("draw", x, y) / ("move", i, box) / ("resize", i, handle, box)
         self._ly_press = None
         self._ly_rubber = None
         self._ly_side = self.__dict__.get("_ly_side", LAYOUT_SIDE)
+        self._ly_free = self.__dict__.get("_ly_free")  # (width, height) once the corner grip sized the window (G130)
         self._ly_aspect = self.__dict__.get("_ly_aspect", 1.0)
-        self._ly_filling = False        # the fields are being filled from the box: no change back
+        self._ly_filling = False  # the fields are being filled from the box: no change back
         self._ly_q = queue.Queue()
         self._ly_asking = self._ly_sized = False
-        self._ly_gen = self.__dict__.get("_ly_gen", 0) + 1   # the loops of an earlier window end
+        self._ly_gen = self.__dict__.get("_ly_gen", 0) + 1  # the loops of an earlier window end
 
         # the bar on top, like the KJNodes box editor: Output ▾, Grid ▾, Text ▾, Clear all and Templates ▾, all on the right
         # of one row; no "Prompt" heading under it (sixth round, user 1.12. evening)
@@ -442,18 +517,34 @@ class LayoutWinMixin:
         self.b_ly_menu = ttk.Button(bar, text=LAYOUT_MENU, style="SetSmall.TButton", command=self._ly_menu)
         self.b_ly_menu.pack(side="right")
         Tooltip(self.b_ly_menu, LAYOUT_MENU_TIP)
-        b = self.b_ly_clear = ttk.Button(bar, text="Clear all", style="SetSmall.TButton", command=self._layout_clear_all)
+        b = self.b_ly_clear = ttk.Button(
+            bar, text="Clear all", style="SetSmall.TButton", command=self._layout_clear_all
+        )
         b.pack(side="right", padx=(0, self._px(4)))
         Tooltip(b, LAYOUT_CLEAR_TIP)
         # the "?" top left, beside Output ▾ (G13, user 2.12.): the tips of the drawing, larger and with a frame (user 1.12.)
-        q = tk.Label(bar, text="?", bg=BG, fg=FG, font=font(10, bold=True), cursor="question_arrow", width=2,
-                     highlightthickness=1, highlightbackground=MUTED, highlightcolor=MUTED, bd=0)
+        q = tk.Label(
+            bar,
+            text="?",
+            bg=BG,
+            fg=FG,
+            font=font(10, bold=True),
+            cursor="question_arrow",
+            width=2,
+            highlightthickness=1,
+            highlightbackground=MUTED,
+            highlightcolor=MUTED,
+            bd=0,
+        )
         q.pack(side="left", padx=(0, self._px(6)), fill="y")
         self.lbl_ly_q = q
         self.tt_ly_q = Tooltip(q, LAYOUT_HINT_TIP)
         self.b_ly_bar = {}
-        for key, text, tip in (("text", "Text ▾", LAYOUT_TEXTMENU_TIP), ("grid", "Grid ▾", LAYOUT_GRID_TIP),
-                               ("output", "Output ▾", LAYOUT_OUTPUT_TIP)):          # packed from the right: Output first
+        for key, text, tip in (
+            ("text", "Text ▾", LAYOUT_TEXTMENU_TIP),
+            ("grid", "Grid ▾", LAYOUT_GRID_TIP),
+            ("output", "Output ▾", LAYOUT_OUTPUT_TIP),
+        ):  # packed from the right: Output first
             b = ttk.Button(bar, text=text, style="SetSmall.TButton")
             b.configure(command=lambda k=key, w=b: self._ly_bar_menu(k, w))
             b.pack(side="right", padx=(0, self._px(4)))
@@ -468,7 +559,9 @@ class LayoutWinMixin:
             lines = LAYOUT_PROMPT_LINES
         self.t_ly_prompt = self._text(body, lines)
         self.t_ly_prompt.pack(fill="x")
-        grip = self.f_ly_pgrip = ttk.Frame(body, style="Grip.TFrame", height=self._px(GRIP_PX), cursor="sb_v_double_arrow")
+        grip = self.f_ly_pgrip = ttk.Frame(
+            body, style="Grip.TFrame", height=self._px(GRIP_PX), cursor="sb_v_double_arrow"
+        )
         grip.pack(fill="x", pady=(1, 4))
         self._grip_drag(grip, self.t_ly_prompt, on_change=lambda n: cfgmod.set_setting("layout_prompt_h", n))
         Tooltip(grip, "Drag to resize the prompt field.")
@@ -478,8 +571,19 @@ class LayoutWinMixin:
         for ev in ("<KeyRelease>", "<<Paste>>", "<<Cut>>", "<<Undo>>", "<<Redo>>"):
             self.t_ly_prompt.bind(ev, lambda e: self._ly_idle(self._ly_prompt_changed), add="+")
         t = self.t_ly_prompt
-        self.lbl_ly_ph = tk.Label(t, text=LAYOUT_PROMPT_PLACEHOLDER, fg=DISABLED, bg=PANEL, bd=0, padx=0, pady=0,
-                                  font=t.cget("font"), cursor="xterm", justify="left", anchor="nw")
+        self.lbl_ly_ph = tk.Label(
+            t,
+            text=LAYOUT_PROMPT_PLACEHOLDER,
+            fg=DISABLED,
+            bg=PANEL,
+            bd=0,
+            padx=0,
+            pady=0,
+            font=t.cget("font"),
+            cursor="xterm",
+            justify="left",
+            anchor="nw",
+        )
         self.lbl_ly_ph.bind("<Button-1>", lambda e: (self._ly_focus(t), "break")[1])
         t.bind("<FocusIn>", lambda e: self._ly_prompt_ph(focused=True), add="+")
         for ev in ("<FocusOut>", "<KeyRelease>"):
@@ -487,55 +591,105 @@ class LayoutWinMixin:
         t.bind("<Configure>", lambda e: self._ly_prompt_ph(), add="+")
         self._ly_prompt_ph()
         # Ctrl+Enter generates, Ctrl+Alt+Enter stops, as in the PxC window (user 1.12. evening); in the field without a new line
-        for key, fn in (("<Control-Return>", self._ly_generate_key), ("<Control-KP_Enter>", self._ly_generate_key),
-                        ("<Control-Alt-Return>", self._ly_stop_key)):
+        for key, fn in (
+            ("<Control-Return>", self._ly_generate_key),
+            ("<Control-KP_Enter>", self._ly_generate_key),
+            ("<Control-Alt-Return>", self._ly_stop_key),
+        ):
             hostos.bind_shortcut(self.t_ly_prompt, key, lambda e, f=fn: f())
             hostos.bind_shortcut(win, key, lambda e, f=fn: f())
         # the tags of the whole picture right under the prompt, the hint inside the field (user 1.12. evening)
         self.v_ly_meta = tk.StringVar(value="")
-        e = self.e_ly_meta = ttk.Entry(body, textvariable=self.v_ly_meta)
+        # wraps and grows like the fields of a box (G133); Return leaves it
+        e = self.e_ly_meta = _WrapEntry(body, self.v_ly_meta)
         e.pack(fill="x", pady=(0, self._px(8)))
+        e.bind("<Return>", lambda ev: (self.cv_ly.focus_set(), "break")[1])
         Tooltip(e, LAYOUT_META_TIP)
         self.v_ly_meta.trace_add("write", lambda *a: self._ly_whole_changed())
         self.ph_ly = {"meta": _Hint(e, self.v_ly_meta, LAYOUT_META_HINT, self._ly_focus)}
         self.un_ly = {"meta": _EntryUndo(e, self.v_ly_meta)}
 
         # the canvas and the list of the boxes
-        mid = ttk.Frame(body)
-        mid.pack(fill="x")
-        left = self.f_ly_left = ttk.Frame(mid)        # the row of the canvas's background (LB5), under it the canvas
-        left.pack(side="left", anchor="n")
-        self.cv_ly = tk.Canvas(left, width=self._px(LAYOUT_SIDE), height=self._px(LAYOUT_SIDE), bg=LAYOUT_CANVAS_BG,
-                               highlightthickness=1, highlightbackground="#5c5c5c", cursor="crosshair", takefocus=1)
-        self._ly_build_bg_row(left)
-        self.cv_ly.pack(side="top", anchor="w")
+        mid = self.f_ly_mid = ttk.Frame(body)
+        # the row of the canvas's background (LB5) over canvas, strip and list together, so that all three start on one
+        # line (G101); the canvas's own column holds only the canvas
+        self._ly_build_bg_row(body)
+        mid.pack(fill="both", expand=True)
+        # the stage of the canvas: as large as the canvas until the corner grip sizes the window freely, then it takes
+        # the room left and the canvas sits in its middle with empty background around it (G130)
+        left = self.f_ly_left = ttk.Frame(mid)
+        left.pack(side="left", fill="both", expand=True)
+        left.bind("<Configure>", lambda e: self._ly_free is not None and self._ly_stage_fit())
+        self.cv_ly = tk.Canvas(
+            left,
+            width=self._px(LAYOUT_SIDE),
+            height=self._px(LAYOUT_SIDE),
+            bg=LAYOUT_CANVAS_BG,
+            highlightthickness=1,
+            highlightbackground="#5c5c5c",
+            cursor="crosshair",
+            takefocus=1,
+        )
+        self.cv_ly.place(relx=0.5, rely=0.5, anchor="center")
         # the list of the boxes is closed when the window opens (G100, user 15.12.); the white arrow in the middle of the strip
         # opens and closes it, the window grows by the list and the canvas keeps its size
         strip = self.f_ly_strip = tk.Label(mid, bg="#454545", bd=0, padx=0, pady=0, cursor="hand2")
         strip.pack(side="left", fill="y", padx=(self._px(4), 0))
         strip.bind("<Button-1>", lambda e: self._ly_list_toggle())
         self.tt_ly_strip = Tooltip(strip, LAYOUT_STRIP_TIPS[False])
-        side = self.f_ly_side = tk.Frame(mid, bg=LAYOUT_CANVAS_BG, width=self._px(LAYOUT_LIST_W), highlightthickness=1,
-                                         highlightbackground="#5c5c5c", highlightcolor="#5c5c5c", bd=0)
+        side = self.f_ly_side = tk.Frame(
+            mid,
+            bg=LAYOUT_CANVAS_BG,
+            width=self._px(LAYOUT_LIST_W),
+            highlightthickness=1,
+            highlightbackground="#5c5c5c",
+            highlightcolor="#5c5c5c",
+            bd=0,
+        )
         side.pack_propagate(False)
-        # the chosen box further back, further in front, and its trash can: white, one over the other at the edge of the list
+        # the chosen box further back, further in front, and its trash can: white, one over the other at the
+        # bottom of the list's edge (G101), packed from the bottom up so they read up, down, delete
         col = self.f_ly_icons = tk.Frame(side, bg=LAYOUT_CANVAS_BG, bd=0)
         col.pack(side="right", fill="y", padx=self._px(2), pady=self._px(2))
         self.b_ly_icons = {}
-        for key, icon, cmd, tip in (("up", "chevron-up", lambda: self._ly_order(-1), "Earlier in the order (further back)."),
-                                    ("down", "chevron-down", lambda: self._ly_order(1), "Later in the order (further in front)."),
-                                    ("delete", "trash", self._ly_delete, "Removes the chosen box (Delete).")):
-            b = tk.Label(col, image=self._icon(icon, FG, px=SMALL_ICON_PX)[0], bg=LAYOUT_CANVAS_BG, bd=0, cursor="hand2",
-                         padx=0, pady=0)
-            b.pack(side="top", ipadx=self._px(3), ipady=self._px(3), pady=(0, self._px(2)))
+        for key, icon, cmd, tip in (
+            ("delete", "trash", self._ly_delete, "Removes the chosen box (Delete)."),
+            ("down", "chevron-down", lambda: self._ly_order(1), "Later in the order (further in front)."),
+            ("up", "chevron-up", lambda: self._ly_order(-1), "Earlier in the order (further back)."),
+        ):
+            b = tk.Label(
+                col,
+                **self._icon_label_opts(icon, FG, px=SMALL_ICON_PX),
+                bg=LAYOUT_CANVAS_BG,
+                bd=0,
+                cursor="hand2",
+                padx=0,
+                pady=0,
+            )
+            b.pack(side="bottom", ipadx=self._px(3), ipady=self._px(3), pady=(self._px(2), 0))
             b.bind("<Button-1>", lambda e, f=cmd: (self._ly_end_edit(keep=True), f())[0])
             b.bind("<Enter>", lambda e, w=b: w.configure(bg="#3a3a3a"))
             b.bind("<Leave>", lambda e, w=b: w.configure(bg=LAYOUT_CANVAS_BG))
             Tooltip(b, tip)
             self.b_ly_icons[key] = b
-        self.lb_ly = tk.Text(side, width=1, height=14, wrap="word", bg=LAYOUT_CANVAS_BG, fg=FG, highlightthickness=0,
-                             relief="flat", font=font(9), cursor="arrow", padx=4, pady=2,
-                             spacing1=2, spacing3=2, takefocus=0)
+        self.b_ly_icons = {k: self.b_ly_icons[k] for k in ("up", "down", "delete")}
+        self.lb_ly = tk.Text(
+            side,
+            width=1,
+            height=14,
+            wrap="word",
+            bg=LAYOUT_CANVAS_BG,
+            fg=FG,
+            highlightthickness=0,
+            relief="flat",
+            font=font(9),
+            cursor="arrow",
+            padx=4,
+            pady=2,
+            spacing1=2,
+            spacing3=2,
+            takefocus=0,
+        )
         self.lb_ly.pack(side="left", fill="both", expand=True)
         self.lb_ly.tag_configure("chosen", background="#3a3a3a")
         self.lb_ly.tag_configure("drop", underline=True, background="#24476e")
@@ -559,8 +713,14 @@ class LayoutWinMixin:
         self.rb_ly_types = {}
         for k in lay.TYPES:
             # the small switches of PxC (grey, the chosen one filled blue and bold, like 1x/2x of Upscale; user 1.12. evening)
-            rb = ttk.Radiobutton(types, text=lay.TYPE_LABELS[k], value=k, variable=self.v_ly_type,
-                                 style="Small.Toolbutton", command=lambda: self._ly_field_changed("type"))
+            rb = ttk.Radiobutton(
+                types,
+                text=lay.TYPE_LABELS[k],
+                value=k,
+                variable=self.v_ly_type,
+                style="Small.Toolbutton",
+                command=lambda: self._ly_field_changed("type"),
+            )
             rb.pack(side="left", padx=(0, self._px(2)), ipady=self._px(2))
             Tooltip(rb, LAYOUT_TYPE_TIPS[k])
             self.rb_ly_types[k] = rb
@@ -569,8 +729,16 @@ class LayoutWinMixin:
         # den button box colour, das farbfeld alleine reicht. und erneuter klick darauf soll es schließen"): no button
         col = self.f_ly_colors = ttk.Frame(types)
         col.pack(side="left", padx=(self._px(12), 0))
-        self.sw_ly_col = tk.Label(col, text="  ", bg=LAYOUT_CANVAS_BG, width=2, relief="flat", cursor="hand2",
-                                  highlightthickness=1, highlightbackground="#5c5c5c")
+        self.sw_ly_col = tk.Label(
+            col,
+            text="  ",
+            bg=LAYOUT_CANVAS_BG,
+            width=2,
+            relief="flat",
+            cursor="hand2",
+            highlightthickness=1,
+            highlightbackground="#5c5c5c",
+        )
         self.sw_ly_col.pack(side="left", fill="y")
         self.sw_ly_col.bind("<Button-1>", lambda e: self._ly_color_toggle(self.sw_ly_col))
         hostos.bind_right_click(self.sw_ly_col, lambda e: self._ly_color_remove(0))
@@ -578,12 +746,14 @@ class LayoutWinMixin:
         # what the colour does stands in the picker, under its title (user 15.12.: beside the swatch it kept the window wide);
         # only Flux 3, which has no picker, says beside the grey swatch that it is ignored (_ly_fill_colors)
         self.l_ly_colnote = ttk.Label(col, text=LAYOUT_BOXCOL_NOTE_FLUX3, foreground=MUTED, font=font(9))
-        self.v_ly_desc,self.v_ly_text, self.v_ly_tags = tk.StringVar(), tk.StringVar(), tk.StringVar()
+        self.v_ly_desc, self.v_ly_text, self.v_ly_tags = tk.StringVar(), tk.StringVar(), tk.StringVar()
         self.e_ly, self.tt_ly = {}, {}
-        for var, key, tip, hint, row in ((self.v_ly_text, "text", LAYOUT_TEXT_TIP, LAYOUT_TEXT_HINT, 1),
-                                         (self.v_ly_desc, "desc", LAYOUT_DESC_TIP, LAYOUT_DESC_HINT, 2),
-                                         (self.v_ly_tags, "tags", LAYOUT_TAGS_TIP, LAYOUT_TAGS_HINT, 3)):
-            ent = _WrapEntry(fields, var)      # wraps into more lines instead of running out of the field (G71)
+        for var, key, tip, hint, row in (
+            (self.v_ly_text, "text", LAYOUT_TEXT_TIP, LAYOUT_TEXT_HINT, 1),
+            (self.v_ly_desc, "desc", LAYOUT_DESC_TIP, LAYOUT_DESC_HINT, 2),
+            (self.v_ly_tags, "tags", LAYOUT_TAGS_TIP, LAYOUT_TAGS_HINT, 3),
+        ):
+            ent = _WrapEntry(fields, var)  # wraps into more lines instead of running out of the field (G71)
             ent.grid(row=row, column=0, sticky="ew", pady=2)
             self.tt_ly[key] = Tooltip(ent, tip)
             var.trace_add("write", lambda *a, k=key: self._ly_field_changed(k))
@@ -607,9 +777,18 @@ class LayoutWinMixin:
         self.f_ly_json = ttk.Frame(body)
         jt = ttk.Frame(self.f_ly_json)
         jt.pack(fill="both", expand=True)
-        self.t_ly_json = tk.Text(jt, height=10, width=10, wrap="word", bg=PANEL, fg=FG, insertbackground=FG,
-                                 relief="flat", font=("Consolas", 9) if hostos.IS_WINDOWS else ("DejaVu Sans Mono", 9),
-                                 undo=True)
+        self.t_ly_json = tk.Text(
+            jt,
+            height=10,
+            width=10,
+            wrap="word",
+            bg=PANEL,
+            fg=FG,
+            insertbackground=FG,
+            relief="flat",
+            font=("Consolas", 9) if hostos.IS_WINDOWS else ("DejaVu Sans Mono", 9),
+            undo=True,
+        )
         self.t_ly_json.pack(side="left", fill="both", expand=True)
         self.sb_ly_json = ThinScrollbar(jt, self.t_ly_json, self._px(6), BG, auto=True)
         jb = self.f_ly_jbtns = ttk.Frame(self.f_ly_json)
@@ -622,50 +801,79 @@ class LayoutWinMixin:
         # user 14.12.): Show JSON / Copy JSON, with the JSON open Apply JSON (user 1.12.: no Close, ✕ and Escape close)
         # the warning is packed only while it has text: empty it left a blank line above the row (G10, user 2.12.)
         self.lbl_ly_warn = ttk.Label(body, text="", style="Error.TLabel", justify="left")
-        hint = self.f_ly_hint = ttk.Frame(body)       # made after the two rows, so it lies on top of them (_ly_place_go)
+        hint = self.f_ly_hint = ttk.Frame(body)  # made after the two rows, so it lies on top of them (_ly_place_go)
         self._ly_place_go()
         self.b_ly_generate = ttk.Button(hint, text="Generate", style="SetAccent.TButton", command=self.generate)
         self.tt_ly_generate = Tooltip(self.b_ly_generate, LAYOUT_GO_TIP)
         # Stop run and Stop all beside Generate, shown when the PxC window shows them (G10, user 2.12.: "bei layout to
         # image dann noch stop run und stop batch hinzufügen"); same texts, tooltips and commands
-        self.b_ly_stop_run = ttk.Button(hint, text=GO_STOP_RUN_TEXT, style="SetSmall.TButton",
-                                        command=lambda: self._stop_click(False))
+        self.b_ly_stop_run = ttk.Button(
+            hint, text=GO_STOP_RUN_TEXT, style="SetSmall.TButton", command=lambda: self._stop_click(False)
+        )
         Tooltip(self.b_ly_stop_run, STOP_RUN_TIP)
-        self.b_ly_stop_all = ttk.Button(hint, text=STOP_BATCH_TEXT, style="SetSmall.TButton",
-                                        command=lambda: self._stop_click(True))
+        self.b_ly_stop_all = ttk.Button(
+            hint, text=STOP_BATCH_TEXT, style="SetSmall.TButton", command=lambda: self._stop_click(True)
+        )
         Tooltip(self.b_ly_stop_all, STOP_ALL_TIP)
         self._ly_stops_shown = None
         self._ly_pack_go((False, False))
 
-        grip = self._ly_corner = corner_grip(win, MUTED, 10, self._px(9))        # macOS: drawn (G54)
+        grip = self._ly_corner = corner_grip(win, MUTED, 10, self._px(9))  # macOS: drawn (G54)
         grip.place(relx=1.0, rely=1.0, x=-2, y=-1, anchor="se")
         grip.bind("<ButtonPress-1>", self._ly_grip_start)
         grip.bind("<B1-Motion>", self._ly_grip_move)
-        Tooltip(grip, "Drag to make the canvas larger or smaller.")
+        Tooltip(grip, LAYOUT_GRIP_TIP)
+        if self._ly_free is not None:
+            win.geometry(f"{self._ly_free[0]}x{self._ly_free[1]}")
 
         cv = self.cv_ly
         cv.bind("<ButtonPress-1>", lambda e: self._ly_down(e, cycle=False))
-        hostos.bind_shortcut(cv, "<Control-ButtonPress-1>", lambda e: self._ly_down(e, cycle=False, draw=True))   # like KJNodes (user 1.12.); Cmd+drag on macOS too
+        hostos.bind_shortcut(
+            cv, "<Control-ButtonPress-1>", lambda e: self._ly_down(e, cycle=False, draw=True)
+        )  # like KJNodes (user 1.12.); Cmd+drag on macOS too
         cv.bind("<Alt-ButtonPress-1>", lambda e: self._ly_down(e, cycle=True))
         cv.bind("<B1-Motion>", self._ly_drag)
         cv.bind("<ButtonRelease-1>", self._ly_up)
         cv.bind("<Motion>", self._ly_hover)
-        cv.bind("<Double-Button-1>", self._ly_edit_in_box)        # type the description in the box (user 1.12.)
-        for key, fn in (("<Delete>", self._ly_delete), ("<BackSpace>", self._ly_delete),
-                        ("<Tab>", lambda: self._ly_step(1)), ("<Shift-Tab>", lambda: self._ly_step(-1)),
-                        ("<ISO_Left_Tab>", lambda: self._ly_step(-1)), ("<Control-d>", self._ly_duplicate),
-                        ("<Control-D>", self._ly_duplicate), ("<Control-c>", self._ly_copy), ("<Control-C>", self._ly_copy),
-                        ("<Control-v>", self._ly_paste), ("<Control-V>", self._ly_paste)):
-            hostos.bind_shortcut(cv, key, lambda e, f=fn: (self._ly_trace("ly_key", e.widget, key=e.keysym), f(), "break")[2])
+        cv.bind("<Double-Button-1>", self._ly_edit_in_box)  # type the description in the box (user 1.12.)
+        for key, fn in (
+            ("<Delete>", self._ly_delete),
+            ("<BackSpace>", self._ly_delete),
+            ("<Tab>", lambda: self._ly_step(1)),
+            ("<Shift-Tab>", lambda: self._ly_step(-1)),
+            ("<ISO_Left_Tab>", lambda: self._ly_step(-1)),
+            ("<Control-d>", self._ly_duplicate),
+            ("<Control-D>", self._ly_duplicate),
+            ("<Control-c>", self._ly_copy),
+            ("<Control-C>", self._ly_copy),
+            ("<Control-v>", self._ly_paste),
+            ("<Control-V>", self._ly_paste),
+        ):
+            hostos.bind_shortcut(
+                cv, key, lambda e, f=fn: (self._ly_trace("ly_key", e.widget, key=e.keysym), f(), "break")[2]
+            )
         for key, (dx, dy) in (("Left", (-1, 0)), ("Right", (1, 0)), ("Up", (0, -1)), ("Down", (0, 1))):
-            cv.bind(f"<{key}>", lambda e, d=(dx, dy): (self._ly_trace("ly_key", e.widget, key=e.keysym),
-                                                       self._ly_nudge(*d, 1), "break")[2])
+            cv.bind(
+                f"<{key}>",
+                lambda e, d=(dx, dy): (
+                    self._ly_trace("ly_key", e.widget, key=e.keysym),
+                    self._ly_nudge(*d, 1),
+                    "break",
+                )[2],
+            )
             cv.bind(f"<Shift-{key}>", lambda e, d=(dx, dy): (self._ly_nudge(*d, 10), "break")[1])
-        hostos.bind_shortcut(win, "<Control-z>", lambda e: (self._ly_trace("ly_key", e.widget, key="Ctrl+z"), self._ly_undo_key(e))[1])
-        hostos.bind_shortcut(win, "<Control-Z>", lambda e: (self._ly_trace("ly_key", e.widget, key="Ctrl+Z"), self._ly_undo_key(e))[1])
+        hostos.bind_shortcut(
+            win, "<Control-z>", lambda e: (self._ly_trace("ly_key", e.widget, key="Ctrl+z"), self._ly_undo_key(e))[1]
+        )
+        hostos.bind_shortcut(
+            win, "<Control-Z>", lambda e: (self._ly_trace("ly_key", e.widget, key="Ctrl+Z"), self._ly_undo_key(e))[1]
+        )
         win.bind("<ButtonPress>", self._ly_press_any, add="+")
-        for name in (("Control_L", "Control_R", "Meta_L", "Meta_R", "Command_L", "Command_R") if hostos.IS_MAC
-                     else ("Control_L", "Control_R")):
+        for name in (
+            ("Control_L", "Control_R", "Meta_L", "Meta_R", "Command_L", "Command_R")
+            if hostos.IS_MAC
+            else ("Control_L", "Control_R")
+        ):
             try:
                 win.bind(f"<KeyPress-{name}>", lambda e: self._ly_ctrl_key(True), add="+")
                 win.bind(f"<KeyRelease-{name}>", lambda e: self._ly_ctrl_key(False), add="+")
@@ -679,7 +887,7 @@ class LayoutWinMixin:
         if not getattr(self, "_ly_keys_traced", False):
             self._ly_keys_traced = True
             self.root.bind_all("<KeyPress>", lambda e: self._ly_trace("ly_key", e.widget, key=e.keysym), add="+")
-            self.root.bind("<ButtonPress>", self._ly_color_outside, add="+")      # a click in PxC: the picker is cancelled
+            self.root.bind("<ButtonPress>", self._ly_color_outside, add="+")  # a click in PxC: the picker is cancelled
         self._ly_trace("ly_open", win)
 
         self._ly_fit()
@@ -725,37 +933,51 @@ class LayoutWinMixin:
         v = self._ly_view()
         kw = {"scale": getattr(self, "ui", 1.0)}
         menu = PopMenu(self._layout_win, **kw)
-        self._ly_bar_vars = []          # kept alive while the menu is open
+        self._ly_bar_vars = []  # kept alive while the menu is open
 
         def check(label, name, tip=None):
             var = tk.BooleanVar(master=self._layout_win, value=bool(v[name]))
             self._ly_bar_vars.append(var)
-            menu.add_checkbutton(label=label, variable=var, tip=tip,
-                                 command=lambda: self._ly_view_set(**{name: bool(var.get())}))
+            menu.add_checkbutton(
+                label=label, variable=var, tip=tip, command=lambda: self._ly_view_set(**{name: bool(var.get())})
+            )
 
         def radios(target, name, items, after=None):
             var = tk.StringVar(master=self._layout_win, value=str(v[name]))
             self._ly_bar_vars.append(var)
             for value, label in items:
-                target.add_radiobutton(label=label, variable=var, value=str(value),
-                                       command=lambda val=value: (self._ly_view_set(**{name: val}), after and after()))
+                target.add_radiobutton(
+                    label=label,
+                    variable=var,
+                    value=str(value),
+                    command=lambda val=value: (self._ly_view_set(**{name: val}), after and after()),
+                )
 
         def slider(label, name, rng):
             var = tk.IntVar(master=self._layout_win, value=int(v[name]))
             self._ly_bar_vars.append(var)
-            menu.add_slider(label=label, variable=var, from_=rng[0], to=rng[1], resolution=1,
-                            command=lambda val: self._ly_view_set(**{name: int(val)}))
+            menu.add_slider(
+                label=label,
+                variable=var,
+                from_=rng[0],
+                to=rng[1],
+                resolution=1,
+                command=lambda val: self._ly_view_set(**{name: int(val)}),
+            )
 
         if key == "output":
             check("Compact JSON", "compact", "What the model is given. Off: indented, easier to read.")
         elif key == "grid":
-            def snap_state():           # Snap to grid only while the grid is shown (G14, user 3.12.)
+
+            def snap_state():  # Snap to grid only while the grid is shown (G14, user 3.12.)
                 if menu.winfo_exists():
-                    menu.entryconfigure("Snap to grid",
-                                        state="normal" if self._ly_view()["guide"] == "grid" else "disabled")
+                    menu.entryconfigure(
+                        "Snap to grid", state="normal" if self._ly_view()["guide"] == "grid" else "disabled"
+                    )
+
             radios(menu, "guide", LAYOUT_GUIDES, after=snap_state)
             menu.add_separator()
-            slider("Grid size (cells)", "grid", LAYOUT_GRID_RANGE)       # sliders where KJNodes has them (sixth round)
+            slider("Grid size (cells)", "grid", LAYOUT_GRID_RANGE)  # sliders where KJNodes has them (sixth round)
             check("Snap to grid", "snap", LAYOUT_SNAP_TIP)
             snap_state()
         else:
@@ -798,7 +1020,7 @@ class LayoutWinMixin:
         sx, sy = self._ly_grid_step()
         x0, y0 = round(r[0] / sx) * sx, round(r[1] / sy) * sy
         x1, y1 = round(r[2] / sx) * sx, round(r[3] / sy) * sy
-        if x1 - x0 < sx:                # less than a cell: one cell, inside the canvas (the grid fills it exactly)
+        if x1 - x0 < sx:  # less than a cell: one cell, inside the canvas (the grid fills it exactly)
             x0 = min(x0, max(0, W - sx))
             x1 = x0 + sx
         if y1 - y0 < sy:
@@ -839,6 +1061,7 @@ class LayoutWinMixin:
             except Exception:
                 size = None
             q.put(size)
+
         threading.Thread(target=work, daemon=True).start()
         self._ly_poll()
 
@@ -852,12 +1075,16 @@ class LayoutWinMixin:
             return
         self._ly_asking = False
         aspect = max(0.1, min(10.0, size[0] / max(1, size[1]))) if size else 1.0
-        self.tt_ly_q.text = LAYOUT_HINT_TIP if size else LAYOUT_NO_PICTURE + "\n\n" + LAYOUT_HINT_TIP    # the notice: in the "?"
+        self.tt_ly_q.text = (
+            LAYOUT_HINT_TIP if size else LAYOUT_NO_PICTURE + "\n\n" + LAYOUT_HINT_TIP
+        )  # the notice: in the "?"
         if abs(aspect - self._ly_aspect) > 1e-6 or not self.__dict__.get("_ly_sized"):
-            self._ly_sized = True               # the first answer always draws; later ones only when the shape changed
-            self._ly_end_edit(keep=True)        # the field typed into in a box would sit in the wrong place
+            self._ly_sized = True  # the first answer always draws; later ones only when the shape changed
+            self._ly_end_edit(keep=True)  # the field typed into in a box would sit in the wrong place
             self._ly_aspect = aspect
             self._ly_fit()
+            if self._ly_free is not None:  # sized freely: the new shape fills the stage again
+                self._ly_stage_fit()
             self._ly_refresh()
         gen = self._ly_gen
         self._ly_bg_follow(size)
@@ -868,34 +1095,101 @@ class LayoutWinMixin:
         side, a = self._px(self._ly_side), self._ly_aspect
         return (side, max(1, round(side / a))) if a >= 1 else (max(1, round(side * a)), side)
 
+    def _ly_min_dims(self) -> tuple[int, int]:
+        """The canvas at its smallest long side, in the shape of the picture."""
+        side, a = self._px(LAYOUT_SIDE_MIN), self._ly_aspect
+        return (side, max(1, round(side / a))) if a >= 1 else (max(1, round(side * a)), side)
+
     def _ly_fit(self):
+        """The canvas in the size `_ly_dims` says. Until the window is sized freely its stage is just as large, so the
+        window follows the canvas; sized freely the stage asks only for the smallest canvas, so the rows under it keep
+        their room, and the canvas fills what the stage gets (`_ly_stage_fit`)."""
         w, h = self._ly_dims()
+        stage = (w, h) if self.__dict__.get("_ly_free") is None else self._ly_min_dims()
         try:
             self.cv_ly.configure(width=w, height=h)
-            self.lbl_ly_warn.configure(wraplength=w + (self._px(LAYOUT_LIST_W) if self.__dict__.get("_ly_list_open") else 0))
+            self.f_ly_left.configure(width=stage[0] + 2, height=stage[1] + 2)  # + the canvas's 1 px outline
+            self.lbl_ly_warn.configure(wraplength=self._ly_bg_width())
         except (tk.TclError, AttributeError):
             pass
         self._ly_bg_flow()
 
-    def _ly_grip_start(self, e):
-        self._ly_grip = (e.x_root, e.y_root, self._ly_side)
-
-    def _ly_grip_move(self, e):
-        g = getattr(self, "_ly_grip", None)
-        if g is None:
+    def _ly_stage_fit(self):
+        """Sized freely: the largest canvas in the shape of the picture that fits the stage, centred on it."""
+        try:
+            aw, ah = int(self.f_ly_left.winfo_width()) - 2, int(self.f_ly_left.winfo_height()) - 2
+        except (tk.TclError, AttributeError):
             return
-        x, y, side = g
-        d = max(e.x_root - x, e.y_root - y) / max(0.1, self._px(1))
-        self._ly_side = int(min(LAYOUT_SIDE_MAX, max(LAYOUT_SIDE_MIN, side + d)))
+        if aw < 2 or ah < 2:
+            return
+        a = self._ly_aspect
+        long_px = int(min(aw, ah * a)) if a >= 1 else int(min(ah, aw / a))
+        side = max(LAYOUT_SIDE_MIN, long_px / max(0.01, getattr(self, "ui", 1.0)))
+        if self._ly_dims() == self._ly_dims_for(side):
+            return
+        self._ly_end_edit(keep=True)  # the field typed into in a box would sit in the wrong place
+        self._ly_side = side
         self._ly_fit()
         self._ly_draw()
 
+    def _ly_dims_for(self, side: float) -> tuple[int, int]:
+        keep, self._ly_side = self._ly_side, side
+        try:
+            return self._ly_dims()
+        finally:
+            self._ly_side = keep
+
+    def _ly_grip_start(self, e):
+        """The corner grip sizes the whole window freely (G130); its smallest size keeps the smallest canvas."""
+        win = getattr(self, "_layout_win", None)
+        if not self._alive(win):
+            return
+        try:
+            win.update_idletasks()
+            w, h = int(win.winfo_width()), int(win.winfo_height())
+            if self._ly_free is None:
+                self._ly_free = (w, h)
+                win.geometry(f"{w}x{h}")
+                self._ly_fit()
+            win.update_idletasks()
+            self._ly_grip = (e.x_root, e.y_root, w, h, int(win.winfo_reqwidth()), int(win.winfo_reqheight()))
+        except (tk.TclError, AttributeError):
+            self._ly_grip = None
+
+    def _ly_grip_move(self, e):
+        g = getattr(self, "_ly_grip", None)
+        win = getattr(self, "_layout_win", None)
+        if g is None or not self._alive(win):
+            return
+        x, y, w, h, min_w, min_h = g
+        self._ly_free = (max(min_w, w + e.x_root - x), max(min_h, h + e.y_root - y))
+        try:
+            win.geometry(f"{self._ly_free[0]}x{self._ly_free[1]}")
+        except tk.TclError:
+            pass
+
     # ---------- the picture behind the boxes (LB5, user 13.12.) ----------
 
+    def _ly_bg_width(self) -> int:
+        """The width the row over the canvas may take: the canvas with its outline, the strip and the open list; sized
+        freely, the whole row of canvas, strip and list."""
+        if self.__dict__.get("_ly_free") is not None:
+            try:
+                return max(self._px(60), int(self.f_ly_mid.winfo_width()))
+            except (tk.TclError, AttributeError):
+                pass
+        width = self._ly_dims()[0] + 2
+        strip = self.__dict__.get("f_ly_strip")
+        if strip is not None:
+            width += int(strip.winfo_reqwidth() or 0) + self._px(4)
+        if self.__dict__.get("_ly_list_open"):
+            width += self._px(LAYOUT_LIST_W) + self._px(4)
+        return width
+
     def _ly_build_bg_row(self, parent):
-        """Over the canvas: Load canvas as background, Remove (while a picture is loaded), Opacity with its slider and
-        value, and under the canvas a line for the loading notice or why it did not load (packed only while it has text).
-        The row never makes the column wider than the canvas (G93, user 14.12.): what does not fit flows onto the next
+        """Over the canvas row: Load canvas as background, Remove (while a picture is loaded), Opacity with its slider
+        and value, and under the canvas row a line for the loading notice or why it did not load (packed only while it has
+        text). The row never makes the window wider than the canvas row (G93): what does not fit flows onto the next
         line (`_ly_bg_flow`), the notice wraps at the canvas width."""
         row = self.f_ly_bg = ttk.Frame(parent)
         row.pack(side="top", anchor="w", fill="x", pady=(0, self._px(4)))
@@ -903,14 +1197,23 @@ class LayoutWinMixin:
         self.f_ly_bg_lines = [ttk.Frame(row) for _ in range(3)]
         b = self.b_ly_bg = ttk.Button(row, text=LAYOUT_BG_LOAD, style="SetSmall.TButton", command=self._ly_bg_load)
         Tooltip(b, LAYOUT_BG_LOAD_TIP)
-        self.b_ly_bg_remove = ttk.Button(row, text=LAYOUT_BG_REMOVE, style="SetSmall.TButton", command=self._ly_bg_remove)
+        self.b_ly_bg_remove = ttk.Button(
+            row, text=LAYOUT_BG_REMOVE, style="SetSmall.TButton", command=self._ly_bg_remove
+        )
         Tooltip(self.b_ly_bg_remove, LAYOUT_BG_REMOVE_TIP)
         op = self.f_ly_bg_op = ttk.Frame(row)
         self.v_ly_bg_op = tk.IntVar(master=row, value=self._ly_bg_opacity())
         lbl = self.lbl_ly_bg_op = ttk.Label(op, text=LAYOUT_BG_OPACITY_LABEL, style="Muted.TLabel")
         lbl.pack(side="left")
-        self.w_ly_bg_op = Slider(op, scale=getattr(self, "ui", 1.0), from_=0, to=100, variable=self.v_ly_bg_op,
-                                 command=self._ly_bg_op_changed, length=self._px(90))
+        self.w_ly_bg_op = Slider(
+            op,
+            scale=getattr(self, "ui", 1.0),
+            from_=0,
+            to=100,
+            variable=self.v_ly_bg_op,
+            command=self._ly_bg_op_changed,
+            length=self._px(90),
+        )
         self.w_ly_bg_op.pack(side="left", padx=(self._px(4), 0))
         self.lbl_ly_bg_val = ttk.Label(op, text="", style="Muted.TLabel", width=5, anchor="e")
         self.lbl_ly_bg_val.pack(side="left")
@@ -920,14 +1223,14 @@ class LayoutWinMixin:
         self._ly_bg_state()
 
     def _ly_bg_flow(self):
-        """Lay the row over the canvas out like text in the canvas width (G93): all on one line with Opacity on the
-        right when it fits; otherwise the buttons left to right, a button that does not fit starts the next line, and
-        Opacity with its slider on a line of its own under them. The notice under the canvas (there it moves nothing) wraps at the canvas width."""
+        """Lay the row over the canvas out like text in the canvas width (G93): all on one line with Opacity right after
+        the buttons when it fits (G133: not pushed to the right edge); otherwise the buttons left to right, a button
+        that does not fit starts the next line, and Opacity with its slider on a line of its own under them. The notice under the canvas (there it moves nothing) wraps at the canvas width."""
         lines = self.__dict__.get("f_ly_bg_lines")
         if not lines:
             return
         try:
-            width = self._ly_dims()[0] + 2                 # the canvas with its 1 px outline
+            width = self._ly_bg_width()
             on = self.__dict__.get("_ly_bg_src") is not None
             btns = [self.b_ly_bg] + ([self.b_ly_bg_remove] if on else [])
             op, gap, opgap = self.f_ly_bg_op, self._px(4), self._px(10)
@@ -936,7 +1239,7 @@ class LayoutWinMixin:
             need = [int(w.winfo_reqwidth() or 0) for w in btns]
             if sum(need) + gap * (len(btns) - 1) + opgap + int(op.winfo_reqwidth() or 0) <= width:
                 placed = [[btns[0]] + btns[1:]]
-                op_line, op_side = 0, "right"
+                op_line, op_gap = 0, opgap
             else:
                 placed, used = [[]], 0
                 for w, n in zip(btns, need):
@@ -945,16 +1248,16 @@ class LayoutWinMixin:
                         used = 0
                     used += n + (gap if len(placed[-1]) else 0)
                     placed[-1].append(w)
-                op_line, op_side = len(placed), "left"
+                op_line, op_gap = len(placed), 0
                 placed.append([])
             for i, ws in enumerate(placed):
                 lines[i].pack(side="top", anchor="w", fill="x", pady=(self._px(4) if i else 0, 0))
                 for j, w in enumerate(ws):
                     w.pack(in_=lines[i], side="left", padx=(gap if j else 0, 0))
-            op.pack(in_=lines[op_line], side=op_side, padx=(opgap if op_side == "right" else 0, 0))
+            op.pack(in_=lines[op_line], side="left", padx=(op_gap, 0))
             lbl = self.__dict__.get("lbl_ly_bg_msg")
             if lbl is not None:
-                lbl.configure(wraplength=max(self._px(60), width))
+                lbl.configure(wraplength=max(self._px(60), self._ly_dims()[0] + 2))
         except (tk.TclError, AttributeError):
             pass
 
@@ -980,10 +1283,13 @@ class LayoutWinMixin:
         if lbl is None:
             return
         try:
-            lbl.configure(text=text, style="Error.TLabel" if error else "Muted.TLabel",
-                          wraplength=max(self._px(60), self._ly_dims()[0] + 2))
+            lbl.configure(
+                text=text,
+                style="Error.TLabel" if error else "Muted.TLabel",
+                wraplength=max(self._px(60), self._ly_dims()[0] + 2),
+            )
             if text and not lbl.winfo_manager():
-                lbl.pack(side="top", anchor="w", pady=(self._px(2), 0))
+                lbl.pack(side="top", anchor="w", pady=(self._px(2), 0), after=self.f_ly_mid)
             elif not text and lbl.winfo_manager():
                 lbl.pack_forget()
         except tk.TclError:
@@ -1008,10 +1314,13 @@ class LayoutWinMixin:
         had = self.__dict__.get("_ly_bg_size")
         if not size or had is None or tuple(size) == had or self.__dict__.get("_ly_bg_src") is None:
             return
-        if ((self.worker and self.worker.is_alive()) or getattr(self, "_batch_busy", lambda: False)()
-                or getattr(self, "_choice_blocks", lambda: False)()):
+        if (
+            (self.worker and self.worker.is_alive())
+            or getattr(self, "_batch_busy", lambda: False)()
+            or getattr(self, "_choice_blocks", lambda: False)()
+        ):
             return
-        self._ly_bg_size = tuple(size)      # one try per new size: a failed load does not repeat every time
+        self._ly_bg_size = tuple(size)  # one try per new size: a failed load does not repeat every time
         self._ly_bg_load(quiet=True)
 
     def _ly_bg_load(self, quiet: bool = False):
@@ -1031,6 +1340,7 @@ class LayoutWinMixin:
                 q.put(("error", str(e)))
             except Exception as e:
                 q.put(("error", f"Unexpected error: {type(e).__name__}: {e}"))
+
         self.worker = threading.Thread(target=work, daemon=True)
         self.worker.start()
         self._ly_bg_poll(q)
@@ -1042,13 +1352,17 @@ class LayoutWinMixin:
             later(self.root, LAYOUT_POLL_MS, lambda: self._ly_bg_poll(q))
             return
         if not self._alive(getattr(self, "_layout_win", None)) or q is not self.__dict__.get("_ly_bg_q"):
-            return                          # the window closed, or Remove meanwhile
+            return  # the window closed, or Remove meanwhile
         if kind != "ok" or got is None:
             text = str(got or "")
             # no document open in PhotoCraft (bridge.canvas_image): the clear notice; anything else (PhotoCraft not
             # reachable, a failed export) with PhotoCraft's own words
-            self._ly_bg_msg(LAYOUT_BG_NO_DOC if not text or "open a document" in text.lower()
-                            else f"The canvas could not be loaded: {text}", error=True)
+            self._ly_bg_msg(
+                LAYOUT_BG_NO_DOC
+                if not text or "open a document" in text.lower()
+                else f"The canvas could not be loaded: {text}",
+                error=True,
+            )
             return
         self._ly_bg_set(got)
         self._ly_bg_msg("")
@@ -1056,8 +1370,9 @@ class LayoutWinMixin:
     def _ly_bg_set(self, img):
         """Keep `img` (a PIL picture) as the background: over black where it is see-through, at most LAYOUT_BG_MAX_SIDE."""
         from PIL import Image
+
         im = img
-        self._ly_bg_size = tuple(img.size)     # the size of the picture in PhotoCraft it shows (_ly_bg_follow)
+        self._ly_bg_size = tuple(img.size)  # the size of the picture in PhotoCraft it shows (_ly_bg_follow)
         if im.mode in ("RGBA", "LA", "P"):
             im = im.convert("RGBA")
             base = Image.new("RGB", im.size, (0, 0, 0))
@@ -1066,7 +1381,7 @@ class LayoutWinMixin:
         else:
             im = im.convert("RGB")
         if max(im.size) > LAYOUT_BG_MAX_SIDE:
-            im.thumbnail((LAYOUT_BG_MAX_SIDE, LAYOUT_BG_MAX_SIDE), Image.BILINEAR)
+            im.thumbnail((LAYOUT_BG_MAX_SIDE, LAYOUT_BG_MAX_SIDE), Image.Resampling.BILINEAR)
         self._ly_bg_src = im
         self._ly_bg_key = self._ly_bg_photo = None
         self._ly_bg_state()
@@ -1094,8 +1409,9 @@ class LayoutWinMixin:
             return None
         key = (W, H, op)
         if self.__dict__.get("_ly_bg_key") != key or self.__dict__.get("_ly_bg_photo") is None:
-            from PIL import Image, ImageTk     # here, not at the top: the stubbed Tk of some tests has no real PhotoImage
-            im = src.resize((max(1, W), max(1, H)), Image.BILINEAR)
+            from PIL import Image, ImageTk  # here, not at the top: the stubbed Tk of some tests has no real PhotoImage
+
+            im = src.resize((max(1, W), max(1, H)), Image.Resampling.BILINEAR)
             if op < 100:
                 im = im.point(lambda v: v * op // 100)
             self._ly_bg_photo = ImageTk.PhotoImage(im, master=self.cv_ly)
@@ -1202,12 +1518,13 @@ class LayoutWinMixin:
             if focused is None:
                 focused = self._layout_win.focus_get() is t
             want = not t.get("1.0", "end-1c") and not focused
-            inner = (int(t.winfo_width()) - 2 * (int(t.cget("borderwidth")) + int(t.cget("highlightthickness"))
-                                                  + int(t.cget("padx"))))
+            inner = int(t.winfo_width()) - 2 * (
+                int(t.cget("borderwidth")) + int(t.cget("highlightthickness")) + int(t.cget("padx"))
+            )
             if inner > 20 and int(ph.cget("wraplength")) != inner:
                 ph.configure(wraplength=inner)
             if want and not ph.winfo_manager():
-                ph.place(x=0, y=0)        # place() counts from inside the Text's border and padding: where typed text starts
+                ph.place(x=0, y=0)  # place() counts from inside the Text's border and padding: where typed text starts
             elif not want and ph.winfo_manager():
                 ph.place_forget()
         except (tk.TclError, KeyError, ValueError, AttributeError):
@@ -1241,11 +1558,23 @@ class LayoutWinMixin:
         W, H = self._ly_dims()
         w = min(W, max(self._px(LAYOUT_EDIT_MIN[0]), b["w"] * W))
         h = min(H, max(self._px(LAYOUT_EDIT_MIN[1]), b["h"] * H))
-        x = max(0, min(b["x"] * W, W - w))              # inside the canvas
+        x = max(0, min(b["x"] * W, W - w))  # inside the canvas
         y = max(0, min(b["y"] * H, H - h))
-        t = tk.Text(self.cv_ly, wrap="word", bg=PANEL, fg=FG, insertbackground=FG, relief="flat", undo=True,
-                    highlightthickness=2, highlightbackground=lay.box_color(b), highlightcolor=lay.box_color(b), font=font(9),
-                    padx=4, pady=2)
+        t = tk.Text(
+            self.cv_ly,
+            wrap="word",
+            bg=PANEL,
+            fg=FG,
+            insertbackground=FG,
+            relief="flat",
+            undo=True,
+            highlightthickness=2,
+            highlightbackground=lay.box_color(b),
+            highlightcolor=lay.box_color(b),
+            font=font(9),
+            padx=4,
+            pady=2,
+        )
         t.insert("1.0", b[key])
         t.edit_reset()
         item = self.cv_ly.create_window(x, y, window=t, anchor="nw", width=w, height=h)
@@ -1254,13 +1583,14 @@ class LayoutWinMixin:
             hostos.bind_shortcut(t, key, lambda ev: (self._ly_end_edit(keep=True), "break")[1])
         t.bind("<Escape>", lambda ev: (self._ly_end_edit(keep=False), "break")[1])
         t.bind("<FocusOut>", lambda ev, w=t: self._ly_inline_left(w))
-        t.mark_set("insert", "end-1c")        # the cursor at the end, nothing selected (user 1.12.)
+        t.mark_set("insert", "end-1c")  # the cursor at the end, nothing selected (user 1.12.)
         self._ly_focus(t)
 
     def _ly_inline_left(self, t):
         """The field in a box lost the keys: it closes (keeping what was typed) only when another field or the canvas of
         PxC has them a moment later. Its own right-click menu, a Windows round trip or another program leave it open
         (user 12.12.: a click into the field closed it)."""
+
         def check():
             got = self.__dict__.get("_ly_inline")
             if not got or got[0] is not t:
@@ -1272,6 +1602,7 @@ class LayoutWinMixin:
                 return
             if now is not None and now is not t and top in (getattr(self, "_layout_win", None), self.root):
                 self._ly_end_edit(keep=True)
+
         try:
             self.root.after(60, check)
         except tk.TclError:
@@ -1287,7 +1618,7 @@ class LayoutWinMixin:
             now = self.root.focus_get()
         except (tk.TclError, KeyError):
             now = None
-        to_canvas = now is None or now is t       # a field clicked meanwhile keeps the keys (user 12.12.: tags field)
+        to_canvas = now is None or now is t  # a field clicked meanwhile keeps the keys (user 12.12.: tags field)
         try:
             val = t.get("1.0", "end-1c")
             self.cv_ly.delete(item)
@@ -1338,40 +1669,64 @@ class LayoutWinMixin:
         except tk.TclError:
             return
         ed = self.__dict__.get("_ly_inline")
-        if ed:              # the field typed into in a box stays (it lives in a canvas item)
+        if ed:  # the field typed into in a box stays (it lives in a canvas item)
             x, y, w, h = ed[5]
             ed[1] = cv.create_window(x, y, window=ed[0], anchor="nw", width=w, height=h)
         W, H = self._ly_dims()
         boxes = self._layout_get()["boxes"]
         view = self._ly_view()
-        bg = self._ly_bg_image(W, H)       # the picture behind everything (LB5)
+        bg = self._ly_bg_image(W, H)  # the picture behind everything (LB5)
         if bg is not None:
             cv.create_image(0, 0, image=bg, anchor="nw", tags=("bg",))
             cv.tag_lower("bg")
         self._ly_draw_guides(cv, W, H)
         stipple = dict((k, p) for k, _l, p in LAYOUT_FILLS).get(view["fill"], "")
         chip_h = self._px(15)
-        order = [i for i in range(len(boxes)) if i != self._ly_sel] + ([self._ly_sel] if self._ly_sel is not None else [])
+        order = [i for i in range(len(boxes)) if i != self._ly_sel] + (
+            [self._ly_sel] if self._ly_sel is not None else []
+        )
         for i in order:
             b, col, chosen = boxes[i], lay.box_color(boxes[i]), i == self._ly_sel
             x0, y0, x1, y1 = b["x"] * W, b["y"] * H, (b["x"] + b["w"]) * W, (b["y"] + b["h"]) * H
-            if stipple:                     # Box fill (Text ▾): a stipple of the box colour
+            if stipple:  # Box fill (Text ▾): a stipple of the box colour
                 cv.create_rectangle(x0, y0, x1, y1, outline="", fill=col, stipple=stipple, tags=("fill", f"f{i}"))
-            cv.create_rectangle(x0, y0, x1, y1, outline=col, width=self._px(3) if chosen else self._px(2),
-                                dash=() if chosen else (6, 4), tags=("box", f"b{i}"))
+            cv.create_rectangle(
+                x0,
+                y0,
+                x1,
+                y1,
+                outline=col,
+                width=self._px(3) if chosen else self._px(2),
+                dash=() if chosen else (6, 4),
+                tags=("box", f"b{i}"),
+            )
             num = self._ly_chip_text(i, b)
             cw = self._ly_chip_w(num)
             cv.create_rectangle(x0, y0, x0 + cw, y0 + chip_h, fill=col, outline=col, tags=("chip", f"c{i}"))
-            cv.create_text(x0 + cw / 2, y0 + chip_h / 2, text=num, fill=lay.ink_on(col), font=font(8, bold=True), tags=("chip", f"c{i}"))
-            what = (f"“{b['text']}”" if b["type"] == "text" and b["text"] else b["desc"])
+            cv.create_text(
+                x0 + cw / 2,
+                y0 + chip_h / 2,
+                text=num,
+                fill=lay.ink_on(col),
+                font=font(8, bold=True),
+                tags=("chip", f"c{i}"),
+            )
+            what = f"“{b['text']}”" if b["type"] == "text" and b["text"] else b["desc"]
             # the words also on a small box: they reach past it instead of being left out (G26, user 3.12.: "text soll über
             # einen zu kleinen kasten hinausragen"); a narrow box wraps them at LAYOUT_WORDS_MIN_W. G94 (user 14.12.: "er
             # SOLL nach rechts überlaufen ... sonst kann man die prompts in kleinen kästchen nicht lesen"): every line stays
             # on the canvas (_ly_place_words)
             if what and view["labels"]:
-                item = cv.create_text(x0 + self._px(5), y0 + chip_h + self._px(3), text=what, fill=col, anchor="nw",
-                                      width=max(x1 - x0 - self._px(10), self._px(LAYOUT_WORDS_MIN_W)),
-                                      font=font(view["font"]), tags=("words",))
+                item = cv.create_text(
+                    x0 + self._px(5),
+                    y0 + chip_h + self._px(3),
+                    text=what,
+                    fill=col,
+                    anchor="nw",
+                    width=max(x1 - x0 - self._px(10), self._px(LAYOUT_WORDS_MIN_W)),
+                    font=font(view["font"]),
+                    tags=("words",),
+                )
                 self._ly_place_words(cv, item, W, H)
             if chosen:
                 r = self._px(LAYOUT_HANDLE)
@@ -1391,10 +1746,10 @@ class LayoutWinMixin:
         try:
             x, y = cv.coords(item)
             width = float(cv.itemcget(item, "width"))
-            if x + width > W - pad:                      # a narrow box at the right edge: the words start further left
+            if x + width > W - pad:  # a narrow box at the right edge: the words start further left
                 x = max(pad, W - pad - width)
             bottom = cv.bbox(item)[3]
-            for wider in (W - pad - x, W - 2 * pad):     # too tall: the room up to the right edge, then the whole width
+            for wider in (W - pad - x, W - 2 * pad):  # too tall: the room up to the right edge, then the whole width
                 if bottom <= H - pad or wider <= width:
                     continue
                 width = wider
@@ -1402,7 +1757,7 @@ class LayoutWinMixin:
                 cv.itemconfigure(item, width=width)
                 cv.coords(item, x, y)
                 bottom = cv.bbox(item)[3]
-            if bottom > H - pad:                         # still too tall: up, so the last line shows
+            if bottom > H - pad:  # still too tall: up, so the last line shows
                 y = max(pad, y - (bottom - (H - pad)))
             cv.coords(item, x, y)
         except (tk.TclError, TypeError, ValueError, IndexError):
@@ -1426,8 +1781,16 @@ class LayoutWinMixin:
     def _ly_handle_points(b, W, H) -> dict:
         x0, y0, x1, y1 = b["x"] * W, b["y"] * H, (b["x"] + b["w"]) * W, (b["y"] + b["h"]) * H
         mx, my = (x0 + x1) / 2, (y0 + y1) / 2
-        return {"nw": (x0, y0), "n": (mx, y0), "ne": (x1, y0), "e": (x1, my), "se": (x1, y1), "s": (mx, y1),
-                "sw": (x0, y1), "w": (x0, my)}
+        return {
+            "nw": (x0, y0),
+            "n": (mx, y0),
+            "ne": (x1, y0),
+            "e": (x1, my),
+            "se": (x1, y1),
+            "s": (mx, y1),
+            "sw": (x0, y1),
+            "w": (x0, my),
+        }
 
     def _ly_fill_list(self):
         lb = self.lb_ly
@@ -1435,7 +1798,7 @@ class LayoutWinMixin:
         try:
             lb.configure(state="normal")
             lb.delete("1.0", "end")
-            try:                            # wrapped lines start under the text, not under the ■
+            try:  # wrapped lines start under the text, not under the ■
                 indent = int(tkfont.Font(font=lb.cget("font")).measure("■  "))
             except Exception:
                 indent = self._px(14)
@@ -1444,7 +1807,7 @@ class LayoutWinMixin:
                 tags = (f"b{i}", "chosen") if i == self._ly_sel else (f"b{i}",)
                 lb.tag_configure(f"b{i}", foreground=lay.box_color(b), lmargin2=indent)
                 lb.insert("end", "■  " + lay.label(b, i) + (f"  {LAYOUT_NO_DESC}" if empty else "") + "\n", tags)
-            lb.delete("end-2c", "end-1c")            # no empty line after the last box
+            lb.delete("end-2c", "end-1c")  # no empty line after the last box
             lb.tag_raise("chosen")
             if self._ly_sel is not None:
                 lb.see(f"{self._ly_sel + 1}.0")
@@ -1465,7 +1828,7 @@ class LayoutWinMixin:
         n = len(self._layout_get()["boxes"])
         if not n:
             return None
-        try:                                   # below the last row: still the last one (a drop at the end)
+        try:  # below the last row: still the last one (a drop at the end)
             last = self.lb_ly.bbox(f"{n}.0")
             if last is not None and e.y > last[1] + last[3]:
                 return n - 1
@@ -1479,7 +1842,7 @@ class LayoutWinMixin:
         i = self._ly_list_row(e)
         if i is not None and i != self._ly_sel:
             self._ly_choose(i)
-        self._ly_list_from = i               # a drag from here sorts (user 1.12. evening)
+        self._ly_list_from = i  # a drag from here sorts (user 1.12. evening)
         self._ly_list_to = None
         self._ly_focus(self.cv_ly)
         return "break"
@@ -1535,13 +1898,24 @@ class LayoutWinMixin:
     def _ly_list_toggle(self):
         self._ly_list_open = not self._ly_list_open
         self._ly_list_show()
+        free, win = self.__dict__.get("_ly_free"), getattr(self, "_layout_win", None)
+        # sized freely: the window grows by the list, the canvas keeps its size
+        if free is not None and self._alive(win):
+            step = self._px(LAYOUT_LIST_W) + self._px(4)
+            self._ly_free = (max(1, free[0] + (step if self._ly_list_open else -step)), free[1])
+            try:
+                win.geometry(f"{self._ly_free[0]}x{self._ly_free[1]}")
+            except tk.TclError:
+                pass
         self._ly_fit()
 
     def _ly_list_show(self):
         """The list as `_ly_list_open` says: shown right of the strip or away; the arrow points left to open it (user 15.12.)."""
         on = bool(self._ly_list_open)
         try:
-            self.f_ly_strip.configure(image=self._icon("chevron-right" if on else "chevron-left", FG, px=LAYOUT_STRIP_W)[0])
+            self.f_ly_strip.configure(
+                **self._icon_label_opts("chevron-right" if on else "chevron-left", FG, px=LAYOUT_STRIP_W)
+            )
             self.tt_ly_strip.text = LAYOUT_STRIP_TIPS[on]
             if on and not self.f_ly_side.winfo_manager():
                 self.f_ly_side.pack(side="left", fill="y", padx=(self._px(4), 0))
@@ -1562,14 +1936,14 @@ class LayoutWinMixin:
                 if var.get() != (b[key] if b else ""):
                     var.set(b[key] if b else "")
                 if shown != self._ly_sel and key in getattr(self, "un_ly", {}):
-                    self.un_ly[key].reset()          # another box: Ctrl+Z in its fields goes no further back
+                    self.un_ly[key].reset()  # another box: Ctrl+Z in its fields goes no further back
             self._ly_fields_box = self._ly_sel
             m = self._model()
             known = lay.MODEL_TYPES.get(m.key if m else "", lay.TYPES)
             for k, rb in self.rb_ly_types.items():
                 rb.configure(state="normal" if b is not None and k in known else "disabled")
             for key, ent in self.e_ly.items():
-                ent.configure(state="normal" if b is not None and (key != "text" or b["type"] == "text") else "disabled")
+                ent.set_locked(b is None or (key == "text" and b["type"] != "text"))
             # a text box: its words first, the description becomes the optional style; the others: no Text row (user 1.12.)
             is_text = b is not None and b["type"] == "text"
             if is_text and not self.e_ly["text"].winfo_manager():
@@ -1599,8 +1973,9 @@ class LayoutWinMixin:
             bg = LAYOUT_BOXCOL_OFF if off else (lay.box_color(b) if b is not None else LAYOUT_CANVAS_BG)
             self.sw_ly_col.configure(bg=bg, cursor="arrow" if off or b is None else "hand2")
             own = b["palette"][0] if b is not None and b["palette"] else ""
-            self.tt_ly_col.text = (LAYOUT_BOXCOL_FLUX3_TIP if off else
-                                   LAYOUT_BOXCOL_SWATCH_TIP.format(c=own) if own else LAYOUT_BOXCOL_TIP)
+            self.tt_ly_col.text = (
+                LAYOUT_BOXCOL_FLUX3_TIP if off else LAYOUT_BOXCOL_SWATCH_TIP.format(c=own) if own else LAYOUT_BOXCOL_TIP
+            )
             if off:
                 self.l_ly_colnote.pack(side="left", padx=(self._px(6), 0))
             else:
@@ -1614,7 +1989,7 @@ class LayoutWinMixin:
         t = self.t_ly_json
         try:
             if not force and self._layout_win.focus_get() is t:
-                return              # being edited: Apply JSON takes it
+                return  # being edited: Apply JSON takes it
             t.delete("1.0", "end")
             t.insert("1.0", lay.to_json(self._layout_get()))
             t.edit_reset()
@@ -1633,7 +2008,9 @@ class LayoutWinMixin:
         W, H = self._ly_dims()
         boxes = self._layout_get()["boxes"]
         chip_h = self._px(15)
-        order = ([self._ly_sel] if self._ly_sel is not None else []) + [i for i in reversed(range(len(boxes))) if i != self._ly_sel]
+        order = ([self._ly_sel] if self._ly_sel is not None else []) + [
+            i for i in reversed(range(len(boxes))) if i != self._ly_sel
+        ]
         for i in order:
             b = boxes[i]
             x0, y0 = b["x"] * W, b["y"] * H
@@ -1656,14 +2033,14 @@ class LayoutWinMixin:
         return lay.edge_box(self._layout_get()["boxes"], e.x / W, e.y / H, g / W, g / H, self._ly_sel)
 
     def _ly_down(self, e, cycle: bool, draw: bool = False):
-        self._ly_end_edit(keep=True)       # a click beside the field keeps what was typed before anything else happens
-        self._ly_color_close()             # a click beside the colour picker is Cancel (its bindings end with "break")
+        self._ly_end_edit(keep=True)  # a click beside the field keeps what was typed before anything else happens
+        self._ly_color_close()  # a click beside the colour picker is Cancel (its bindings end with "break")
         self._ly_focus(self.cv_ly)
         boxes = self._layout_get()["boxes"]
         fx, fy = self._ly_point(e)
         self._ly_press = (e.x, e.y)
         self._ly_mode = None
-        if cycle:                                   # Alt+click: the next box under the mouse
+        if cycle:  # Alt+click: the next box under the mouse
             hit = lay.pick(boxes, fx, fy, self._ly_sel, cycle=True)
             self._ly_choose(hit)
             return "break"
@@ -1678,7 +2055,7 @@ class LayoutWinMixin:
                 self._ly_mode = ("move", chip, dict(boxes[chip]))
                 return "break"
             edge = self._ly_edge_under(e)
-            if edge is not None:                    # the outline: drag moves this box
+            if edge is not None:  # the outline: drag moves this box
                 if edge != self._ly_sel:
                     self._ly_choose(edge)
                 self._ly_mode = ("move", edge, dict(boxes[edge]))
@@ -1715,7 +2092,7 @@ class LayoutWinMixin:
             x = min(max(0, e.x), W)
             y = min(max(0, e.y), H)
             self._ly_rubber = (min(m[1], x), min(m[2], y), max(m[1], x), max(m[2], y))
-            if self._ly_snaps():        # the new box snaps while it is drawn, not only on release (G25, user 3.12.)
+            if self._ly_snaps():  # the new box snaps while it is drawn, not only on release (G25, user 3.12.)
                 self._ly_rubber = self._ly_snap_rubber(self._ly_rubber, W, H)
             self._ly_draw()
             return
@@ -1724,12 +2101,12 @@ class LayoutWinMixin:
             boxes[m[1]] = lay.moved(m[2], dx, dy)
         else:
             boxes[m[1]] = lay.resized(m[3], m[2], dx, dy)
-        if self._ly_snaps():                   # Snap to grid (Grid ▾ on Grid): whole cells
+        if self._ly_snaps():  # Snap to grid (Grid ▾ on Grid): whole cells
             boxes[m[1]] = self._ly_snap_box(boxes[m[1]], keep_size=m[0] == "move")
         if not getattr(self, "_ly_dragging", False):
             self._ly_dragging = True
             self._ly_push_undo()
-        self._ly_layout = {**self._layout_get(), "boxes": boxes}       # saved on release
+        self._ly_layout = {**self._layout_get(), "boxes": boxes}  # saved on release
         self._ly_draw()
 
     def _ly_up(self, e):
@@ -1742,20 +2119,22 @@ class LayoutWinMixin:
         if m[0] == "draw":
             W, H = self._ly_dims()
             if rubber and rubber[2] - rubber[0] >= self._px(8) and rubber[3] - rubber[1] >= self._px(8):
-                box = lay.new_box(rubber[0] / W, rubber[1] / H, (rubber[2] - rubber[0]) / W, (rubber[3] - rubber[1]) / H)
+                box = lay.new_box(
+                    rubber[0] / W, rubber[1] / H, (rubber[2] - rubber[0]) / W, (rubber[3] - rubber[1]) / H
+                )
                 if self._ly_snaps():
                     box = self._ly_snap_box(box, keep_size=False)
                 self._ly_sel = len(boxes)
                 self._layout_set({**self._layout_get(), "boxes": boxes + [box]})
-                self._ly_focus(self.e_ly["desc"])         # type what it is right away (user 30.11.)
+                self._ly_focus(self.e_ly["desc"])  # type what it is right away (user 30.11.)
                 return
-            if not m[3]:                                   # a click: choose the smallest box there, or none
+            if not m[3]:  # a click: choose the smallest box there, or none
                 fx, fy = self._ly_point(e)
                 self._ly_choose(lay.pick(boxes, fx, fy))
             else:
                 self._ly_draw()
             return
-        if dragging:                                       # moved or resized (the undo step went on at the start): keep it
+        if dragging:  # moved or resized (the undo step went on at the start): keep it
             self._ly_last_edit = None
             try:
                 lay.save_last(cfgmod.set_setting, self._layout_get())
@@ -1764,29 +2143,35 @@ class LayoutWinMixin:
             self._update_layout_row()
             self._ly_refresh()
             return
-        if m[0] == "move":                                 # a click on a number, an outline or into a box: that box
+        if m[0] == "move":  # a click on a number, an outline or into a box: that box
             self._ly_choose(m[1])
 
     def _ly_hover(self, e):
         h = self._ly_handle_under(e)
         boxes = self._layout_get()["boxes"]
         fx, fy = self._ly_point(e)
-        self._ly_mouse = (fx, fy)          # where Ctrl+V puts a copied box
-        if int(e.state) & CTRL_MASK:                  # Ctrl+drag always draws: a crosshair, not the move arrows (G13, user 2.12.)
+        self._ly_mouse = (fx, fy)  # where Ctrl+V puts a copied box
+        shapes = ()
+        if int(e.state) & CTRL_MASK:  # Ctrl+drag always draws: a crosshair, not the move arrows (G13, user 2.12.)
             shape = "crosshair"
         elif h:
-            shape = {"n": "sb_v_double_arrow", "s": "sb_v_double_arrow", "e": "sb_h_double_arrow", "w": "sb_h_double_arrow"}.get(
-                h, hostos.DIAG_CURSORS[0 if h in ("nw", "se") else 1])
-        elif (self._ly_chip_at(e) is not None or self._ly_edge_under(e) is not None
-              or any(not self._ly_full(boxes[i]) for i in lay.at_point(boxes, fx, fy))):   # inside a box a drag moves it
+            shapes = hostos.resize_cursors(h)
+            shape = shapes[0]
+        elif (
+            self._ly_chip_at(e) is not None
+            or self._ly_edge_under(e) is not None
+            or any(not self._ly_full(boxes[i]) for i in lay.at_point(boxes, fx, fy))
+        ):  # inside a box a drag moves it
             shape = "fleur"
         else:
             shape = "crosshair"
-        try:
-            if str(self.cv_ly.cget("cursor")) != shape:
-                self.cv_ly.configure(cursor=shape)
-        except tk.TclError:
-            pass
+        for shape in shapes or (shape,):
+            try:
+                if str(self.cv_ly.cget("cursor")) != shape:
+                    self.cv_ly.configure(cursor=shape)
+                return
+            except tk.TclError:
+                continue  # this Tk does not know the name: the next one
 
     def _ly_ctrl_key(self, down: bool):
         """Ctrl (Cmd on macOS) pressed or released with the mouse still: the cursor on the canvas follows at once (G13)."""
@@ -1822,12 +2207,14 @@ class LayoutWinMixin:
     def _ly_field_changed(self, key: str):
         if getattr(self, "_ly_filling", False) or self._ly_sel is None:
             return
-        val = {"type": self.v_ly_type, "desc": self.v_ly_desc, "text": self.v_ly_text, "tags": self.v_ly_tags}[key].get()
+        val = {"type": self.v_ly_type, "desc": self.v_ly_desc, "text": self.v_ly_text, "tags": self.v_ly_tags}[
+            key
+        ].get()
         b = self._layout_get()["boxes"][self._ly_sel]
         if b.get(key) == val:
             return
         last = getattr(self, "_ly_last_edit", None)
-        if last != (self._ly_sel, key):            # one undo step per field and box, not per letter
+        if last != (self._ly_sel, key):  # one undo step per field and box, not per letter
             self._ly_last_edit = (self._ly_sel, key)
             self._ly_push_undo()
         boxes = [dict(x) for x in self._layout_get()["boxes"]]
@@ -1883,7 +2270,7 @@ class LayoutWinMixin:
         """The swatch: opens the picker, a second click on it closes it (G12, user 2.12.)."""
         if self._alive(self.__dict__.get("_color_win")):
             self._ly_color_close()
-        elif not self._ly_colors_off():       # Flux 3: grey, no picker (user 4.12.)
+        elif not self._ly_colors_off():  # Flux 3: grey, no picker (user 4.12.)
             self._ly_color(0, near=near)
 
     def _ly_color(self, k, near=None):
@@ -1906,8 +2293,10 @@ class LayoutWinMixin:
             if not c:
                 return
             try:
-                cfgmod.set_setting(colorpick.RECENT_SETTING,
-                                   colorpick.add_recent(cfgmod.get_setting(colorpick.RECENT_SETTING, []) or [], c))
+                cfgmod.set_setting(
+                    colorpick.RECENT_SETTING,
+                    colorpick.add_recent(cfgmod.get_setting(colorpick.RECENT_SETTING, []) or [], c),
+                )
             except OSError:
                 pass
             if box_i >= len(self._layout_get()["boxes"]):
@@ -1915,8 +2304,14 @@ class LayoutWinMixin:
             self._ly_last_edit = None
             self._ly_change_box(box_i, palette=[c])
 
-        self._ly_picker = colorpick.ColorPicker(body, start, done, cfgmod.get_setting(colorpick.RECENT_SETTING, []) or [],
-                                                px=self._px, note=LAYOUT_BOXCOL_NOTE_OWN if b["palette"] else LAYOUT_BOXCOL_NOTE)
+        self._ly_picker = colorpick.ColorPicker(
+            body,
+            start,
+            done,
+            cfgmod.get_setting(colorpick.RECENT_SETTING, []) or [],
+            px=self._px,
+            note=LAYOUT_BOXCOL_NOTE_OWN if b["palette"] else LAYOUT_BOXCOL_NOTE,
+        )
         try:
             w = near or self.f_ly_colors
             win.update_idletasks()
@@ -1993,7 +2388,7 @@ class LayoutWinMixin:
             b.pack_forget()
         shown = [b for b, on in ((self.b_ly_stop_all, stops[1]), (self.b_ly_stop_run, stops[0])) if on]
         self.b_ly_generate.pack(side="right", padx=(gap if shown else self._px(10), self._px(10)))
-        for i, b in enumerate(shown):        # packed from the right: Stop all next to Generate, Stop run left of it
+        for i, b in enumerate(shown):  # packed from the right: Stop all next to Generate, Stop run left of it
             b.pack(side="right", padx=(self._px(10) if i == len(shown) - 1 else gap, 0))
 
     def _ly_go_follow(self, gen: int | None = None):
@@ -2035,7 +2430,7 @@ class LayoutWinMixin:
 
     def _ly_undo_key(self, e):
         if _is_field(e.widget, ("Entry", "TEntry", "Text")):
-            return None           # the field's own undo
+            return None  # the field's own undo
         stack = self.__dict__.get("_ly_undo") or []
         if stack:
             self._ly_last_edit = None
@@ -2087,7 +2482,7 @@ class LayoutWinMixin:
     def _ly_menu_build(self) -> PopMenu:
         """The Templates menu, worded like the KJNodes box editor (user 1.12. evening): + Save as…, then one entry per saved
         template with Load (replaces everything), Insert its boxes only, Save current (overwrite) and Delete template."""
-        kw = {"scale": getattr(self, "ui", 1.0)}           # drawn like every other menu of the app (user 1.12.)
+        kw = {"scale": getattr(self, "ui", 1.0)}  # drawn like every other menu of the app (user 1.12.)
         menu = PopMenu(self._layout_win, **kw)
         menu.add_command(label=LAYOUT_TPL_SAVE, command=self._ly_save_as)
         menu.add_separator()
@@ -2130,6 +2525,7 @@ class LayoutWinMixin:
             value = var.get() if var is not None else ""
             close()
             on_ok(value)
+
         ttk.Label(body, text=text, justify="left", wraplength=self._px(300)).pack(anchor="w")
         var = None
         if entry is not None:
@@ -2140,13 +2536,17 @@ class LayoutWinMixin:
         row.pack(fill="x", pady=(self._px(10), 0))
         self.b_ly_ask_ok = ttk.Button(row, text=ok, style="SetAccent.TButton", command=go)
         self.b_ly_ask_ok.pack(side="right")
-        ttk.Button(row, text="Cancel", style="SetSmall.TButton", command=close).pack(side="right", padx=(0, self._px(6)))
+        ttk.Button(row, text="Cancel", style="SetSmall.TButton", command=close).pack(
+            side="right", fill="y", padx=(0, self._px(6))
+        )
         win.bind("<Return>", lambda ev: (go(), "break")[1])
         win.bind("<KP_Enter>", lambda ev: (go(), "break")[1])
         try:
             near = self.b_ly_menu
             win.update_idletasks()
-            l, _t, r, _b = self._monitor_at(near.winfo_rootx(), near.winfo_rooty(), work=True)    # its monitor, like the colour picker
+            l, _t, r, _b = self._monitor_at(
+                near.winfo_rootx(), near.winfo_rooty(), work=True
+            )  # its monitor, like the colour picker
             x = max(l, min(near.winfo_rootx(), r - win.winfo_reqwidth()))
             win.geometry(f"+{x}+{near.winfo_rooty() + near.winfo_height() + self._px(4)}")
             win.deiconify()
@@ -2165,7 +2565,9 @@ class LayoutWinMixin:
         if not name:
             return
         if name in lay.saved(cfgmod.get_setting):
-            self._ly_ask("Save template", f"Overwrite template “{name}”?", "Overwrite", lambda _v: self._ly_overwrite(name))
+            self._ly_ask(
+                "Save template", f"Overwrite template “{name}”?", "Overwrite", lambda _v: self._ly_overwrite(name)
+            )
             return
         self._ly_overwrite(name)
 
@@ -2228,8 +2630,12 @@ class LayoutWinMixin:
         self._layout_set({**cur, "boxes": list(cur["boxes"]) + [self._ly_fresh(b) for b in got["boxes"]]})
 
     def _ly_delete_named(self, name: str):
-        self._ly_ask("Delete template", f"Delete template “{name}”?", "Delete",
-                     lambda _v: lay.delete_named(cfgmod.get_setting, cfgmod.set_setting, name))
+        self._ly_ask(
+            "Delete template",
+            f"Delete template “{name}”?",
+            "Delete",
+            lambda _v: lay.delete_named(cfgmod.get_setting, cfgmod.set_setting, name),
+        )
 
     # ---------- focus and closing ----------
 
@@ -2242,7 +2648,7 @@ class LayoutWinMixin:
                 has = self._layout_win.focus_get() is w
             except (tk.TclError, KeyError, AttributeError):
                 has = False
-            if not has:                   # a field that has the keys keeps them: its own click sets the cursor (user 12.12.)
+            if not has:  # a field that has the keys keeps them: its own click sets the cursor (user 12.12.)
                 self._ly_focus(w)
         elif w is not self.cv_ly:
             self._ly_focus(self.cv_ly)
@@ -2251,8 +2657,13 @@ class LayoutWinMixin:
         """A short name of a widget for the log: canvas, desc, text, tags, meta, layout, plugin, or its Tk path."""
         if w is None:
             return "none"
-        names = {getattr(self, "cv_ly", None): "canvas", getattr(self, "e_ly_meta", None): "meta",
-                 getattr(self, "lb_ly", None): "list", getattr(self, "_layout_win", None): "layout", self.root: "plugin"}
+        names = {
+            getattr(self, "cv_ly", None): "canvas",
+            getattr(self, "e_ly_meta", None): "meta",
+            getattr(self, "lb_ly", None): "list",
+            getattr(self, "_layout_win", None): "layout",
+            self.root: "plugin",
+        }
         names.update({e: k for k, e in (getattr(self, "e_ly", None) or {}).items()})
         try:
             if w in names:
@@ -2282,8 +2693,13 @@ class LayoutWinMixin:
                 api = self.__dict__.get("_ly_api") or winlink.Win32Api()
                 self._ly_api = api
                 h = api.foreground()
-                fg = ("layout" if h == api.wrapper_of(win) else "plugin" if h == api.wrapper_of(self.root)
-                      else f"other:{h}")
+                fg = (
+                    "layout"
+                    if h == api.wrapper_of(win)
+                    else "plugin"
+                    if h == api.wrapper_of(self.root)
+                    else f"other:{h}"
+                )
             jobqueue.qlog(self.bridge, event, w=self._ly_name(widget), focus=self._ly_name(now), fg=fg, **fields)
         except Exception:
             pass
@@ -2314,8 +2730,19 @@ class LayoutWinMixin:
                 self._ly_color_close()
             except (tk.TclError, AttributeError):
                 pass
-        self._small_set_min(win, self._ly_min, getattr(self, "b_ly_min", None), getattr(self, "tt_ly_min", None),
-                            (LAYOUT_MIN_TIP, LAYOUT_UNMIN_TIP), getattr(self, "_ly_corner", None))
+        self._small_set_min(
+            win,
+            self._ly_min,
+            getattr(self, "b_ly_min", None),
+            getattr(self, "tt_ly_min", None),
+            (LAYOUT_MIN_TIP, LAYOUT_UNMIN_TIP),
+            getattr(self, "_ly_corner", None),
+        )
+        if not self._ly_min and self.__dict__.get("_ly_free") is not None:
+            try:  # back from the header alone: the size the grip gave it, not the size of the content
+                win.geometry(f"{self._ly_free[0]}x{self._ly_free[1]}")
+            except tk.TclError:
+                pass
 
     def _ly_close(self):
         self._ly_end_edit(keep=True)

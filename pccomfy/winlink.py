@@ -5,6 +5,7 @@ An *owned* window in Windows minimizes and restores together with its owner, sta
 
 The window search is kept pure (`pick_window`) so it can be tested without Windows.
 """
+
 from __future__ import annotations
 
 import os
@@ -65,9 +66,9 @@ def other_photocrafts(infos: list[dict], exe: str, pid: int | None) -> int:
     return max(0, len(pids) - 1)
 
 
-CONTROL_PORT: list = [None]           # the control port of PhotoCraft (config "photocraft.port"); set by the window at its start
+CONTROL_PORT: list = [None]  # the control port of PhotoCraft (config "photocraft.port"); set by the window at its start
 _PID_CACHE: dict = {"t": -1e9, "pid": None}
-PID_TTL = 2.0                         # s: the owner of the port is looked up at most this often (link and menu guard run often)
+PID_TTL = 2.0  # s: the owner of the port is looked up at most this often (link and menu guard run often)
 
 
 def set_control_port(port) -> None:
@@ -78,12 +79,14 @@ def set_control_port(port) -> None:
 def control_pid() -> int | None:
     """The pid of the PhotoCraft that holds the control channel, None when unknown (no port set, nothing listens)."""
     import time
+
     port = CONTROL_PORT[0]
     if not port:
         return None
     now = time.monotonic()
     if now - _PID_CACHE["t"] > PID_TTL:
         from . import portowner
+
         _PID_CACHE["pid"], _PID_CACHE["t"] = portowner.listener_pid(port), now
     return _PID_CACHE["pid"]
 
@@ -108,6 +111,7 @@ class Win32Api:
     def __init__(self):
         import ctypes
         from ctypes import wintypes
+
         self.c, self.w = ctypes, wintypes
         u = ctypes.windll.user32
         k = ctypes.windll.kernel32
@@ -119,13 +123,18 @@ class Win32Api:
         u.GetAncestor.restype = wintypes.HWND
         u.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
         k.OpenProcess.restype = wintypes.HANDLE
-        k.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+        k.QueryFullProcessImageNameW.argtypes = [
+            wintypes.HANDLE,
+            wintypes.DWORD,
+            wintypes.LPWSTR,
+            ctypes.POINTER(wintypes.DWORD),
+        ]
         self._set_long = set_long_function(u, ctypes, wintypes)
 
     def _exe(self, hwnd) -> str:
         pid = self.w.DWORD()
         self.u.GetWindowThreadProcessId(hwnd, self.c.byref(pid))
-        h = self.k.OpenProcess(0x1000, False, pid.value)   # PROCESS_QUERY_LIMITED_INFORMATION
+        h = self.k.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
         if not h:
             return ""
         try:
@@ -148,17 +157,27 @@ class Win32Api:
                 self.u.GetWindowRect(hwnd, self.c.byref(r))
                 cls = self.c.create_unicode_buffer(128)
                 self.u.GetClassNameW(hwnd, cls, 128)
-                out.append({"class": cls.value, "iconic": bool(self.u.IsIconic(hwnd)),
-                            "rect": (r.left, r.top, r.right, r.bottom), "hwnd": int(hwnd), "visible": bool(self.u.IsWindowVisible(hwnd)),
-                            "owner": int(self.u.GetWindow(hwnd, GW_OWNER) or 0), "title": title.value,
-                            "exstyle": int(self.u.GetWindowLongW(hwnd, GWL_EXSTYLE)), "exe": "", "pid": int(pid.value),
-                            "area": max(0, r.right - r.left) * max(0, r.bottom - r.top)})
+                out.append(
+                    {
+                        "class": cls.value,
+                        "iconic": bool(self.u.IsIconic(hwnd)),
+                        "rect": (r.left, r.top, r.right, r.bottom),
+                        "hwnd": int(hwnd),
+                        "visible": bool(self.u.IsWindowVisible(hwnd)),
+                        "owner": int(self.u.GetWindow(hwnd, GW_OWNER) or 0),
+                        "title": title.value,
+                        "exstyle": int(self.u.GetWindowLongW(hwnd, GWL_EXSTYLE)),
+                        "exe": "",
+                        "pid": int(pid.value),
+                        "area": max(0, r.right - r.left) * max(0, r.bottom - r.top),
+                    }
+                )
             except Exception:
                 pass
             return True
 
         self.u.EnumWindows(self.proto(cb), 0)
-        for w in out:   # look up the exe only for plausible candidates (all of them with `everything`)
+        for w in out:  # look up the exe only for plausible candidates (all of them with `everything`)
             if everything or (w["visible"] and not w["owner"] and w["title"]):
                 w["exe"] = self._exe(w["hwnd"])
         return out
@@ -167,7 +186,7 @@ class Win32Api:
         """The real top-level window of a Tk root (the "TkTopLevel" wrapper around Tk's inner window), or 0 while Tk
         has not created it yet (before the first update): the inner window must never be touched."""
         root.update_idletasks()
-        top = self.u.GetAncestor(root.winfo_id(), 2)   # GA_ROOT
+        top = self.u.GetAncestor(root.winfo_id(), 2)  # GA_ROOT
         cls = self.c.create_unicode_buffer(64)
         if top:
             self.u.GetClassNameW(top, cls, 64)
@@ -216,20 +235,20 @@ class Win32Api:
 
     def place_below(self, hwnd: int, above: int) -> None:
         """Put `hwnd` directly below `above` in the z-order, without moving, resizing or activating it."""
-        self.u.SetWindowPos(hwnd, above, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)   # NOSIZE | NOMOVE | NOACTIVATE
+        self.u.SetWindowPos(hwnd, above, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)  # NOSIZE | NOMOVE | NOACTIVATE
 
     def above(self, hwnd: int, other: int) -> bool | None:
         """Is `hwnd` above `other` in the z-order? None when `other` is not found below it nor above it."""
         h = hwnd
         for _ in range(5000):
-            h = int(self.u.GetWindow(h, 2) or 0)      # GW_HWNDNEXT: the next window below
+            h = int(self.u.GetWindow(h, 2) or 0)  # GW_HWNDNEXT: the next window below
             if not h:
                 break
             if h == other:
                 return True
         h = hwnd
         for _ in range(5000):
-            h = int(self.u.GetWindow(h, 3) or 0)      # GW_HWNDPREV: the next window above
+            h = int(self.u.GetWindow(h, 3) or 0)  # GW_HWNDPREV: the next window above
             if not h:
                 break
             if h == other:
@@ -238,7 +257,7 @@ class Win32Api:
 
     def window_above(self, hwnd: int) -> tuple[int, bool]:
         """The window directly above `hwnd` in the z-order (0 = none) and whether it is a topmost one (WS_EX_TOPMOST)."""
-        h = int(self.u.GetWindow(hwnd, 3) or 0)       # GW_HWNDPREV
+        h = int(self.u.GetWindow(hwnd, 3) or 0)  # GW_HWNDPREV
         return h, bool(h and self.u.GetWindowLongW(h, GWL_EXSTYLE) & 0x8)
 
     def bring_to_top(self, hwnd: int) -> None:
@@ -289,7 +308,13 @@ def lift_owned_above(win, root, api=None) -> str:
     try:
         api = api or Win32Api()
         top, own = api.toplevel(root), api.toplevel(win)
-        if not top or not own or api.owner_of(own) != top or not api.state_of(own)[0] or api.above(own, top) is not False:
+        if (
+            not top
+            or not own
+            or api.owner_of(own) != top
+            or not api.state_of(own)[0]
+            or api.above(own, top) is not False
+        ):
             return ""
         prev, topmost = api.window_above(top)
         if prev and prev != own and not topmost:
@@ -314,7 +339,12 @@ def lift_above_owner(root, api=None) -> str:
         api = api or Win32Api()
         top = api.toplevel(root)
         owner = api.owner_of(top) if top else 0
-        if not owner or owner != _owner(api.windows()) or not api.state_of(top)[0] or api.above(top, owner) is not False:
+        if (
+            not owner
+            or owner != _owner(api.windows())
+            or not api.state_of(top)[0]
+            or api.above(top, owner) is not False
+        ):
             return ""
         prev, topmost = api.window_above(owner)
         if prev and prev != top and not topmost:
@@ -325,7 +355,11 @@ def lift_above_owner(root, api=None) -> str:
         if api.above(top, owner):
             return "lifted above PhotoCraft (top)"
         api.place_below(owner, top)
-        return "lifted above PhotoCraft (PhotoCraft moved under it)" if api.above(top, owner) else "lifting above PhotoCraft failed"
+        return (
+            "lifted above PhotoCraft (PhotoCraft moved under it)"
+            if api.above(top, owner)
+            else "lifting above PhotoCraft failed"
+        )
     except Exception:
         return ""
 
@@ -349,9 +383,11 @@ def window_state(root, api=None) -> str:
         pvis, picon = api.state_of(owner)
         rel = {True: "above", False: "BELOW", None: "?"}[api.above(top, owner)]
         focus = "own" if fg == top else "PhotoCraft" if fg == owner else str(fg)
-        return (own + f" | PhotoCraft={owner} rect={api.rect(owner)} visible={pvis} minimised={picon} | own is {rel} it"
-                f" | linked={api.owner_of(top) == owner} | focus={focus}")
-    except Exception as e:      # a log must never stop the window
+        return (
+            own + f" | PhotoCraft={owner} rect={api.rect(owner)} visible={pvis} minimised={picon} | own is {rel} it"
+            f" | linked={api.owner_of(top) == owner} | focus={focus}"
+        )
+    except Exception as e:  # a log must never stop the window
         return f"state not readable: {e!r}"
 
 
@@ -451,7 +487,7 @@ def popups_over(infos: list[dict], exe: str, top: int, owner: int | None) -> int
             continue
         a, b = mine.get("rect"), w.get("rect")
         if a and b and (b[0] >= a[2] or b[2] <= a[0] or b[1] >= a[3] or b[3] <= a[1]):
-            continue   # no overlap with the bridge window
+            continue  # no overlap with the bridge window
         found = w["hwnd"]
     return found
 
@@ -478,8 +514,10 @@ def yield_to_popups(root, api=None) -> bool:
         return False
 
 
-MENU_BAND = int(os.environ.get("PCC_MENU_BAND", "70"))      # px (96 dpi) from the top of PhotoCraft's window: title bar + menu bar
-MENU_DROP = int(os.environ.get("PCC_MENU_DROP", "620"))     # px (96 dpi) below the top that an open menu can reach
+MENU_BAND = int(
+    os.environ.get("PCC_MENU_BAND", "70")
+)  # px (96 dpi) from the top of PhotoCraft's window: title bar + menu bar
+MENU_DROP = int(os.environ.get("PCC_MENU_DROP", "620"))  # px (96 dpi) below the top that an open menu can reach
 
 
 def first_position(owner_rect, width: int, ui: float = 1.0) -> tuple[int, int]:
@@ -540,7 +578,9 @@ def menu_step(state: dict, cursor, lbutton: bool, esc: bool, owner_rect, win_rec
     # a click on one of our windows (its title bar) is no menu click
     on_us = not hidden and any(wl <= x < wr and wt <= y < wb for wl, wt, wr, wb in rects)
     in_band = in_owner and not on_us and y < T + MENU_BAND * ui
-    over = any(not (wr <= L or wl >= R or wb <= T or wt >= T + (MENU_BAND + MENU_DROP) * ui) for wl, wt, wr, wb in rects)
+    over = any(
+        not (wr <= L or wl >= R or wb <= T or wt >= T + (MENU_BAND + MENU_DROP) * ui) for wl, wt, wr, wb in rects
+    )
     if not hidden:
         if click and in_band and over:
             hidden = True
@@ -605,7 +645,7 @@ def unlink(root, api=None) -> None:
         if top:
             api.set_owner(top, 0)
             if hasattr(api, "show"):
-                api.show(top, True)        # it may have been hidden for a menu
+                api.show(top, True)  # it may have been hidden for a menu
     except Exception:
         pass
 
@@ -619,9 +659,11 @@ def describe(api=None) -> str:
     pick = pick_window(infos, exe)
     lines = [f"Windows of {exe}: {len(mine)}  (chosen: {pick})"]
     for w in sorted(mine, key=lambda w: -w.get("area", 0)):
-        lines.append(f"{'->' if w['hwnd'] == pick else '  '} hwnd={w['hwnd']} class={w.get('class')!r} title={w['title']!r} "
-                     f"visible={w['visible']} iconic={w.get('iconic')} owner={w['owner']} exstyle={w['exstyle']:#x} "
-                     f"rect={w.get('rect')} area={w.get('area')}")
+        lines.append(
+            f"{'->' if w['hwnd'] == pick else '  '} hwnd={w['hwnd']} class={w.get('class')!r} title={w['title']!r} "
+            f"visible={w['visible']} iconic={w.get('iconic')} owner={w['owner']} exstyle={w['exstyle']:#x} "
+            f"rect={w.get('rect')} area={w.get('area')}"
+        )
     if not mine:
         lines.append("None found. Is PhotoCraft running? Another program name: set PCC_PHOTOCRAFT_EXE=name.exe")
     return "\n".join(lines)
@@ -643,6 +685,7 @@ def watch(seconds: int, api=None) -> None:
     """Debug for "the bridge window covers PhotoCraft's menus": prints every window that appears or disappears while this
     runs (class, owner, process, rect, z-order position), so a menu that is not a window of photocraft.exe shows up."""
     import time
+
     api = api or Win32Api()
     seen: dict[int, str] = {}
     end = time.time() + seconds
@@ -653,8 +696,10 @@ def watch(seconds: int, api=None) -> None:
         for z, w in enumerate(infos):
             if not w["visible"] or w.get("area", 0) < 400:
                 continue
-            now[w["hwnd"]] = (f"z={z} hwnd={w['hwnd']} class={w.get('class')!r} title={w['title'][:40]!r} owner={w['owner']} "
-                              f"exstyle={w['exstyle']:#x} exe={os.path.basename((w.get('exe') or '?').replace(chr(92), '/'))} rect={w.get('rect')}")
+            now[w["hwnd"]] = (
+                f"z={z} hwnd={w['hwnd']} class={w.get('class')!r} title={w['title'][:40]!r} owner={w['owner']} "
+                f"exstyle={w['exstyle']:#x} exe={os.path.basename((w.get('exe') or '?').replace(chr(92), '/'))} rect={w.get('rect')}"
+            )
         for h, line in now.items():
             if h not in seen:
                 print("+", line)
@@ -674,12 +719,15 @@ def stack_text(infos: list[dict], exe: str, popup: int, plugin: int, foreground:
 
     def z(h):
         return order.index(h) if h and h in order else None
+
     zp, zt, zo = z(popup), z(plugin), z(owner)
     fg = next((w for w in infos if w.get("hwnd") == foreground), None)
     fg_name = os.path.basename(((fg or {}).get("exe") or "?").replace("\\", "/")) if fg else "?"
     above = None if zp is None or zo is None else zp < zo
-    return (f"z: popup={zp} plugin={zt} photocraft={zo} popup_above_photocraft={above} "
-            f"foreground={'popup' if foreground and foreground == popup else 'plugin' if foreground and foreground == plugin else fg_name}")
+    return (
+        f"z: popup={zp} plugin={zt} photocraft={zo} popup_above_photocraft={above} "
+        f"foreground={'popup' if foreground and foreground == popup else 'plugin' if foreground and foreground == plugin else fg_name}"
+    )
 
 
 def popup_stack(popup_widget, root, api=None) -> str:
@@ -693,7 +741,7 @@ def popup_stack(popup_widget, root, api=None) -> str:
         api.u.GetForegroundWindow.restype = api.w.HWND
         fg = int(api.u.GetForegroundWindow() or 0)
         infos = api.windows(everything=True)
-        for w in infos:      # the foreground's process name is needed even when it is no plausible candidate
+        for w in infos:  # the foreground's process name is needed even when it is no plausible candidate
             if w["hwnd"] == fg and not w["exe"]:
                 w["exe"] = api._exe(fg)
         return stack_text(infos, exe_name(), popup, plugin, fg)

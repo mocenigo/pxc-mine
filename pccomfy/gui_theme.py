@@ -1,21 +1,29 @@
 """Look and sizing: ttk style, scaling, small widget builders, content size. (moved out of gui.py unchanged; see PLAN.md, phase 0)."""
+
 from __future__ import annotations
 
 import os
 import re
+import tkinter.font as tkfont
 
 from .gui_common import *  # noqa: F401,F403
 from .gui_common import __all__ as _ALL  # noqa: F401
 from PIL import Image
 
 from . import config as cfgmod, hostos, icons, spacing, textkeys, uiscale
-from .popmenu import PopMenu
+from .popmenu import PopMenu, glyph as menu_glyph
 
-ICON_PX = 20       # the window's button icons (vector, icons.py) before the display scaling; the slot icons have their own (19, refslots.py)
-FOOT_BTN_PX = round(ICON_PX * 0.85 * 0.9)   # the clock and Copy canvas in the footer: 90 % of the small header icon (user 4.11.)
-STYLES_ICON_GAP = 5                    # room between the palette and "Styles" (window test F, 11.11.)
-HEADER_H = round((ICON_PX + 12) * 0.85)   # the header bar of the plugin: 85 % of a function button (32 px -> 27; user 12.11.). The Settings window copies it
-SMALL_ICON_PX = round(ICON_PX * 0.85)   # flat header icons, the bin and the Styles button: 85 % of the usual icon (user 1.11.)
+ICON_PX = 20  # the window's button icons (vector, icons.py) before the display scaling; the slot icons have their own (19, refslots.py)
+FOOT_BTN_PX = round(
+    ICON_PX * 0.85 * 0.9
+)  # the clock and Copy canvas in the footer: 90 % of the small header icon (user 4.11.)
+STYLES_ICON_GAP = 5  # room between the palette and "Styles" (window test F, 11.11.)
+HEADER_H = round(
+    (ICON_PX + 12) * 0.85
+)  # the header bar of the plugin: 85 % of a function button (32 px -> 27; user 12.11.). The Settings window copies it
+SMALL_ICON_PX = round(
+    ICON_PX * 0.85
+)  # flat header icons, the bin and the Styles button: 85 % of the usual icon (user 1.11.)
 THIN_BAR_ARROW = 5  # the run bar under the prompt: 9 px instead of 18 (user 16.11.)
 
 
@@ -28,15 +36,27 @@ def flat_edge(colour: str) -> dict:
 def flat_edge_map(states: list) -> dict:
     """The same for the states of s.map: border and ring follow the face colour."""
     return {k: list(states) for k in ("background", "bordercolor", "lightcolor", "darkcolor")}
+
+
 HINT_ICON_PX = 14  # the info icon in front of the tip under the prompt: about one text line high
 HINT_TEXT_DROP = 1  # px (before the display scaling) the first line of the tip is lower than the top of its icon, so the text sits level with the icon (user 13.11.: 3 px, then 2 px back up)
-FN_GAP = 8         # room between a function symbol and its text (ttk has no gap option: the symbol gets it on its right)
-SPIN_PX = 17       # the arrows of the spin boxes: 19 before, 10 % smaller (user 12.11.); now small filled triangles, no lines; cut flat, so the field keeps its height
-SPIN_ARROW = "#ffffff"     # the spin box arrows: full white (user 12.11.), blue under the mouse like before
-SPIN_GAP = 3       # px between the up and the down chevron (user 30.10.: 2 to 3)
-CHECK_PX = 14.4    # the checkbox square: 90 % of PhotoCraft's 16 (measured from docs/design/photocraft-checkbox.png at 150 %; user 8.11.): 14 px at 100 %, 22 at 150 %
-CHECK_GAP = 6      # room between the checkbox and its text
-CHECK_GAP_TIGHT = 2   # "Reroll every run": 4 px closer to its text (user 9.12.)
+ICON_TEXT_SPACE = 4  # screen px ttk itself leaves between a picture and its text (compound="left", not scaled)
+
+
+def base_style(style) -> str:
+    """The style a widget had before an icon-font style was put in front ("T127.Pick.TButton" -> "Pick.TButton")."""
+    s = str(style)
+    head, dot, rest = s.partition(".")
+    return rest if dot and head[:1] in ("G", "T") and head[1:2].isdigit() else s
+
+
+FN_GAP = 8  # room between a function symbol and its text (ttk has no gap option: the symbol gets it on its right)
+SPIN_PX = 17  # the arrows of the spin boxes: 19 before, 10 % smaller (user 12.11.); now small filled triangles, no lines; cut flat, so the field keeps its height
+SPIN_ARROW = "#ffffff"  # the spin box arrows: full white (user 12.11.), blue under the mouse like before
+SPIN_GAP = 3  # px between the up and the down chevron (user 30.10.: 2 to 3)
+CHECK_PX = 14.4  # the checkbox square: 90 % of PhotoCraft's 16 (measured from docs/design/photocraft-checkbox.png at 150 %; user 8.11.): 14 px at 100 %, 22 at 150 %
+CHECK_GAP = 6  # room between the checkbox and its text
+CHECK_GAP_TIGHT = 2  # "Reroll every run": 4 px closer to its text (user 9.12.)
 
 
 def stack_height(root) -> int:
@@ -45,14 +65,15 @@ def stack_height(root) -> int:
     ``geometry()`` set and does not follow a child that became higher, so the window never grew when Advanced opened."""
     root.update_idletasks()
     slaves = root.pack_slaves()
-    if not slaves:                  # a stand-in window of the tests
+    if not slaves:  # a stand-in window of the tests
         return root.winfo_reqheight()
     total = 0
     for w in slaves:
         info = w.pack_info()
         pady, ipady = (
             [int(float(str(x))) for x in (v if isinstance(v, (tuple, list)) else root.tk.splitlist(str(v)))] or [0]
-            for v in (info.get("pady", 0), info.get("ipady", 0)))
+            for v in (info.get("pady", 0), info.get("ipady", 0))
+        )
         total += (sum(pady) if len(pady) == 2 else pady[0] * 2) + 2 * ipady[0] + w.winfo_reqheight()
     try:
         total += 2 * (int(float(str(root.cget("highlightthickness")))) + int(float(str(root.cget("bd")))))
@@ -69,12 +90,12 @@ class ThemeMixin:
             return
         try:
             has = self.root.focus_get() is not None
-        except (KeyError, tk.TclError):      # a widget Tk cannot name (a combobox list) still belongs to the plugin
+        except (KeyError, tk.TclError):  # a widget Tk cannot name (a combobox list) still belongs to the plugin
             has = True
         color = ACCENT if has else WINDOW_BORDER
         try:
             self.root.configure(highlightbackground=color, highlightcolor=color)
-        except tk.TclError:                  # the window is closing
+        except tk.TclError:  # the window is closing
             pass
 
     # ---------- UI ----------
@@ -82,16 +103,33 @@ class ThemeMixin:
     def _style(self):
         s = ttk.Style(self.root)
         s.theme_use("clam")
-        try:        # Tk's own fonts (menus, the list of a drop-down, entries without a font of their own): ours too
-            import tkinter.font as tkfont
+        try:  # Tk's own fonts (menus, the list of a drop-down, entries without a font of their own): ours too
             family, size = font(9)[:2]
-            for name in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont", "TkCaptionFont",
-                         "TkSmallCaptionFont", "TkIconFont", "TkTooltipFont"):
+            for name in (
+                "TkDefaultFont",
+                "TkTextFont",
+                "TkMenuFont",
+                "TkHeadingFont",
+                "TkCaptionFont",
+                "TkSmallCaptionFont",
+                "TkIconFont",
+                "TkTooltipFont",
+            ):
                 tkfont.nametofont(name, root=self.root).configure(family=family, size=size)
         except Exception:
             pass
-        s.configure(".", background=BG, foreground=FG, fieldbackground=PANEL, bordercolor="#454545",
-                    lightcolor=PANEL, darkcolor=PANEL, troughcolor=PANEL, focuscolor=ACCENT, font=font(9))
+        s.configure(
+            ".",
+            background=BG,
+            foreground=FG,
+            fieldbackground=PANEL,
+            bordercolor="#454545",
+            lightcolor=PANEL,
+            darkcolor=PANEL,
+            troughcolor=PANEL,
+            focuscolor=ACCENT,
+            font=font(9),
+        )
         s.configure("TLabel", background=BG, foreground=FG)
         # a clicked button keeps no orange focus outline (user 30.10.): after the click the focus goes back to the window
         for cls in ("TButton", "TRadiobutton", "TCheckbutton"):
@@ -108,41 +146,113 @@ class ThemeMixin:
                     self.root.focus_set()
             except Exception:
                 pass
+
         self.root.bind("<Button-1>", _click_away, add="+")
-        hostos.bind_right_click(self.root, self._copy_menu, add="+", cls="TLabel")        # every text and link: right-click copies it (user 3.11.)
-        hostos.bind_right_click(self.root, self._copy_menu, add="+", cls="TButton")       # a link symbol copies its address
+        hostos.bind_right_click(
+            self.root, self._copy_menu, add="+", cls="TLabel"
+        )  # every text and link: right-click copies it (user 3.11.)
+        hostos.bind_right_click(self.root, self._copy_menu, add="+", cls="TButton")  # a link symbol copies its address
         # Ctrl+letter by the key on every keyboard layout, and Cut / Copy / Paste / Select all on a right-click in a field (user 2.12.)
         textkeys.install(self.root, lambda master: PopMenu(master, scale=getattr(self, "ui", 1.0)))
         s.configure("Muted.TLabel", foreground=MUTED, font=font(9))
-        s.configure("Muted.TCheckbutton", foreground=MUTED, font=font(9))      # "Original size, up to": like the labels of the other Advanced settings
+        s.configure(
+            "Muted.TCheckbutton", foreground=MUTED, font=font(9)
+        )  # "Original size, up to": like the labels of the other Advanced settings
         # the rows of the settings window (ui_settings.py): a bold model line, green / red / orange marks, grey details
         # only the headings are bold; everything else in the window is one size smaller (user 31.10.)
         s.configure("SetHead.TLabel", foreground="#ffffff", font=font(10, bold=True))
         s.configure("SetText.TLabel", foreground="#ffffff", font=font(9))
         s.configure("SetText.TCheckbutton", font=font(9))
-        s.configure("SetSmall.TButton", padding=(8, 2), width=0, font=font(9))      # Undo and Reset: small, not stretched
+        # Undo and Reset: small, not stretched. No visible border: #454545 on the window's grey
+        # made the button look 2 px lower than a blue one beside it (G126)
+        s.configure("SetSmall.TButton", padding=(8, 2), width=0, font=font(9), **flat_edge(PANEL))
+        s.map("SetSmall.TButton", **flat_edge_map([("active", "#5f5f5f")]))
+        # Cancel beside a blue button: the blue one's vertical padding, so both are as high as they ask for (G140)
+        s.configure("SetCancel.TButton", padding=(8, 3), width=0, font=font(9), **flat_edge(PANEL))
+        s.map("SetCancel.TButton", **flat_edge_map([("active", "#5f5f5f")]))
         # Model Links (user 19.11.): the one blue button of a page ("Download missing files") and the small grey section names
-        s.configure("SetAccent.TButton", padding=(10, 3), width=0, font=font(9, bold=True), background=ACCENT, foreground=ON_ACCENT,
-                    **flat_edge(ACCENT))
-        s.map("SetAccent.TButton", foreground=[("disabled", MUTED)], **flat_edge_map([("active", "#5ba3f5"), ("disabled", "#5a6678")]))
+        s.configure(
+            "SetAccent.TButton",
+            padding=(10, 3),
+            width=0,
+            font=font(9, bold=True),
+            background=ACCENT,
+            foreground=ON_ACCENT,
+            **flat_edge(ACCENT),
+        )
+        s.map(
+            "SetAccent.TButton",
+            foreground=[("disabled", MUTED)],
+            **flat_edge_map([("active", "#5ba3f5"), ("disabled", "#5a6678")]),
+        )
         s.configure("SetSection.TLabel", foreground=MUTED, font=font(9, bold=True))
         # a text link in the settings (the GGUF line): the size of the text round it, the blue of the other links (user 6.11.)
-        s.configure("SetLink.TButton", background=BG, foreground=ACCENT_TEXT, padding=0, borderwidth=0, relief="flat", width=0, font=font(9))
+        s.configure(
+            "SetLink.TButton",
+            background=BG,
+            foreground=ACCENT_TEXT,
+            padding=0,
+            borderwidth=0,
+            relief="flat",
+            width=0,
+            font=font(9),
+        )
         s.map("SetLink.TButton", foreground=[("active", FG)], background=[("active", BG)])
-        s.configure("TipOk.TButton", padding=(22, 7), width=0, font=font(11, bold=True))      # "OK" of the tip popup: easy to hit
-        for name, colour in (("SetOk", "#ffffff"), ("SetBad", "#ffffff"), ("SetNote", "#ffffff"), ("SetMuted", "#ffffff")):      # all text in the settings is white (user 1.11.)
+        s.configure(
+            "TipOk.TButton", padding=(22, 7), width=0, font=font(11, bold=True)
+        )  # "OK" of the tip popup: easy to hit
+        for name, colour in (
+            ("SetOk", "#ffffff"),
+            ("SetBad", "#ffffff"),
+            ("SetNote", "#ffffff"),
+            ("SetMuted", "#ffffff"),
+        ):  # all text in the settings is white (user 1.11.)
             s.configure(f"{name}.TLabel", foreground=colour, font=font(9))
-        s.configure("TNotebook", background=BG, borderwidth=0, tabmargins=(0, 4, 0, 0), bordercolor=BG, lightcolor=BG, darkcolor=BG)     # the tabs of the settings window
-        s.configure("TNotebook.Tab", background=BG, foreground="#ffffff", padding=(14, 4), borderwidth=0, expand=(0, 0, 0, 0))
-        s.map("TNotebook.Tab", background=[("selected", BG), ("active", BG)], foreground=[("selected", "#ffffff"), ("active", "#ffffff")],
-              expand=[("selected", (0, 0, 0, 0)), ("!selected", (0, 0, 0, 0))],
-              padding=[("selected", (14, 4))])      # the theme moves a chosen tab's text (6 4 6 2): the text must stay put
-        s.configure("Inner.TNotebook", background=BG, borderwidth=0, tabmargins=(0, 2, 0, 0), bordercolor=BG, lightcolor=BG, darkcolor=BG)       # the model tabs inside "Models"
-        s.configure("Inner.TNotebook.Tab", background=BG, foreground="#ffffff", padding=(8, 3), borderwidth=0, expand=(0, 0, 0, 0), font=font(9))
-        s.map("Inner.TNotebook.Tab", background=[("selected", BG), ("active", BG)], foreground=[("selected", "#ffffff"), ("active", "#ffffff")],
-              expand=[("selected", (0, 0, 0, 0)), ("!selected", (0, 0, 0, 0))],
-              padding=[("selected", (8, 3))])
-        for name, colour in (("ConnOk", DONE_GREEN), ("ConnBad", ERROR), ("ConnWait", MUTED)):     # the ComfyUI dot
+        s.configure(
+            "TNotebook",
+            background=BG,
+            borderwidth=0,
+            tabmargins=(0, 4, 0, 0),
+            bordercolor=BG,
+            lightcolor=BG,
+            darkcolor=BG,
+        )  # the tabs of the settings window
+        s.configure(
+            "TNotebook.Tab", background=BG, foreground="#ffffff", padding=(14, 4), borderwidth=0, expand=(0, 0, 0, 0)
+        )
+        s.map(
+            "TNotebook.Tab",
+            background=[("selected", BG), ("active", BG)],
+            foreground=[("selected", "#ffffff"), ("active", "#ffffff")],
+            expand=[("selected", (0, 0, 0, 0)), ("!selected", (0, 0, 0, 0))],
+            padding=[("selected", (14, 4))],
+        )  # the theme moves a chosen tab's text (6 4 6 2): the text must stay put
+        s.configure(
+            "Inner.TNotebook",
+            background=BG,
+            borderwidth=0,
+            tabmargins=(0, 2, 0, 0),
+            bordercolor=BG,
+            lightcolor=BG,
+            darkcolor=BG,
+        )  # the model tabs inside "Models"
+        s.configure(
+            "Inner.TNotebook.Tab",
+            background=BG,
+            foreground="#ffffff",
+            padding=(8, 3),
+            borderwidth=0,
+            expand=(0, 0, 0, 0),
+            font=font(9),
+        )
+        s.map(
+            "Inner.TNotebook.Tab",
+            background=[("selected", BG), ("active", BG)],
+            foreground=[("selected", "#ffffff"), ("active", "#ffffff")],
+            expand=[("selected", (0, 0, 0, 0)), ("!selected", (0, 0, 0, 0))],
+            padding=[("selected", (8, 3))],
+        )
+        for name, colour in (("ConnOk", DONE_GREEN), ("ConnBad", ERROR), ("ConnWait", MUTED)):  # the ComfyUI dot
             s.configure(f"{name}.TLabel", foreground=colour, font=font(9))
         s.configure("Badge.TLabel", background=ERROR, foreground="white", font=font(10, bold=True))
         s.configure("Error.TLabel", foreground=ERROR_TEXT)
@@ -151,8 +261,12 @@ class ThemeMixin:
         s.configure("TRadiobutton", background=BG, foreground=FG)
         s.configure("TCheckbutton", background=BG, foreground=FG)
         for w in ("TRadiobutton", "TCheckbutton"):
-            s.map(w, background=[("active", BG)], indicatorbackground=[("selected", ACCENT), ("active", "#5f5f5f")],
-                  indicatorforeground=[("selected", "#1b1b1b")])
+            s.map(
+                w,
+                background=[("active", BG)],
+                indicatorbackground=[("selected", ACCENT), ("active", "#5f5f5f")],
+                indicatorforeground=[("selected", "#1b1b1b")],
+            )
         s.configure("TButton", background=PANEL, foreground=FG, padding=6)
         s.map("TButton", background=[("active", "#5f5f5f")])
         s.configure("Icon.TButton", padding=(6, 4))
@@ -165,107 +279,262 @@ class ThemeMixin:
         # not chosen, so only the chosen one shows the outline
         # (the former padding 4 5 at the interface scale, less clam's 2 px, which Tk does not scale: marked final, spacing.Keep)
         tab_pad = tuple(spacing.Keep(max(0, spacing.scale(v) - 2)) for v in (4, 5))
-        s.configure("Tab.Toolbutton", background=PANEL, foreground=FG, padding=tab_pad, anchor="w", relief="raised",
-                    borderwidth=1, bordercolor=PANEL, lightcolor=PANEL, darkcolor=PANEL, font=font(10))
+        s.configure(
+            "Tab.Toolbutton",
+            background=PANEL,
+            foreground=FG,
+            padding=tab_pad,
+            anchor="w",
+            relief="raised",
+            borderwidth=1,
+            bordercolor=PANEL,
+            lightcolor=PANEL,
+            darkcolor=PANEL,
+            font=font(10),
+        )
         tab_fill = [("selected", ACCENT), ("active", "#5f5f5f")]
-        s.map("Tab.Toolbutton", background=tab_fill, foreground=[("selected", ON_ACCENT)], font=[("selected", font(10, bold=True))],
-              relief=[("selected", "raised"), ("!selected", "raised")],
-              **{k: [("selected", v), ("active", "#5f5f5f")] for k, v in outline.items()})
+        s.map(
+            "Tab.Toolbutton",
+            background=tab_fill,
+            foreground=[("selected", ON_ACCENT)],
+            font=[("selected", font(10, bold=True))],
+            relief=[("selected", "raised"), ("!selected", "raised")],
+            **{k: [("selected", v), ("active", "#5f5f5f")] for k, v in outline.items()},
+        )
         # the model buttons of the settings window: the look of the function buttons, a size smaller, centred
-        s.configure("Set.Tab.Toolbutton", padding=(8, 3), anchor="center", font=font(9), borderwidth=0)     # no outline here (11.11.)
+        s.configure(
+            "Set.Tab.Toolbutton", padding=(8, 3), anchor="center", font=font(9), borderwidth=0
+        )  # no outline here (11.11.)
         s.map("Set.Tab.Toolbutton", font=[("selected", font(9, bold=True))])
-        s.configure("Link.TButton", background=BG, foreground=MUTED, padding=(0, 2), borderwidth=0, relief="flat", font=font(9),
-                    width=0)   # Body size, grey (the one grey), white when hovered; as wide as its text: clam's minimum width would centre "Advanced" and push it right
+        s.configure(
+            "Link.TButton",
+            background=BG,
+            foreground=MUTED,
+            padding=(0, 2),
+            borderwidth=0,
+            relief="flat",
+            font=font(9),
+            width=0,
+        )  # Body size, grey (the one grey), white when hovered; as wide as its text: clam's minimum width would centre "Advanced" and push it right
         s.map("Link.TButton", foreground=[("active", FG)], background=[("active", BG)])
         # the icons of a LoRA row (G42, user 8.12.: "abstand zwischen loras verringern, das ist zu groß"): no padding and no
         # focus ring around the picture, so the row is barely higher than its name field
-        s.configure("LoraIcon.TButton", background=BG, foreground=MUTED, padding=0, borderwidth=0, relief="flat", width=0)
+        s.configure(
+            "LoraIcon.TButton", background=BG, foreground=MUTED, padding=0, borderwidth=0, relief="flat", width=0
+        )
         s.map("LoraIcon.TButton", foreground=[("active", FG)], background=[("active", BG)])
-        s.layout("LoraIcon.TButton", [("Button.border", {"sticky": "nswe", "children": [
-            ("Button.padding", {"sticky": "nswe", "children": [("Button.label", {"sticky": "nswe"})]})]})])
+        s.layout(
+            "LoraIcon.TButton",
+            [
+                (
+                    "Button.border",
+                    {
+                        "sticky": "nswe",
+                        "children": [
+                            ("Button.padding", {"sticky": "nswe", "children": [("Button.label", {"sticky": "nswe"})]})
+                        ],
+                    },
+                )
+            ],
+        )
         # "Advanced settings" (closed row): without the 2 px above and below, 20 % less room around its text (user 12.11.,
         # the first try only trimmed the outer gaps, which was not visible)
         s.configure("Adv.Link.TButton", padding=(0, 0))
+        s.configure("Dim.Adv.Link.TButton", foreground=DISABLED)  # a fold with nothing in it (no LoRA)
         # the name box of a custom LoRA and its list arrow look like one drop-down field (user 28.11.): the field colour,
         # the arrow right inside it; greyed out both take the window grey like the other fields
         # every plain field: a white text cursor (clam draws it black, invisible on the dark field: the Layout window's tags
         # and caption fields showed no cursor, user 12.12.)
         s.configure("TEntry", insertcolor=FG)
-        s.configure("Field.TEntry", fieldbackground=FIELD_BG, foreground=FG, lightcolor=FIELD_BG, darkcolor=FIELD_BG,
-                    insertcolor=FG)
-        s.map("Field.TEntry", bordercolor=[("focus", ACCENT)], lightcolor=[("focus", ACCENT)],
-              foreground=[("disabled", DISABLED)], fieldbackground=[("disabled", BG)])
+        s.configure(
+            "Field.TEntry",
+            fieldbackground=FIELD_BG,
+            foreground=FG,
+            lightcolor=FIELD_BG,
+            darkcolor=FIELD_BG,
+            insertcolor=FG,
+        )
+        s.map(
+            "Field.TEntry",
+            bordercolor=[("focus", ACCENT)],
+            lightcolor=[("focus", ACCENT)],
+            foreground=[("disabled", DISABLED)],
+            fieldbackground=[("disabled", BG)],
+        )
         # "Save settings" / "Load defaults": a little lower than the usual 6 px around (user 28.11.)
         s.configure("Page.TButton", padding=(6, 4))
         # Advanced settings in groups (user 20.11.): small grey headings, "Reset" in blue text in the head row
         s.configure("Group.TLabel", foreground=MUTED, font=font(8, bold=True))
-        s.configure("Copy.Link.TButton", padding=(0, 0))     # the copy icon beside "Enhance my Prompt with LLM": no 2 px above and below, or at 150 % it is taller than the checkbox and the row leaves a larger gap than two LoRA rows (user 13.11.)
-        s.configure("Llm.TButton", padding=(4, 1), width=0, font=font(9))     # the "LLM" button at the prompt: short, not stretched
-        s.configure("Narrow.TButton", padding=(3, 2), width=0, font=font(9))     # "Reset page": as narrow as its text (user 6.11.), the footer is tight
-        s.configure("Small.TButton", padding=(8, 2), font=font(9))   # "Show feather" beside the layer mask menu: a button in the size of the slider texts
+        s.configure(
+            "Copy.Link.TButton", padding=(0, 0)
+        )  # the copy icon beside "Enhance my Prompt with LLM": no 2 px above and below, or at 150 % it is taller than the checkbox and the row leaves a larger gap than two LoRA rows (user 13.11.)
+        s.configure(
+            "Llm.TButton", padding=(4, 1), width=0, font=font(9)
+        )  # the "LLM" button at the prompt: short, not stretched
+        s.configure(
+            "Narrow.TButton", padding=(3, 2), width=0, font=font(9)
+        )  # "Reset page": as narrow as its text (user 6.11.), the footer is tight
+        s.configure(
+            "Small.TButton", padding=(8, 2), font=font(9)
+        )  # "Show feather" beside the layer mask menu: a button in the size of the slider texts
         # small switches in the look of "Show feather", the chosen one filled orange like the functions (Upscale factor)
         # greyed out (Fibo's 3x and 4x, 8.11.) it looks like a greyed-out model chip: grey text, no fill, a dark outline. The 1 px
         # border is always there (in the fill colour otherwise); clam's solid border takes 2 px a side, so the padding is 2 px
         # smaller and the size stays the same (measured: 38 x 21 both ways)
-        s.configure("Small.Toolbutton", background=PANEL, foreground=FG, padding=(6, 0), font=font(9), anchor="center",
-                    relief="solid", borderwidth=1, bordercolor=PANEL, lightcolor=PANEL, darkcolor=PANEL)
+        s.configure(
+            "Small.Toolbutton",
+            background=PANEL,
+            foreground=FG,
+            padding=(6, 0),
+            font=font(9),
+            anchor="center",
+            relief="solid",
+            borderwidth=1,
+            bordercolor=PANEL,
+            lightcolor=PANEL,
+            darkcolor=PANEL,
+        )
         fill = [("disabled", BG), ("selected", ACCENT), ("active", "#5f5f5f")]
-        s.map("Small.Toolbutton", background=fill, lightcolor=fill, darkcolor=fill,
-              bordercolor=[("disabled", "#4a4a4a"), ("selected", ACCENT), ("active", "#5f5f5f")],
-              foreground=[("disabled", DISABLED), ("selected", ON_ACCENT)], font=[("selected", font(9, bold=True))])
+        s.map(
+            "Small.Toolbutton",
+            background=fill,
+            lightcolor=fill,
+            darkcolor=fill,
+            bordercolor=[("disabled", "#4a4a4a"), ("selected", ACCENT), ("active", "#5f5f5f")],
+            foreground=[("disabled", DISABLED), ("selected", ON_ACCENT)],
+            font=[("selected", font(9, bold=True))],
+        )
         # the model chips under the functions: outlined, no fill; chosen = filled blue with white text (user 3.11.; Tab.Toolbutton is the
         # look of the functions above them)
-        s.configure("Chip.Toolbutton", background=BG, foreground=FG, padding=(CHIP_PAD_X, 3), anchor="center", relief="solid",
-                    borderwidth=1, bordercolor=BG, lightcolor=BG, darkcolor=BG, font=font(9))
+        s.configure(
+            "Chip.Toolbutton",
+            background=BG,
+            foreground=FG,
+            padding=(CHIP_PAD_X, 3),
+            anchor="center",
+            relief="solid",
+            borderwidth=1,
+            bordercolor=BG,
+            lightcolor=BG,
+            darkcolor=BG,
+            font=font(9),
+        )
         # no gaps between the chips (11.12.): the grey grid lines are drawn by a grey backdrop frame behind each chip (gui_modes.py
         # _grid_chip, gone since the head has two list chips, 20.11.; the settings window keeps its own backdrop), so the chip's own border is invisible (fill colour) until it is chosen (then Generate's dark outline)
         # clam draws an inner ring in light/darkcolor inside the border. A chosen chip has Generate's border (window test 11.11.):
         # its outer line and dark ring, raised like Generate, not a blue border around a dark ring (the "double outline" of 10.11.)
         chip_fill = [("disabled", BG), ("selected", ACCENT), ("active", "#5f5f5f")]
-        ring = {k: [("disabled", BG), ("selected", outline[k]), ("active", "#5f5f5f")] for k in ("lightcolor", "darkcolor")}
-        s.map("Chip.Toolbutton", foreground=[("disabled", DISABLED), ("selected", ON_ACCENT)],
-              bordercolor=[("disabled", BG), ("selected", outline["bordercolor"])], background=chip_fill, **ring,
-              relief=[("selected", "raised"), ("!selected", "solid")], font=[("selected", font(9, bold=True))])
+        ring = {
+            k: [("disabled", BG), ("selected", outline[k]), ("active", "#5f5f5f")] for k in ("lightcolor", "darkcolor")
+        }
+        s.map(
+            "Chip.Toolbutton",
+            foreground=[("disabled", DISABLED), ("selected", ON_ACCENT)],
+            bordercolor=[("disabled", BG), ("selected", outline["bordercolor"])],
+            background=chip_fill,
+            **ring,
+            relief=[("selected", "raised"), ("!selected", "solid")],
+            font=[("selected", font(9, bold=True))],
+        )
         s.configure("Missing.Chip.Toolbutton", foreground=NA_RED)
         # the two Fill buttons (G81, user 14.12.: "nur weiß auf blau, oder weiß auf grau … off status wie bei draw layout";
         # the raised outline of a chosen chip made them larger): Draw layout's face and border when off, blue when chosen,
         # the same relief, border and font in both states, so the size never changes
         way = {o: s.lookup("TButton", o) for o in ("bordercolor", "lightcolor", "darkcolor")}
-        s.configure("FillWay.Toolbutton", background=PANEL, foreground=FG, padding=6, anchor="center", relief="raised",
-                    borderwidth=1, **{k: v for k, v in way.items() if v})
-        s.map("FillWay.Toolbutton", background=[("disabled", PANEL), ("selected", ACCENT), ("active", "#5f5f5f")],
-              foreground=[("disabled", DISABLED), ("selected", ON_ACCENT)],
-              **{k: [("selected", ACCENT)] for k in ("bordercolor", "lightcolor", "darkcolor")},
-              relief=[("selected", "raised"), ("!selected", "raised")])
+        s.configure(
+            "FillWay.Toolbutton",
+            background=PANEL,
+            foreground=FG,
+            padding=6,
+            anchor="center",
+            relief="raised",
+            borderwidth=1,
+            **{k: v for k, v in way.items() if v},
+        )
+        s.map(
+            "FillWay.Toolbutton",
+            background=[("disabled", PANEL), ("selected", ACCENT), ("active", "#5f5f5f")],
+            foreground=[("disabled", DISABLED), ("selected", ON_ACCENT)],
+            **{k: [("selected", ACCENT)] for k in ("bordercolor", "lightcolor", "darkcolor")},
+            relief=[("selected", "raised"), ("!selected", "raised")],
+        )
         # the function chip and the model chip of the head (user 20.11.): grey like the function buttons were, the text as big
         # as Generate, left-aligned; the arrow comes with the text (gui_modes._pick_text)
-        s.configure("Pick.TButton", background=PANEL, foreground=FG, padding=(PICK_PAD_X, 4), anchor="w", width=0, font=font(10))
-        s.map("Pick.TButton", background=[("disabled", PANEL), ("active", "#5f5f5f")], foreground=[("disabled", DISABLED)])
-        s.configure("Accent.TButton", background=ACCENT, foreground=ON_ACCENT, font=font(10, bold=True), **flat_edge(ACCENT))
+        s.configure(
+            "Pick.TButton", background=PANEL, foreground=FG, padding=(PICK_PAD_X, 4), anchor="w", width=0, font=font(10)
+        )
+        s.map(
+            "Pick.TButton", background=[("disabled", PANEL), ("active", "#5f5f5f")], foreground=[("disabled", DISABLED)]
+        )
+        s.configure(
+            "Accent.TButton", background=ACCENT, foreground=ON_ACCENT, font=font(10, bold=True), **flat_edge(ACCENT)
+        )
         s.map("Accent.TButton", **flat_edge_map([("active", "#5ba3f5"), ("disabled", "#5a6678")]))
         # Generate while it stops the run (user 20.11.): grey like the other buttons, the text as big and bold as Generate's
         s.configure("GoStop.TButton", font=font(10, bold=True))
         # the bin inside the prompt field (P5, 10.11.): flat like Link.TButton, on the field's colour
-        s.configure("Field.Link.TButton", background=PANEL, foreground=MUTED, padding=(1, 1), borderwidth=0, relief="flat", width=0)
+        s.configure(
+            "Field.Link.TButton",
+            background=PANEL,
+            foreground=MUTED,
+            padding=(1, 1),
+            borderwidth=0,
+            relief="flat",
+            width=0,
+        )
         s.map("Field.Link.TButton", background=[("active", PANEL)])
-        s.configure("Fit.TButton", padding=(5, 6), width=0)     # "Stop batch": as wide as its text (a fixed width cut the last letter)
+        s.configure(
+            "Fit.TButton", padding=(5, 6), width=0
+        )  # "Stop batch": as wide as its text (a fixed width cut the last letter)
         # the narrow "×2 ▾" piece on the right of Generate: grey like the function and model chips (user 20.11., was blue)
         s.configure("Split.Pick.TButton", padding=(6, 6), anchor="center")
         # Undo and Redo (user 18.11., decision 2a): squares in the Generate row, blue like Generate while they can be used,
         # exactly the greyed-out Stop button otherwise (TButton's face, DISABLED for the icon); no padding, so the square is
         # set by the row's height (_fit_go_row) and the icon sits in its middle
-        s.configure("Square.TButton", background=ACCENT, foreground=ON_ACCENT, padding=0, width=0, anchor="center", **flat_edge(ACCENT))
-        s.map("Square.TButton", foreground=[("disabled", DISABLED)], **flat_edge_map([("disabled", PANEL), ("active", "#5ba3f5")]))
+        s.configure(
+            "Square.TButton",
+            background=ACCENT,
+            foreground=ON_ACCENT,
+            padding=0,
+            width=0,
+            anchor="center",
+            **flat_edge(ACCENT),
+        )
+        s.map(
+            "Square.TButton",
+            foreground=[("disabled", DISABLED)],
+            **flat_edge_map([("disabled", PANEL), ("active", "#5ba3f5")]),
+        )
         # every drop-down in the field colour, not dark like the buttons (user 28.11.: "auch die dropdowns überall");
         # clam's inner ring takes light/darkcolor, the dark PANEL of ".": in the field's colour no dark ring shows
-        s.configure("TCombobox", fieldbackground=FIELD_BG, background=FIELD_BG, foreground=FG, arrowcolor=FG,
-                    lightcolor=FIELD_BG, darkcolor=FIELD_BG)
-        s.map("TCombobox", fieldbackground=[("readonly", FIELD_BG)], foreground=[("readonly", FG)],
-              selectbackground=[("readonly", FIELD_BG)], selectforeground=[("readonly", FG)])
+        s.configure(
+            "TCombobox",
+            fieldbackground=FIELD_BG,
+            background=FIELD_BG,
+            foreground=FG,
+            arrowcolor=FG,
+            lightcolor=FIELD_BG,
+            darkcolor=FIELD_BG,
+        )
+        s.map(
+            "TCombobox",
+            fieldbackground=[("readonly", FIELD_BG)],
+            foreground=[("readonly", FG)],
+            selectbackground=[("readonly", FIELD_BG)],
+            selectforeground=[("readonly", FG)],
+        )
         s.configure("TCheckbutton", indicatorbackground=PANEL, indicatorforeground=FG)
         s.configure("TRadiobutton", indicatorbackground=PANEL)
         # the boxes to type into are a little darker than the window, not dark like the buttons (user 28.11.)
-        s.configure("TSpinbox", fieldbackground=FIELD_BG, lightcolor=FIELD_BG, darkcolor=FIELD_BG, foreground=FG, arrowcolor=FG, arrowsize=self._px(18))   # up/down arrows 50 % larger
+        s.configure(
+            "TSpinbox",
+            fieldbackground=FIELD_BG,
+            lightcolor=FIELD_BG,
+            darkcolor=FIELD_BG,
+            foreground=FG,
+            arrowcolor=FG,
+            arrowsize=self._px(18),
+        )  # up/down arrows 50 % larger
         s.configure("Horizontal.TProgressbar", background=ACCENT)
         # the run bar of the main window half as high (user 16.11.): clam draws it arrowsize + 4 px high, 14 + 4 = 18 by
         # default, so 5 gives 9 px
@@ -274,58 +543,114 @@ class ThemeMixin:
         try:
             s.element_create("Thin.Progressbar.trough", "from", "default")
             s.element_create("Thin.Progressbar.pbar", "from", "default")
-        except tk.TclError:          # already made (a second window in the same Tk)
+        except tk.TclError:  # already made (a second window in the same Tk)
             pass
-        s.layout("Thin.Horizontal.TProgressbar", [("Thin.Progressbar.trough", {"sticky": "nswe", "children": [
-            ("Thin.Progressbar.pbar", {"side": "left", "sticky": "ns"})]})])
+        s.layout(
+            "Thin.Horizontal.TProgressbar",
+            [
+                (
+                    "Thin.Progressbar.trough",
+                    {"sticky": "nswe", "children": [("Thin.Progressbar.pbar", {"side": "left", "sticky": "ns"})]},
+                )
+            ],
+        )
         # macOS: the bar follows the interface scale like everything else (user 8.12.: at 80 % it looked too high, measured:
         # 11 px at 100 % and at 80 %); Windows and Linux keep their fixed 9 px
         bar = (lambda n: max(1, self._px(n))) if hostos.IS_MAC else (lambda n: n)
-        s.configure("Thin.Horizontal.TProgressbar", background=ACCENT, arrowsize=bar(THIN_BAR_ARROW), thickness=bar(THIN_BAR_ARROW + 4),
-                    troughcolor=PANEL, troughrelief="flat", pbarrelief="flat", borderwidth=0)
+        s.configure(
+            "Thin.Horizontal.TProgressbar",
+            background=ACCENT,
+            arrowsize=bar(THIN_BAR_ARROW),
+            thickness=bar(THIN_BAR_ARROW + 4),
+            troughcolor=PANEL,
+            troughrelief="flat",
+            pbarrelief="flat",
+            borderwidth=0,
+        )
         s.configure("Grip.TFrame", background="#454545")
         s.configure("Hint.TLabel", foreground=ACCENT_TEXT)
         s.configure("Sep.TFrame", background="#9a9a9a")
-        s.configure("SepWhite.TFrame", background="#ffffff")       # the line above the model tabs of the settings window (user 1.11.)
-        s.configure("SetGreen.TLabel", foreground=DONE_GREEN, font=font(10, bold=True))      # the tick behind a ready model
-        s.configure("SetWarn.TLabel", foreground="#f5c542", font=font(9))      # a hint that is no error (unencrypted connection)
-        s.configure("SetHint.TLabel", foreground=HINT_TEXT, font=font(9))      # a highlight in the settings (relinked models): the blue of the prompt tip
-        s.configure("SetRed.TLabel", foreground=ERROR_TEXT, font=font(10, bold=True))        # the X behind a model that is not yet available
-        s.configure("SetHead9.TLabel", foreground="#ffffff", font=font(9, bold=True))        # "Covers these modes:", the same line height as the list
+        s.configure(
+            "SepWhite.TFrame", background="#ffffff"
+        )  # the line above the model tabs of the settings window (user 1.11.)
+        s.configure("SetGreen.TLabel", foreground=DONE_GREEN, font=font(10, bold=True))  # the tick behind a ready model
+        s.configure(
+            "SetWarn.TLabel", foreground="#f5c542", font=font(9)
+        )  # a hint that is no error (unencrypted connection)
+        s.configure(
+            "SetHint.TLabel", foreground=HINT_TEXT, font=font(9)
+        )  # a highlight in the settings (relinked models): the blue of the prompt tip
+        s.configure(
+            "SetRed.TLabel", foreground=ERROR_TEXT, font=font(10, bold=True)
+        )  # the X behind a model that is not yet available
+        s.configure(
+            "SetHead9.TLabel", foreground="#ffffff", font=font(9, bold=True)
+        )  # "Covers these modes:", the same line height as the list
         # the done line in normal weight (user 10.11.: in bold a long line, e.g. "scribble found on its own layer", was cut)
         # the size of every text in the Advanced settings and of the status line (G70, user 12.12.: "same font size as all
         # text in advanced settings"; font(10) since 10.11. made it the one larger line)
-        s.configure("Done.TLabel", foreground=DONE_GREEN, font=font(9))      # the word "Done"
-        s.configure("DoneRest.TLabel", foreground=FG, font=font(9))        # what follows it (seed, layers, time)
+        s.configure("Done.TLabel", foreground=DONE_GREEN, font=font(9))  # the word "Done"
+        s.configure("DoneRest.TLabel", foreground=FG, font=font(9))  # what follows it (seed, layers, time)
         # greyed out must be visible on the dark theme (clam keeps nearly the normal text colour)
         for w in ("TCheckbutton", "TRadiobutton", "TLabel"):
             s.map(w, foreground=[("disabled", DISABLED)])
         for w in ("TCheckbutton", "TRadiobutton"):
-            s.map(w, indicatorbackground=[("disabled", BG), ("selected", ACCENT), ("active", "#5f5f5f")],
-                  indicatorforeground=[("disabled", DISABLED), ("selected", "#1b1b1b")])
-        s.map("TSpinbox", foreground=[("disabled", DISABLED)], fieldbackground=[("disabled", BG)],
-              arrowcolor=[("disabled", DISABLED)])
-        s.map("TCombobox", foreground=[("disabled", DISABLED), ("readonly", FG)], fieldbackground=[("disabled", BG), ("readonly", FIELD_BG)],
-              arrowcolor=[("disabled", DISABLED)])
+            s.map(
+                w,
+                indicatorbackground=[("disabled", BG), ("selected", ACCENT), ("active", "#5f5f5f")],
+                indicatorforeground=[("disabled", DISABLED), ("selected", "#1b1b1b")],
+            )
+        s.map(
+            "TSpinbox",
+            foreground=[("disabled", DISABLED)],
+            fieldbackground=[("disabled", BG)],
+            arrowcolor=[("disabled", DISABLED)],
+        )
+        s.map(
+            "TCombobox",
+            foreground=[("disabled", DISABLED), ("readonly", FG)],
+            fieldbackground=[("disabled", BG), ("readonly", FIELD_BG)],
+            arrowcolor=[("disabled", DISABLED)],
+        )
         # the value of a slider (Slider, gui_common.py) sits in a small dark box on its right, as in PhotoCraft
         s.configure("Value.TLabel", background=FIELD_BG, foreground=FG, padding=(4, 1), font=font(9))
-        s.configure("Value.TEntry", fieldbackground=FIELD_BG, foreground=FG, padding=(4, 1), bordercolor=FIELD_BG,
-                    lightcolor=FIELD_BG, darkcolor=FIELD_BG, insertcolor=FG)       # the same box, and you can type into it (ValueBox)
-        s.map("Value.TEntry", bordercolor=[("focus", ACCENT)], lightcolor=[("focus", ACCENT)],
-              foreground=[("disabled", DISABLED)], fieldbackground=[("disabled", BG)])
+        s.configure(
+            "Value.TEntry",
+            fieldbackground=FIELD_BG,
+            foreground=FG,
+            padding=(4, 1),
+            bordercolor=FIELD_BG,
+            lightcolor=FIELD_BG,
+            darkcolor=FIELD_BG,
+            insertcolor=FG,
+        )  # the same box, and you can type into it (ValueBox)
+        s.map(
+            "Value.TEntry",
+            bordercolor=[("focus", ACCENT)],
+            lightcolor=[("focus", ACCENT)],
+            foreground=[("disabled", DISABLED)],
+            fieldbackground=[("disabled", BG)],
+        )
         s.map("TButton", foreground=[("disabled", DISABLED)])
         # a greyed-out plain field keeps the field colour: on macOS clam painted it with the light disabled grey of "." and
         # the hint label inside (PANEL) looked like a dark patch (Layout to Image without a chosen box, user 8.12. evening);
         # Windows and Linux already showed PANEL there; only on the Mac, so clam's own readonly map stays on Windows and Linux
         # (review of the Mac port 9.12.)
         if hostos.IS_MAC:
-            s.map("TEntry", background=[("disabled", PANEL), ("readonly", "#dcdad5")], fieldbackground=[("disabled", PANEL)])
-        self.root.option_add("*TCombobox*Listbox.background", FIELD_BG)     # the open list in the same colour (user 28.11.)
+            s.map(
+                "TEntry",
+                background=[("disabled", PANEL), ("readonly", "#dcdad5")],
+                fieldbackground=[("disabled", PANEL)],
+            )
+        self.root.option_add(
+            "*TCombobox*Listbox.background", FIELD_BG
+        )  # the open list in the same colour (user 28.11.)
         self.root.option_add("*TCombobox*Listbox.foreground", FG)
-        if hostos.IS_MAC:       # Mac VM 8.12.: a hand over the drop-downs; the plain arrow as on Windows
+        if hostos.IS_MAC:  # Mac VM 8.12.: a hand over the drop-downs; the plain arrow as on Windows
             self.root.option_add("*TCombobox.cursor", "arrow")
             # the open list of every drop-down is our square PopMenu, not the round macOS one (user 9.12.)
             from .popmenu import combobox_menus
+
             combobox_menus(self.root, scale=lambda: getattr(self, "ui", 1.0))
         self._spin_arrows(s)
         self._checkbox_look(s)
@@ -334,7 +659,7 @@ class ThemeMixin:
             self._mac_corners(s)
 
     MAC_CORNER_STYLES = ("TButton", "LoraIcon.TButton", "TEntry", "TSpinbox", "TCombobox")
-    MAC_CORNER_PX = 256     # side of the corner image: its see-through middle is tiled in steps of 254 px, not 1 px
+    MAC_CORNER_PX = 256  # side of the corner image: its see-through middle is tiled in steps of 254 px, not 1 px
 
     def _mac_corners(self, s):
         """macOS: the clam theme leaves the corner pixel of every frame undrawn (a softly rounded look); on Windows the grey
@@ -365,26 +690,58 @@ class ThemeMixin:
         the mouse, grey when greyed out. Without image support clam's own indicator stays."""
         try:
             px = self._px(CHECK_PX)
-            looks = {"off": ("#454545", "#a0a0a0", None), "off-hover": ("#454545", FG, None),
-                     "on": (ACCENT, ACCENT, "#ffffff"), "off-grey": (BG, "#6e6e6e", None),
-                     "on-grey": ("#5a6678", "#5a6678", "#a8a8a8")}
-            self._check_imgs = {}           # Tk drops an image Python no longer holds
+            looks = {
+                "off": ("#454545", "#a0a0a0", None),
+                "off-hover": ("#454545", FG, None),
+                "on": (ACCENT, ACCENT, "#ffffff"),
+                "off-grey": (BG, "#6e6e6e", None),
+                "on-grey": ("#5a6678", "#5a6678", "#a8a8a8"),
+            }
+            self._check_imgs = {}  # Tk drops an image Python no longer holds
             for prefix, gap in (("", CHECK_GAP), ("Tight.", CHECK_GAP_TIGHT)):
                 imgs = {}
-                for k, v in looks.items():      # the gap to the text is part of the picture (an image element ignores padding)
+                for (
+                    k,
+                    v,
+                ) in looks.items():  # the gap to the text is part of the picture (an image element ignores padding)
                     wide = Image.new("RGBA", (px + self._px(gap), px), (0, 0, 0, 0))
                     wide.paste(icons.checkbox(*v, px), (0, 0))
                     imgs[k] = icons.photo(self.root, None, "", px, image=wide)
                 self._check_imgs[prefix] = imgs
                 el = f"PC.{prefix}Checkbutton.indicator"
                 if el not in s.element_names():
-                    s.element_create(el, "image", imgs["off"],
-                                     ("disabled", "selected", imgs["on-grey"]), ("disabled", imgs["off-grey"]),
-                                     ("selected", imgs["on"]), ("active", imgs["off-hover"]), sticky="")
-                s.layout(f"{prefix}TCheckbutton", [("Checkbutton.padding", {"sticky": "nswe", "children": [
-                    (el, {"side": "left", "sticky": ""}),
-                    ("Checkbutton.focus", {"side": "left", "sticky": "w", "children": [
-                        ("Checkbutton.label", {"sticky": "nswe"})]})]})])
+                    s.element_create(
+                        el,
+                        "image",
+                        imgs["off"],
+                        ("disabled", "selected", imgs["on-grey"]),
+                        ("disabled", imgs["off-grey"]),
+                        ("selected", imgs["on"]),
+                        ("active", imgs["off-hover"]),
+                        sticky="",
+                    )
+                s.layout(
+                    f"{prefix}TCheckbutton",
+                    [
+                        (
+                            "Checkbutton.padding",
+                            {
+                                "sticky": "nswe",
+                                "children": [
+                                    (el, {"side": "left", "sticky": ""}),
+                                    (
+                                        "Checkbutton.focus",
+                                        {
+                                            "side": "left",
+                                            "sticky": "w",
+                                            "children": [("Checkbutton.label", {"sticky": "nswe"})],
+                                        },
+                                    ),
+                                ],
+                            },
+                        )
+                    ],
+                )
         except Exception:
             pass
 
@@ -400,14 +757,39 @@ class ThemeMixin:
                 if colour:
                     im.paste(colour, (0, 8, 8, 8 + line))
                 imgs[k] = icons.photo(self.root, None, "", 8, image=im)
-            self._tab_imgs = imgs           # Tk drops an image Python no longer holds
+            self._tab_imgs = imgs  # Tk drops an image Python no longer holds
             if "Flat.tab" not in s.element_names():
-                s.element_create("Flat.tab", "image", imgs["off"], ("selected", imgs["on"]), ("active", imgs["hot"]),
-                                 border=(2, 2, 2, line), sticky="nswe")
+                s.element_create(
+                    "Flat.tab",
+                    "image",
+                    imgs["off"],
+                    ("selected", imgs["on"]),
+                    ("active", imgs["hot"]),
+                    border=(2, 2, 2, line),
+                    sticky="nswe",
+                )
             for name in ("TNotebook.Tab", "Inner.TNotebook.Tab"):
-                s.layout(name, [("Flat.tab", {"sticky": "nswe", "children": [
-                    ("Notebook.padding", {"side": "top", "sticky": "nswe", "children": [
-                        ("Notebook.label", {"side": "top", "sticky": ""})]})]})])
+                s.layout(
+                    name,
+                    [
+                        (
+                            "Flat.tab",
+                            {
+                                "sticky": "nswe",
+                                "children": [
+                                    (
+                                        "Notebook.padding",
+                                        {
+                                            "side": "top",
+                                            "sticky": "nswe",
+                                            "children": [("Notebook.label", {"side": "top", "sticky": ""})],
+                                        },
+                                    )
+                                ],
+                            },
+                        )
+                    ],
+                )
         except Exception:
             pass
 
@@ -416,7 +798,7 @@ class ThemeMixin:
         the focus now (a list, a dialog). Keyboard use (Tab, Space) keeps the ring."""
         w = event.widget
         if isinstance(w, str):
-            return              # Tk gave a path name, not a widget (seen on Linux, e.g. a combobox pop-down): nothing to do
+            return  # Tk gave a path name, not a widget (seen on Linux, e.g. a combobox pop-down): nothing to do
 
         def back():
             try:
@@ -424,6 +806,7 @@ class ThemeMixin:
                     w.winfo_toplevel().focus_set()
             except Exception:
                 pass
+
         idle(w, back)
 
     def _spin_arrows(self, s):
@@ -431,20 +814,55 @@ class ThemeMixin:
         mouse, grey when greyed out. Without image support the theme's own arrows stay."""
         try:
             px = self._px(SPIN_PX)
-            imgs = {(up, c): icons.photo(self.root, "", c, px, icons.spin_arrow(up, c, px))
-                    for up in (True, False) for c in (SPIN_ARROW, ACCENT, DISABLED)}
-            self._spin_imgs = imgs          # Tk drops an image Python no longer holds
+            imgs = {
+                (up, c): icons.photo(self.root, "", c, px, icons.spin_arrow(up, c, px))
+                for up in (True, False)
+                for c in (SPIN_ARROW, ACCENT, DISABLED)
+            }
+            self._spin_imgs = imgs  # Tk drops an image Python no longer holds
             gap = self._px(SPIN_GAP)
             for up, name in ((True, "Chev.uparrow"), (False, "Chev.downarrow")):
                 if name not in s.element_names():
                     # the gap between the two chevrons sits below the upper one; left, top, right, bottom
                     pad = (self._px(3), self._px(1), self._px(3), gap if up else self._px(1))
-                    s.element_create(name, "image", imgs[(up, SPIN_ARROW)], ("disabled", imgs[(up, DISABLED)]),
-                                     ("pressed", imgs[(up, ACCENT)]), ("active", imgs[(up, ACCENT)]), padding=pad)
-            s.layout("TSpinbox", [("Spinbox.field", {"side": "top", "sticky": "we", "children": [
-                ("null", {"side": "right", "sticky": "", "children": [
-                    ("Chev.uparrow", {"side": "top", "sticky": "e"}), ("Chev.downarrow", {"side": "bottom", "sticky": "e"})]}),
-                ("Spinbox.padding", {"sticky": "nswe", "children": [("Spinbox.textarea", {"sticky": "nswe"})]})]})])
+                    s.element_create(
+                        name,
+                        "image",
+                        imgs[(up, SPIN_ARROW)],
+                        ("disabled", imgs[(up, DISABLED)]),
+                        ("pressed", imgs[(up, ACCENT)]),
+                        ("active", imgs[(up, ACCENT)]),
+                        padding=pad,
+                    )
+            s.layout(
+                "TSpinbox",
+                [
+                    (
+                        "Spinbox.field",
+                        {
+                            "side": "top",
+                            "sticky": "we",
+                            "children": [
+                                (
+                                    "null",
+                                    {
+                                        "side": "right",
+                                        "sticky": "",
+                                        "children": [
+                                            ("Chev.uparrow", {"side": "top", "sticky": "e"}),
+                                            ("Chev.downarrow", {"side": "bottom", "sticky": "e"}),
+                                        ],
+                                    },
+                                ),
+                                (
+                                    "Spinbox.padding",
+                                    {"sticky": "nswe", "children": [("Spinbox.textarea", {"sticky": "nswe"})]},
+                                ),
+                            ],
+                        },
+                    )
+                ],
+            )
         except Exception:
             pass
 
@@ -465,6 +883,7 @@ class ThemeMixin:
                     wide.paste(icons.render(kind, c, n), (0, 0))
                     cache[k] = icons.photo(self.root, None, c, n, image=wide)
             return cache[k]
+
         return (img(color), "disabled", img(DISABLED), "active", img(ACCENT))
 
     def _icon_on_accent(self, kind: str, px: int = SMALL_ICON_PX):
@@ -476,7 +895,84 @@ class ThemeMixin:
             if (kind, c, px) not in cache:
                 cache[(kind, c, px)] = icons.photo(self.root, kind, c, self._px(px))
             return cache[(kind, c, px)]
+
         return (img(ON_ACCENT), "disabled", img(DISABLED))
+
+    def icon_fonts_ready(self) -> bool:
+        """Whether the icons can be glyphs of the icon fonts (sharp on a Retina Mac, docs/plan/mac-icons.md): the files
+        were added and Tk lists every family (a Tk without Xft on Linux sees only X core fonts); else pictures."""
+        ready = self.__dict__.get("_icon_fonts_ready")
+        if ready is None:
+            ready = False
+            if ICON_FONTS_ADDED and not os.environ.get("PCCOMFY_NO_ICON_FONT"):
+                try:
+                    need = {icons.ICON_FAMILY, *(icons.text_icon_family(s) for s in icons.TEXT_ICON_SCALES)}
+                    ready = need <= set(self.root.tk.splitlist(self.root.tk.call("font", "families")))
+                except (tk.TclError, AttributeError):
+                    ready = False
+            self._icon_fonts_ready = ready
+        return ready
+
+    def _text_px(self, style: str) -> tuple[float, object]:
+        """The pixel size of a ttk style's font and its size as Tk was given it (negative: pixels, positive: points)."""
+        spec = ttk.Style(self.root).lookup(style, "font") or "TkDefaultFont"
+        size = int(tkfont.Font(root=self.root, font=spec).actual("size"))
+        px = -size if size < 0 else size * self.root.winfo_fpixels("1p")
+        return float(px), size
+
+    def _icon_opts(self, kind: str, color: str = FG, px: int = ICON_PX, style: str = "Link.TButton", **extra) -> dict:
+        """The options of a ttk widget that shows the icon `kind`; extra: text (after the icon), gap (px between them)
+        and hot (the colour under the mouse, ACCENT by default, None: none). With the icon fonts an icon alone is a
+        glyph of "PxC Icons" at px in `color`, grey when greyed out; an icon with a text writes both into the text in a
+        "PxC Inter Icons" font of the style's text size, so both take the style's colours. Else: _icon()'s picture."""
+        text, gap, hot = extra.get("text", ""), extra.get("gap", 0), extra.get("hot", ACCENT)
+        if not self.icon_fonts_ready() or kind not in icons.SHAPES:
+            spec = self._icon(kind, color, px, gap)
+            if hot is None:
+                spec = spec[:3]
+            return {"image": spec, "text": text, "compound": "left" if text else "none", "style": style}
+        if text:
+            return self._icon_text_opts(kind, px, style, extra)
+        name = f"G{self._px(px)}{color.lstrip('#')}{(hot or 'n').lstrip('#')}.{style}"
+        if name not in self.__dict__.setdefault("_glyph_styles", set()):
+            s = ttk.Style(self.root)
+            s.configure(name, font=(icons.ICON_FAMILY, -self._px(px)), foreground=color)
+            s.map(name, foreground=[("disabled", DISABLED)] + ([("active", hot)] if hot else []))
+            self._glyph_styles.add(name)
+        return {"image": "", "text": chr(icons.codepoints()[kind]), "compound": "none", "style": name}
+
+    def _icon_text_opts(self, kind: str, px: int, style: str, extra: dict) -> dict:
+        """_icon_opts for an icon with a text: both in one "PxC Inter Icons" font, the icon at about px."""
+        text_px, size = self._text_px(style)
+        scale = icons.nearest_scale(self._px(px) / max(1.0, text_px))
+        name = f"T{round(scale * 100)}.{style}"
+        if name not in self.__dict__.setdefault("_glyph_styles", set()):
+            ttk.Style(self.root).configure(name, font=(icons.text_icon_family(scale), size))
+            self._glyph_styles.add(name)
+        gap = icons.spacer(self._px(extra.get("gap", 0)) + ICON_TEXT_SPACE, text_px)
+        return {
+            "image": "",
+            "text": chr(icons.codepoints()[kind]) + gap + extra["text"],
+            "compound": "none",
+            "style": name,
+        }
+
+    def _menu_icon_opts(self, kind: str, color: str = FG, px: int = ICON_PX, hot: str | None = ON_ACCENT) -> dict:
+        """The options of a PopMenu entry that shows the icon `kind`: a glyph of "PxC Icons" with the icon fonts, else
+        the pictures (icon, icon_hot)."""
+        if self.icon_fonts_ready() and kind in icons.SHAPES:
+            return {"glyph": menu_glyph(chr(icons.codepoints()[kind]), icons.ICON_FAMILY, self._px(px), color, hot)}
+        return {
+            "icon": self._icon(kind, color, px)[0],
+            "icon_hot": self._icon(kind, hot, px)[0] if hot else None,
+        }
+
+    def _icon_label_opts(self, kind: str, color: str = FG, px: int = ICON_PX) -> dict:
+        """The options of a tk.Label (or the colour change under the mouse) that shows the icon `kind` alone."""
+        if not self.icon_fonts_ready() or kind not in icons.SHAPES:
+            return {"image": self._icon(kind, color, px)[0]}
+        glyph = chr(icons.codepoints()[kind])
+        return {"image": "", "text": glyph, "font": (icons.ICON_FAMILY, -self._px(px)), "fg": color}
 
     def _function_icon(self, key: str, size: float = 1.0, gap: bool = True):
         """The symbol of a function button: the user's picture pccomfy/assets/functions/<key>.png when it is there, else the
@@ -484,11 +980,16 @@ class ThemeMixin:
         greyed out. size: share of ICON_PX (the function list of the head: 0.9, user 20.11.); gap=False: no FN_GAP on the right
         (the list keeps its own gap)."""
         from pathlib import Path
+
         path = Path(__file__).resolve().parent / "assets" / "functions" / f"{key}.png"
         cache = self.__dict__.setdefault("_icon_cache", {})
 
         def img(c):
-            k = ("fn", key if (size == 1.0 and gap) else f"{key}@{size}{'' if gap else '-nogap'}", c)   # 3 parts, as the other icons (tests read the cache)
+            k = (
+                "fn",
+                key if (size == 1.0 and gap) else f"{key}@{size}{'' if gap else '-nogap'}",
+                c,
+            )  # 3 parts, as the other icons (tests read the cache)
             if k not in cache:
                 px = self._px(round(ICON_PX * size))
                 pic = None
@@ -503,6 +1004,7 @@ class ThemeMixin:
                 wide.paste(pic, (0, 0))
                 cache[k] = icons.photo(self.root, None, c, px, image=wide)
             return cache[k]
+
         return (img(FG), "selected", img(ON_ACCENT), "disabled", img(DISABLED))
 
     def _slider_row(self, frame):
@@ -521,14 +1023,15 @@ class ThemeMixin:
             except Exception:
                 return None
             return "break"
+
         cb.bind("<Button-1>", post)
 
     def _copy_menu(self, event):
         """Right-click on a label (error messages, hints) or on a link symbol: a menu with "Copy" / "Copy link". Text of its own
         wins (`copy_text`, set on link symbols); an empty or one-character label (dot, badge) shows nothing."""
         w = event.widget
-        try:      # the chips of the head and the Edit list (Pick.TButton): no Copy, it covered the model chip's own menu (user 20.11.)
-            if str(w.cget("style")) == "Pick.TButton":
+        try:  # the chips of the head and the Edit list (Pick.TButton): no Copy, it covered the model chip's own menu (user 20.11.)
+            if base_style(w.cget("style")) == "Pick.TButton":
                 return None
         except (tk.TclError, AttributeError):
             pass
@@ -548,14 +1051,30 @@ class ThemeMixin:
         def copy():
             self.root.clipboard_clear()
             self.root.clipboard_append(text)
+
         menu.add_command(label="Copy link" if link else "Copy", command=copy)
         menu.tk_popup(event.x_root, event.y_root)
         return "break"
 
     def _text(self, parent, height):
-        t = tk.Text(parent, height=height, width=10, wrap="word", bg=PANEL, fg=FG, insertbackground=FG,
-                    relief="flat", highlightthickness=1, highlightbackground="#454545", highlightcolor=ACCENT,
-                    font=font(10), padx=PROMPT_PADX, pady=PROMPT_PADY, undo=True, maxundo=200)
+        t = tk.Text(
+            parent,
+            height=height,
+            width=10,
+            wrap="word",
+            bg=PANEL,
+            fg=FG,
+            insertbackground=FG,
+            relief="flat",
+            highlightthickness=1,
+            highlightbackground="#454545",
+            highlightcolor=ACCENT,
+            font=font(10),
+            padx=PROMPT_PADX,
+            pady=PROMPT_PADY,
+            undo=True,
+            maxundo=200,
+        )
         self._editor_keys(t)
         return t
 
@@ -587,14 +1106,20 @@ class ThemeMixin:
             if hostos.IS_LINUX:
                 scale = uiscale.detect(os.environ, self.cfg, self.pc, dpi, cfgmod.get_setting("ui_scale"))
             elif hostos.IS_MAC:
-                scale = own or 1.0       # macOS: Tk counts in points (72 per inch, Retina doubles them itself), so 100 % = Windows' 96 dpi
+                scale = (
+                    own or 1.0
+                )  # macOS: Tk counts in points (72 per inch, Retina doubles them itself), so 100 % = Windows' 96 dpi
             else:
-                scale = own * dpi / 96 if own else None      # relative to Windows' own display scale: 120 % = 20 % bigger than Auto
+                scale = (
+                    own * dpi / 96 if own else None
+                )  # relative to Windows' own display scale: 120 % = 20 % bigger than Auto
             if scale:
                 start = float(self.root.tk.call("tk", "scaling"))
                 self.root.tk.call("tk", "scaling", uiscale.tk_scaling(scale))
                 now = float(self.root.tk.call("tk", "scaling"))
-                set_font_scaling(uiscale.font_px_per_pt(now, start, scale, hostos.IS_LINUX, hostos.IS_MAC))      # Linux, macOS: the fonts follow the scale (gui_common.set_font_scaling)
+                set_font_scaling(
+                    uiscale.font_px_per_pt(now, start, scale, hostos.IS_LINUX, hostos.IS_MAC)
+                )  # Linux, macOS: the fonts follow the scale (gui_common.set_font_scaling)
         except Exception:
             pass
 
@@ -609,6 +1134,7 @@ class ThemeMixin:
                 self._fit_height()
             except tk.TclError:
                 pass
+
         self._fit_job = self.root.after(60, fit)
 
     def _on_body_size(self, _event=None):
@@ -631,7 +1157,7 @@ class ThemeMixin:
             _, top, _, bottom = self._monitor_at(x, y, work=True)
             return max(int(top), y), int(bottom) - self._px(4), int(top)
         except (AttributeError, TypeError, ValueError, tk.TclError):
-            return 0, 10 ** 6, 0
+            return 0, 10**6, 0
 
     def _fit_height(self, width: int | None = None):
         """The window is MIN_W wide (fixed) and exactly as high as its content needs. It never moves by itself (user 4.11.: it
@@ -639,27 +1165,29 @@ class ThemeMixin:
         bottom of the screen, the body under the tabs gets the room that is left and scrolls (mouse wheel or the thin bar), so
         the window is always shown completely (user 4.11., PC C: Advanced settings were cut off at the bottom)."""
         self.root.update_idletasks()
-        if getattr(self, "_minimized", False):          # only the header: exactly its height
+        if getattr(self, "_minimized", False):  # only the header: exactly its height
             w, h = self._px(MIN_W), stack_height(self.root)
             if getattr(self, "_geom", None) != (w, h):
                 self._geom = (w, h)
                 self.root.geometry(f"{w}x{h}")
             return
-        trace = ""                # one line for fit.log (written at the end of this method)
-        lift = 0                  # how far the window has to move up when it starts so low that not even a strip of the body fits
+        trace = ""  # one line for fit.log (written at the end of this method)
+        lift = 0  # how far the window has to move up when it starts so low that not even a strip of the body fits
         cv, sb = getattr(self, "cv_body", None), getattr(self, "sb_body", None)
         if cv is not None and sb is not None:
             body = self.f_body.winfo_reqheight()
             if isinstance(body, int) and body > 1:
                 # the target height straight away: setting the full height first and then a smaller one changed the
                 # canvas twice per call, and each change asked for the next fit (a loop every 60 ms: flicker, a jumping bar)
-                try:      # what the canvas asks for now (not cget("height"): that gives "7c" until a number was set, and the fit then thought it was done)
+                try:  # what the canvas asks for now (not cget("height"): that gives "7c" until a number was set, and the fit then thought it was done)
                     cur = int(cv.winfo_reqheight())
                 except (TypeError, ValueError, tk.TclError):
                     cur = -1
-                others = stack_height(self.root) - cur          # everything but the scrolled body
+                others = stack_height(self.root) - cur  # everything but the scrolled body
                 top, bottom, mon_top = self._screen_span()
-                room = (bottom - top) - others if isinstance(others, int) else body    # from the window's top edge to the screen's bottom
+                room = (
+                    (bottom - top) - others if isinstance(others, int) else body
+                )  # from the window's top edge to the screen's bottom
                 # The window always gets the height its content needs, even if that is more than the screen (user 5.11., PC C): no
                 # scroll area, no limit by the screen, no moving. ``room`` is only written to fit.log.
                 target = body
@@ -670,12 +1198,14 @@ class ThemeMixin:
                 else:
                     sb.hide()
                 self.root.update_idletasks()
-                try:      # a trace of how the room was worked out (exchange folder, fit.log; only when the body scrolls): finds a window that is cut off
-                    line = (f"body={body} cur={cur} others={others} top={top} bottom={bottom} mon_top={mon_top} room={room} target={target} lift={lift} "
-                            f"ui={self.ui:.2f} tk_screen={self.root.winfo_screenwidth()}x{self.root.winfo_screenheight()} "
-                            f"monitor={self._monitor_at(int(self.root.winfo_rootx()) + 50, max(0, int(self.root.winfo_rooty())))} "
-                            f"work={self._monitor_at(int(self.root.winfo_rootx()) + 50, max(0, int(self.root.winfo_rooty())), work=True)} "
-                            f"win_y={self.root.winfo_rooty()} win_h={self.root.winfo_height()}")
+                try:  # a trace of how the room was worked out (exchange folder, fit.log; only when the body scrolls): finds a window that is cut off
+                    line = (
+                        f"body={body} cur={cur} others={others} top={top} bottom={bottom} mon_top={mon_top} room={room} target={target} lift={lift} "
+                        f"ui={self.ui:.2f} tk_screen={self.root.winfo_screenwidth()}x{self.root.winfo_screenheight()} "
+                        f"monitor={self._monitor_at(int(self.root.winfo_rootx()) + 50, max(0, int(self.root.winfo_rooty())))} "
+                        f"work={self._monitor_at(int(self.root.winfo_rootx()) + 50, max(0, int(self.root.winfo_rooty())), work=True)} "
+                        f"win_y={self.root.winfo_rooty()} win_h={self.root.winfo_height()}"
+                    )
                     trace = line
                 except Exception as e:
                     trace = f"trace failed: {e!r}"
@@ -691,8 +1221,10 @@ class ThemeMixin:
         if trace:
             try:
                 self.root.update_idletasks()
-                trace += (f" | set={w}x{h} req={self.root.winfo_reqheight()} stack={stack_height(self.root)} now={self.root.winfo_width()}x{self.root.winfo_height()} "
-                          f"tk={self.root.tk.call('info', 'patchlevel')}")
+                trace += (
+                    f" | set={w}x{h} req={self.root.winfo_reqheight()} stack={stack_height(self.root)} now={self.root.winfo_width()}x{self.root.winfo_height()} "
+                    f"tk={self.root.tk.call('info', 'patchlevel')}"
+                )
                 if trace != getattr(self, "_fit_line", ""):
                     self._fit_line = trace
                     f = cfgmod.EXCHANGE_DIR / "fit.log"

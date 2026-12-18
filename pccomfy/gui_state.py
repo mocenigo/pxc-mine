@@ -1,4 +1,5 @@
 """Settings state: collect, apply, refresh from PhotoCraft, saved state. (moved out of gui.py unchanged; see PLAN.md, phase 0)."""
+
 from __future__ import annotations
 
 import os
@@ -10,21 +11,31 @@ from .gui_common import *  # noqa: F401,F403
 from .gui_common import __all__ as _ALL  # noqa: F401
 
 
-WATCH_MS = 1000       # how often the window asks PhotoCraft's control port (Linux: closing with PhotoCraft; 7.11.: 5 s took ~12 s, now ~2-3 s)
-COMFY_FAILS_REFUSED = 1   # no connection at all (nothing listens: ComfyUI was closed) turns it red at once: about 0.6 s connect + COMFY_WATCH_MS (user 12.11.)
-COMFY_FAILS_RED = 3     # failed probes in a row (timeouts etc.) before a ComfyUI that was up turns red (a big model loading can block the answer for seconds, user 11.11.)
-COMFY_WATCH_MS = 1000   # how often the ComfyUI dot looks (tester 5.11.: 5 s felt slow); on this computer it reads the system's list of
-                        # listening ports, no connection (user 12.12.: a connection every second looked like a port scan)
-COMFY_CHECK_S = 60.0    # ComfyUI on this computer still listens: it is asked for real this often anyway (it may hang while listening)
-COMFY_ASK_S = 5.0       # ComfyUI on another computer, or the list cannot see it (WSL, Docker), or it listens but did not answer:
-                        # asked for real this often (user 12.12.: "bei comfy auf anderem pc alle 5 sekunden fragen reicht")
+WATCH_MS = 1000  # how often the window asks PhotoCraft's control port (Linux: closing with PhotoCraft; 7.11.: 5 s took ~12 s, now ~2-3 s)
+COMFY_FAILS_REFUSED = 1  # no connection at all (nothing listens: ComfyUI was closed) turns it red at once: about 0.6 s connect + COMFY_WATCH_MS (user 12.11.)
+COMFY_FAILS_RED = 3  # failed probes in a row (timeouts etc.) before a ComfyUI that was up turns red (a big model loading can block the answer for seconds, user 11.11.)
+COMFY_WATCH_MS = 1000  # how often the ComfyUI dot looks (tester 5.11.: 5 s felt slow); on this computer it reads the system's list of
+# listening ports, no connection (user 12.12.: a connection every second looked like a port scan)
+COMFY_CHECK_S = (
+    60.0  # ComfyUI on this computer still listens: it is asked for real this often anyway (it may hang while listening)
+)
+COMFY_ASK_S = (
+    5.0  # ComfyUI on another computer, or the list cannot see it (WSL, Docker), or it listens but did not answer:
+)
+# asked for real this often (user 12.12.: "bei comfy auf anderem pc alle 5 sekunden fragen reicht")
 
 
 def show_comfy(app, up: bool, read):
     """The dot and its text. Green only when ComfyUI answered AND its lists were read (`read` True): the first quick question
     (/system_stats) alone said "connected" for a second before the real read failed (tester 7.11.). While the read is still
     to come (`read` None) the dot stays red with "connecting ..", never grey (user 3.11.)."""
-    app.v_conn.set("ComfyUI connected" if up and read else "ComfyUI connecting …" if up and read is None else "ComfyUI not connected")
+    app.v_conn.set(
+        "ComfyUI connected"
+        if up and read
+        else "ComfyUI connecting …"
+        if up and read is None
+        else "ComfyUI not connected"
+    )
     set_dot(app.lbl_dot, bool(up and read))
 
 
@@ -39,13 +50,15 @@ class StateMixin:
             return
         ok = comfyaddr.probe(self.comfy.url, 0.5)[0]
         self._comfy_up = ok
-        self._comfy_read = None             # not read yet: the dot turns green when refresh() has read the lists
+        self._comfy_read = None  # not read yet: the dot turns green when refresh() has read the lists
         show_comfy(self, ok, None)
-        if comfystart.should_autostart(self.comfy.url, ok):          # "Start ComfyUI when PxC starts" (user 11.12.)
+        if comfystart.should_autostart(self.comfy.url, ok):  # "Start ComfyUI when PxC starts" (user 11.12.)
             started, msg = comfystart.start(url=self.comfy.url)
             if hasattr(self, "_status"):
                 self._status(msg, error=not started)
-        if hasattr(self, "_apply_start_state"):     # the empty window's sentence follows the probe at once (ui_settings "no_comfy")
+        if hasattr(
+            self, "_apply_start_state"
+        ):  # the empty window's sentence follows the probe at once (ui_settings "no_comfy")
             self._apply_start_state(fit=False)
 
     def _watch_comfy(self):
@@ -62,7 +75,7 @@ class StateMixin:
         it answer), the same one again every COMFY_CHECK_S. Another computer, or a list that cannot see it: asked every
         COMFY_ASK_S. Every real question goes on a fresh connection to /queue (_comfy_ask)."""
         url = self.comfy.url
-        if getattr(self, "_comfy_look_url", None) != url:          # first look, or a new address: start over
+        if getattr(self, "_comfy_look_url", None) != url:  # first look, or a new address: start over
             self._comfy_look_url, self._comfy_key, self._comfy_seen = url, None, False
             self._comfy_table_off, self._comfy_asked = False, -1e9
         key = None if self._comfy_table_off else comfyaddr.listen_key(url)
@@ -79,12 +92,14 @@ class StateMixin:
                     self._comfy_ask(url, key)
                 return
             self._comfy_key = key
-            self._comfy_alive(url, False, True)                         # nothing listens: ComfyUI was closed
+            self._comfy_alive(url, False, True)  # nothing listens: ComfyUI was closed
             return
         old, self._comfy_key, self._comfy_seen = self._comfy_key, key, True
         if old and key != old:
-            self._comfy_up, self._comfy_read = False, None              # another program now: read anew once it answers
-        calm = getattr(self, "_comfy_up", False) and not getattr(self, "_comfy_fails", 0)      # up, and the last question answered
+            self._comfy_up, self._comfy_read = False, None  # another program now: read anew once it answers
+        calm = getattr(self, "_comfy_up", False) and not getattr(
+            self, "_comfy_fails", 0
+        )  # up, and the last question answered
         if key != old or now - self._comfy_asked >= (COMFY_CHECK_S if calm else COMFY_ASK_S):
             self._comfy_ask(url, key)
 
@@ -99,9 +114,10 @@ class StateMixin:
         def work():
             ok, _msg, refused = comfyaddr.probe_ex(url, 2.0, path="/queue")
             if ok and key is not None and not key:
-                self._comfy_table_off = True        # it answers although the list shows nobody: the list cannot see it here
+                self._comfy_table_off = True  # it answers although the list shows nobody: the list cannot see it here
             self._watching = False
             self.events.put(("alive", (url, ok, refused)))
+
         threading.Thread(target=work, daemon=True).start()
 
     def _comfy_alive(self, url: str, ok: bool, refused: bool = False):
@@ -116,11 +132,14 @@ class StateMixin:
             self._comfy_fails = getattr(self, "_comfy_fails", 0) + 1
             # a ComfyUI that was up stays green over short stalls (timeouts): red only after COMFY_FAILS_RED misses in a row; a
             # no connection at all turns it red at once; never during a run (the run reports a real failure itself over the WebSocket)
-            if was and (self._comfy_fails < (COMFY_FAILS_REFUSED if refused else COMFY_FAILS_RED) or getattr(self, "_running", False)):
+            if was and (
+                self._comfy_fails < (COMFY_FAILS_REFUSED if refused else COMFY_FAILS_RED)
+                or getattr(self, "_running", False)
+            ):
                 return
         self._comfy_up = ok
         if not ok:
-            self._comfy_read = None         # gone: when it comes back it is read again first
+            self._comfy_read = None  # gone: when it comes back it is read again first
         show_comfy(self, ok, getattr(self, "_comfy_read", None))
         if ok and was is False:
             self.refresh()
@@ -141,6 +160,7 @@ class StateMixin:
                     ok = False
                 self._pc_probing = False
                 self.events.put(("pc-alive", ok))
+
             threading.Thread(target=work, daemon=True).start()
         self.root.after(WATCH_MS, self._watch_photocraft)
 
@@ -151,7 +171,7 @@ class StateMixin:
         elif getattr(self, "_pc_seen", False) and self.v_top.get():
             self._pc_gone = getattr(self, "_pc_gone", 0) + 1
             if self._pc_gone >= 2:
-                self._quit(ask=False)       # PhotoCraft is gone: no question, the window's runs stop (user 25.11.)
+                self._quit(ask=False)  # PhotoCraft is gone: no question, the window's runs stop (user 25.11.)
 
     def refresh(self):
         def work():
@@ -165,7 +185,7 @@ class StateMixin:
                     # closed within the first seconds still closes the window
                     self.events.put(("pc-alive", True))
             except PhotoCraftError as e:
-                info["err"] = str(e)         # shown as a message; the footer has no PhotoCraft mark
+                info["err"] = str(e)  # shown as a message; the footer has no PhotoCraft mark
             try:
                 info["ckpts"] = self.comfy.checkpoints()
                 info["samplers"] = self.comfy.samplers()
@@ -177,9 +197,12 @@ class StateMixin:
                 info["comfy"] = False
                 info.setdefault("err", str(e))
             if info["comfy"]:
-                vram = getattr(self.comfy, "vram_gb", None)   # the top of "Original size" for Qwen (user 8.12. late); None on error
+                vram = getattr(
+                    self.comfy, "vram_gb", None
+                )  # the top of "Original size" for Qwen (user 8.12. late); None on error
                 info["vram"] = vram() if vram else None
             self.events.put(("refresh", info))
+
         threading.Thread(target=work, daemon=True).start()
 
     def _apply_refresh(self, info):
@@ -195,7 +218,7 @@ class StateMixin:
                 self.v_clip.set(CLIP_DEFAULT)
         if info.get("loras") is not None:
             self.all_loras = list(info["loras"])
-            self._lora_words_all()          # rows shown before the list was read ask for their trigger words now (LM2)
+            self._lora_words_all()  # rows shown before the list was read ask for their trigger words now (LM2)
         if info.get("samplers"):
             self.cb_sampler["values"] = info["samplers"]
         if info.get("scheds"):
@@ -217,8 +240,13 @@ class StateMixin:
             m = self._model()
             spec = m.modes.get(self.v_mode.get()) if m else None
             wf = self.v_workflow.get()
-            if (spec and wf != spec.workflow and wf in m.workflows() and spec.workflow in self.cb_workflow["values"]
-                    and not getattr(self, "_booting", False)):
+            if (
+                spec
+                and wf != spec.workflow
+                and wf in m.workflows()
+                and spec.workflow in self.cb_workflow["values"]
+                and not getattr(self, "_booting", False)
+            ):
                 self._apply_model_mode()
         self._on_workflow()
         self._sync_model()
@@ -230,11 +258,18 @@ class StateMixin:
                 self.v_model.set(first.key)
                 self._on_model()
         self._pc_version_seen = info.get("pc_version") or getattr(self, "_pc_version_seen", None)
-        getattr(self, "_versions_sync", lambda: None)()        # the version line of Other settings (user 28.11.)
-        note = " ".join(n for n in (getattr(self, "_wf_dir_note", ""), getattr(self, "_version_note", ""),
-                                    photocraft.version_note(info.get("pc_version"))) if n)
+        getattr(self, "_versions_sync", lambda: None)()  # the version line of Other settings (user 28.11.)
+        note = " ".join(
+            n
+            for n in (
+                getattr(self, "_wf_dir_note", ""),
+                getattr(self, "_version_note", ""),
+                photocraft.version_note(info.get("pc_version")),
+            )
+            if n
+        )
         if note and not getattr(self, "_pc_note_shown", False):
-            self._pc_note_shown = True            # once per start
+            self._pc_note_shown = True  # once per start
             self._status(note)
         if info.get("err"):
             self._status(info["err"], error=True)
@@ -245,23 +280,47 @@ class StateMixin:
         """Every setting in the window, as plain JSON values."""
         clip = self.v_clip.get().strip()
         return {
-            "mode": self.v_mode.get(), "workflow": self.v_workflow.get(), "edit_tabs": models.EDIT_TABS_VERSION,
+            "mode": self.v_mode.get(),
+            "workflow": self.v_workflow.get(),
+            "edit_tabs": models.EDIT_TABS_VERSION,
             "clip": "" if clip in ("", CLIP_DEFAULT) else clip,
-            "checkpoint": self.v_ckpt.get().strip(), "steps": int(self.v_steps.get()), "cfg": float(self.v_cfg.get()),
-            "denoise": float(self.v_denoise.get()), "start_denoise": round(float(self.v_start_denoise.get()), 1), "seed": int(self.v_seed.get()), "writer_seed": self._writer_seed_value(), "variants": int(self.v_variants.get()),
-            "sampler": self.v_sampler.get(), "scheduler": self.v_scheduler.get(),
-            "base_res": int(self.v_res.get()), "context": float(self.v_context.get()),
-            "native": bool(self.v_native.get()), "native_mp": round(float(self.v_native_mp.get()), 1),
-            "ref_native": bool(self.v_ref_native.get()), "ref_mp": round(float(self.v_ref_mp.get()), 1),
-            "gen_mp": int(self.v_gen_mp.get()), "downsize": bool(self.v_downsize.get()),
-            "mask_grow": int(self.v_grow.get()), "mask_blur": int(self.v_blur.get()), "overlap": int(self.v_overlap.get()),
-            "scale": self._scale(), "creativity": self._creativity(),
-            "enhance": bool(self.v_enhance.get()), "reroll_every": bool(self.v_reroll_every.get()),
-            "turbo": bool(self.v_turbo.get()), "stage_on": bool(self.v_stage.get()), "stage2_on": bool(self.v_stage2.get()), "stage3_on": bool(self.v_stage3.get()), "stage_strengths": [round(float(v.get()), 2) for v in self.v_sstr], "loras": self._lora_saved(), "detail": round(float(self.v_detail.get()), 2),
+            "checkpoint": self.v_ckpt.get().strip(),
+            "steps": int(self.v_steps.get()),
+            "cfg": float(self.v_cfg.get()),
+            "denoise": float(self.v_denoise.get()),
+            "start_denoise": round(float(self.v_start_denoise.get()), 1),
+            "seed": int(self.v_seed.get()),
+            "writer_seed": self._writer_seed_value(),
+            "variants": int(self.v_variants.get()),
+            "sampler": self.v_sampler.get(),
+            "scheduler": self.v_scheduler.get(),
+            "base_res": int(self.v_res.get()),
+            "context": float(self.v_context.get()),
+            "native": bool(self.v_native.get()),
+            "native_mp": round(float(self.v_native_mp.get()), 1),
+            "ref_native": bool(self.v_ref_native.get()),
+            "ref_mp": round(float(self.v_ref_mp.get()), 1),
+            "gen_mp": int(self.v_gen_mp.get()),
+            "downsize": bool(self.v_downsize.get()),
+            "mask_grow": int(self.v_grow.get()),
+            "mask_blur": int(self.v_blur.get()),
+            "overlap": int(self.v_overlap.get()),
+            "scale": self._scale(),
+            "creativity": self._creativity(),
+            "enhance": bool(self.v_enhance.get()),
+            "reroll_every": bool(self.v_reroll_every.get()),
+            "turbo": bool(self.v_turbo.get()),
+            "stage_on": bool(self.v_stage.get()),
+            "stage2_on": bool(self.v_stage2.get()),
+            "stage3_on": bool(self.v_stage3.get()),
+            "stage_strengths": [round(float(v.get()), 2) for v in self.v_sstr],
+            "loras": self._lora_saved(),
+            "detail": round(float(self.v_detail.get()), 2),
             "lora_strength": round(float(self.v_lora_str.get()), 2),
             "layer_mask": layer_mask_key(self.v_lmask.get()),
             "feather_pct": round(float(self.v_feather.get()), 1),
-            "prompt": self._prompt_text(), "negative": self.t_neg.get("1.0", "end").strip(),
+            "prompt": self._prompt_text(),
+            "negative": self.t_neg.get("1.0", "end").strip(),
         }
 
     def _apply_settings(self, s: dict) -> list[str]:
@@ -276,8 +335,12 @@ class StateMixin:
                     notes.append(key)
 
         put(self.v_mode, "mode", str)
-        self.v_mode.set(models.legacy_sketch_mode(self.v_mode.get(), str(s.get("prompt", "")), s.get("edit_tabs")))   # own tab (10.11.)
-        if self.v_mode.get() not in dict(MODE_LABELS):      # a mode that no longer exists (the old "reference"): the first one
+        self.v_mode.set(
+            models.legacy_sketch_mode(self.v_mode.get(), str(s.get("prompt", "")), s.get("edit_tabs"))
+        )  # own tab (10.11.)
+        if self.v_mode.get() not in dict(
+            MODE_LABELS
+        ):  # a mode that no longer exists (the old "reference"): the first one
             self.v_mode.set(MODE_LABELS[0][0])
         wf = s.get("workflow")
         if wf is not None:
@@ -301,7 +364,9 @@ class StateMixin:
         put(self.v_start_denoise, "start_denoise", lambda v: min(1.0, max(0.1, round(float(v) * 10) / 10)))
         self._on_start_denoise()
         put(self.v_seed, "seed", int)
-        put(self.v_writer_seed, "writer_seed", lambda v: max(0, int(v)))     # hidden since 18.11.: a -1 of an old save counts as 0
+        put(
+            self.v_writer_seed, "writer_seed", lambda v: max(0, int(v))
+        )  # hidden since 18.11.: a -1 of an old save counts as 0
         put(self.v_variants, "variants", int)
         put(self.v_sampler, "sampler", str)
         put(self.v_scheduler, "scheduler", str)
@@ -328,7 +393,7 @@ class StateMixin:
         if any(k in s for k in ("stage_on", "stage2_on", "stage3_on")):
             self._stage_wf = self.v_workflow.get()
         if isinstance(s.get("stage_strengths"), list):
-            self._sstr_wf = self.v_workflow.get()     # these values belong to this workflow: no reset to its own strength
+            self._sstr_wf = self.v_workflow.get()  # these values belong to this workflow: no reset to its own strength
             for var, v in zip(self.v_sstr, s["stage_strengths"]):
                 try:
                     var.set(float(v))
@@ -355,25 +420,70 @@ class StateMixin:
         self._on_mode_ui()
         self._on_workflow()
         self._sync_model()
-        if "loras" in s:      # a run from History: its LoRAs go into the list of its model, so after the model is set (27.11.)
+        if (
+            "loras" in s
+        ):  # a run from History: its LoRAs go into the list of its model, so after the model is set (27.11.)
             self._set_loras(s["loras"])
         return notes
 
     def _save_state(self, req: Request):
         p = req.params
-        cfgmod.save_state({
-            "mode": self.v_mode.get(), "workflow": self.v_workflow.get(), "clip": p.clip, "checkpoint": p.checkpoint, "prompt": p.prompt,
-            "negative": p.negative, "steps": p.steps, "cfg": p.cfg, "denoise": self.v_denoise.get(),
-            "sampler": p.sampler, "scheduler": p.scheduler, "variants": int(self.v_variants.get()) if self._picture_only() else req.variants, "base_res": req.base_res,
-            "native": req.native, "native_mp": req.native_mp,
-            "gen_mp": int(self.v_gen_mp.get()), "downsize": bool(self.v_downsize.get()),
-            "context": req.context, "mask_grow": req.mask_grow, "mask_blur": req.mask_blur, "overlap": req.overlap, "scale": req.scale, "creativity": req.creativity,
-            "on_top": bool(self.v_top.get()), "adv_open": bool(self.v_adv_open.get()), "lora_open": bool(self.v_lora_open.get()), "fill_refs_open": bool(self.v_fill_refs_open.get()) if hasattr(self, "v_fill_refs_open") else bool(self.state.get("fill_refs_open", False)), "model": self.v_model.get(), "neg_open": bool(self.v_neg_open.get()), "fill_way": self.v_fill_way.get() if hasattr(self, "v_fill_way") else self.state.get("fill_way", "add"), "prompt_h": self._prompt_lines(), "neg_h": self._neg_lines(), "enhance": bool(self.v_enhance.get()), "turbo": req.turbo, "layer_mask": req.layer_mask,
-            "stage_on": req.stage_on, "stage2_on": bool(self.v_stage2.get()), "stage3_on": bool(self.v_stage3.get()), "stage_strengths": [round(float(v.get()), 2) for v in self.v_sstr], "detail": req.detail, "loras": self._lora_saved(), "loras_by_model": self._lora_lists(), "lora_strength": req.lora_strength if req.lora_strength is not None else self.state.get("lora_strength", 1.0),
-            "runs": dict(self.state.get("runs", {})),
-            "model_by_mode": dict(getattr(self, "_mode_model", None) or self.state.get("model_by_mode") or {}),
-            "mode_by_model": dict(getattr(self, "_model_mode", None) or self.state.get("mode_by_model") or {}),
-            "win_pos": list(getattr(self, "_win_pos", None) or self.state.get("win_pos") or []) or None,
-            "queue_cols": self.state.get("queue_cols"), "queue_size": self.state.get("queue_size"),   # the queue window (19.11.)
-            "unlocked_windows": self.state.get("unlocked_windows") or {},   # the lock in Layout, Cut out, Queue, Settings (9.12.)
-        })
+        cfgmod.save_state(
+            {
+                "mode": self.v_mode.get(),
+                "workflow": self.v_workflow.get(),
+                "clip": p.clip,
+                "checkpoint": p.checkpoint,
+                "prompt": p.prompt,
+                "negative": p.negative,
+                "steps": p.steps,
+                "cfg": p.cfg,
+                "denoise": self.v_denoise.get(),
+                "sampler": p.sampler,
+                "scheduler": p.scheduler,
+                "variants": int(self.v_variants.get()) if self._picture_only() else req.variants,
+                "base_res": req.base_res,
+                "native": req.native,
+                "native_mp": req.native_mp,
+                "gen_mp": int(self.v_gen_mp.get()),
+                "downsize": bool(self.v_downsize.get()),
+                "context": req.context,
+                "mask_grow": req.mask_grow,
+                "mask_blur": req.mask_blur,
+                "overlap": req.overlap,
+                "scale": req.scale,
+                "creativity": req.creativity,
+                "on_top": bool(self.v_top.get()),
+                "adv_open": bool(self.v_adv_open.get()),
+                "lora_open": bool(self.v_lora_open.get()),
+                "fill_refs_open": bool(self.v_fill_refs_open.get())
+                if hasattr(self, "v_fill_refs_open")
+                else bool(self.state.get("fill_refs_open", False)),
+                "model": self.v_model.get(),
+                "neg_open": bool(self.v_neg_open.get()),
+                "fill_way": self.v_fill_way.get() if hasattr(self, "v_fill_way") else self.state.get("fill_way", "add"),
+                "prompt_h": self._prompt_lines(),
+                "neg_h": self._neg_lines(),
+                "enhance": bool(self.v_enhance.get()),
+                "turbo": req.turbo,
+                "layer_mask": req.layer_mask,
+                "stage_on": req.stage_on,
+                "stage2_on": bool(self.v_stage2.get()),
+                "stage3_on": bool(self.v_stage3.get()),
+                "stage_strengths": [round(float(v.get()), 2) for v in self.v_sstr],
+                "detail": req.detail,
+                "loras": self._lora_saved(),
+                "loras_by_model": self._lora_lists(),
+                "lora_strength": req.lora_strength
+                if req.lora_strength is not None
+                else self.state.get("lora_strength", 1.0),
+                "runs": dict(self.state.get("runs", {})),
+                "model_by_mode": dict(getattr(self, "_mode_model", None) or self.state.get("model_by_mode") or {}),
+                "mode_by_model": dict(getattr(self, "_model_mode", None) or self.state.get("mode_by_model") or {}),
+                "win_pos": list(getattr(self, "_win_pos", None) or self.state.get("win_pos") or []) or None,
+                "queue_cols": self.state.get("queue_cols"),
+                "queue_size": self.state.get("queue_size"),  # the queue window (19.11.)
+                "unlocked_windows": self.state.get("unlocked_windows")
+                or {},  # the lock in Layout, Cut out, Queue, Settings (9.12.)
+            }
+        )

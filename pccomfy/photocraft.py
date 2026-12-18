@@ -18,11 +18,11 @@ import threading
 from pathlib import Path
 
 
-MIN_VERSION = "0.23.1"      # the OLDEST PhotoCraft this plugin supports (user 28.11.: "wir setzen künftig 0.23.1 voraus"; 0.20.2 before). Minimum only (user 13.11.): do NOT raise it after a PhotoCraft update; raise it only when the user says so.
+MIN_VERSION = "0.23.1"  # the OLDEST PhotoCraft this plugin supports (user 28.11.: "wir setzen künftig 0.23.1 voraus"; 0.20.2 before). Minimum only (user 13.11.): do NOT raise it after a PhotoCraft update; raise it only when the user says so.
 
 
 def _version_tuple(s) -> tuple | None:
-    """"0.20.2" -> (0, 20, 2); None when it does not look like a version (a suffix such as "-beta" is cut off)."""
+    """ "0.20.2" -> (0, 20, 2); None when it does not look like a version (a suffix such as "-beta" is cut off)."""
     parts = str(s or "").strip().lstrip("vV").split("-", 1)[0].split(".")
     try:
         return tuple(int(p) for p in parts) if parts and all(p.isdigit() for p in parts) else None
@@ -41,8 +41,10 @@ def version_note(current, minimum: str = MIN_VERSION) -> str | None:
 # PhotoCraft refuses document commands while the Crop tool extends or crops the canvas and waits for Enter: it answers
 # with this text although no dialog is shown, and ui.inspect says tool "Crop" (found 17.11. with PhotoCraft 0.23.1)
 MODAL_REFUSAL = "unavailable while a modal dialog is open"
-CROP_PENDING = ("PhotoCraft is still cropping or extending the canvas: press Enter to apply it (or Esc to cancel), "
-                "then press Generate again.")
+CROP_PENDING = (
+    "PhotoCraft is still cropping or extending the canvas: press Enter to apply it (or Esc to cancel), "
+    "then press Generate again."
+)
 MODAL_OPEN = "Close the open dialog in PhotoCraft first, then press Generate again."
 
 
@@ -74,8 +76,15 @@ def safe_to_repeat(method: str, params: dict | None) -> bool:
 
 
 class PhotoCraft:
-    def __init__(self, host: str = "127.0.0.1", port: int = 7878, token: str | None = None,
-                 token_file: str | Path | None = None, timeout: float = 90.0, headless: bool = False):
+    def __init__(
+        self,
+        host: str = "127.0.0.1",
+        port: int = 7878,
+        token: str | None = None,
+        token_file: str | Path | None = None,
+        timeout: float = 90.0,
+        headless: bool = False,
+    ):
         self.host, self.port, self.timeout, self.headless = host, port, timeout, headless
         self.token = token
         self.token_file = Path(token_file).expanduser() if token_file else None
@@ -95,7 +104,7 @@ class PhotoCraft:
 
     def _lock(self):
         lock = getattr(self, "_io_lock", None)
-        if lock is None:            # a PhotoCraft made without __init__ (tests)
+        if lock is None:  # a PhotoCraft made without __init__ (tests)
             lock = self._io_lock = threading.RLock()
         return lock
 
@@ -106,8 +115,8 @@ class PhotoCraft:
             self._sock = socket.create_connection((self.host, self.port), timeout=5)
         except OSError as e:
             raise PhotoCraftError(
-                f"Can't connect to PhotoCraft at {self.host}:{self.port} ({e}). "
-                "Is PhotoCraft running with --control?") from e
+                f"Can't connect to PhotoCraft at {self.host}:{self.port} ({e}). Is PhotoCraft running with --control?"
+            ) from e
         self._sock.settimeout(self.timeout)
         token = self.token
         if token is None and self.token_file and self.token_file.exists():
@@ -195,7 +204,8 @@ class PhotoCraft:
                 if not (isinstance(e, _NotSent) or safe_to_repeat(method, params)):
                     raise PhotoCraftError(
                         f"The connection to PhotoCraft broke off during `{method}`. It is not sent again, so nothing "
-                        "happens twice: check the document in PhotoCraft, then press Generate again.") from e
+                        "happens twice: check the document in PhotoCraft, then press Generate again."
+                    ) from e
                 self._connect()
                 reply = self._roundtrip(method, params)
         if not reply.get("ok"):

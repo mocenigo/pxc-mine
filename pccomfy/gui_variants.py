@@ -7,6 +7,7 @@ the other (user 7.12.: "länglich von oben nach unten"). It stays open until a v
 deletes the others, "Keep all" keeps every layer in a group (user 7.12.), ✕ / Escape deletes them all. Keys 1 to 9 show a
 variant, Enter applies.
 """
+
 from __future__ import annotations
 
 import threading
@@ -19,42 +20,51 @@ from PIL import ImageTk
 
 from .gui_theme import SMALL_ICON_PX
 
-CHOICE_MODES = ("inpaint", "remove")      # the functions whose variants wait for this window
+CHOICE_MODES = ("inpaint", "remove")  # the functions whose variants wait for this window
 CHOICE_TITLE = "Choose a variant"
-CHOICE_HINT = "Click a picture to see it in PhotoCraft. Apply keeps only that one; Discard all keeps none."
+CHOICE_HINT = "Click a picture to see it in PhotoCraft, click it again to hide it."  # the buttons explain themselves
 CHOICE_APPLY_TIP = "Keeps the variant you see in PhotoCraft as a layer (Enter); the others are deleted."
 CHOICE_ALL = "Keep all"
 CHOICE_ALL_TIP = "Keeps every variant as a layer, in one group; the one you see stays visible."
-CHOICE_DISCARD = "Discard all"           # under Keep all, does what ✕ / Escape does (user 8.12.)
+CHOICE_DISCARD = "Discard all"  # under Keep all, does what ✕ / Escape does (user 8.12.)
 CHOICE_DISCARD_TIP = "Deletes every variant; your picture stays as it was before the run (Escape, ✕)."
-CHOICE_WAITING = "Waiting for results…"   # over PxC while the variants go into PhotoCraft; then the window shows (user 8.12.)
+CHOICE_WAITING = (
+    "Waiting for results…"  # over PxC while the variants go into PhotoCraft; then the window shows (user 8.12.)
+)
 CHOICE_BUSY = "Showing variant {k}…"
 # G46 (user 8.12.: "erst muss eine wahl getroffen werden, kein queuen oder sonstiges in pxc erlauben wenn das wahlfenster
 # offen ist"): while the window is open, Generate, the queue and the other actions wait for a choice
+CHOICE_PICK = "Click a picture first, then Apply or Keep all."
 CHOICE_FIRST = "Choose a variant first: Apply, Keep all or Discard all."
 CHOICE_PLACING = "Adding the variants to PhotoCraft…"
 CHOICE_KEEPING = "Keeping all…"
 CHOICE_SHOWN = "Variant {k} is in PhotoCraft."
-CHOICE_KEY = "fill_variants"              # setting: "layers" = all variants at once as layers; not set = this window (user 7.12.)
+CHOICE_HIDDEN = "No variant is shown: your picture is as it was before the run."
+CHOICE_HIDING = "Hiding variant {k}…"
+CHOICE_KEY = "fill_variants"  # setting: "layers" = all variants at once as layers; not set = this window (user 7.12.)
 CHOICE_LABELS = {"window": "Choose in a window", "layers": "Add all as layers"}
 CHOICE_HEAD = "Fill & Remove"
 CHOICE_ROW = "Several variants"
-CHOICE_TIP = ("Choose in a window: you see the variants beside PxC and keep one. "
-              "Add all as layers: every variant arrives as a layer in PhotoCraft.")
-CHOICE_START = 3                          # ×n of Fill and Remove when the user switches to them (user 5.12.)
+CHOICE_TIP = (
+    "Choose in a window: you see the variants beside PxC and keep one. "
+    "Add all as layers: every variant arrives as a layer in PhotoCraft."
+)
+CHOICE_START = 3  # ×n of Fill and Remove when the user switches to them (user 5.12.)
 CHOICE_START_KEY = "fill_variants_start"  # setting: your own number instead of CHOICE_START (user 7.12., choice A)
-CHOICE_START_MAX = 3                      # Fill and Remove make at most this many: more get too small in the window (user 7.12.)
+CHOICE_START_MAX = 3  # Fill and Remove make at most this many: more get too small in the window (user 7.12.)
 CHOICE_START_ROW = "Variants at start"
-CHOICE_START_TIP = "How many variants Fill and Remove start with when you switch to them. The other functions go back to ×1."
-CHOICE_THUMB = 140                        # the longer side of a picture at the start, at 100 % (user 10.12.: was 200)
-CHOICE_THUMB_MIN = 60                     # ... at least, when many variants must fit the screen's height
-CHOICE_THUMB_MAX = 800                    # ... at most, dragged larger with the grip
-CHOICE_CHROME = 190                       # header, hint, note and Apply: the height beside the pictures, at 100 %
-CHOICE_CHROME_W = 60                      # the number column and the margins: the width beside the pictures, at 100 %
+CHOICE_START_TIP = (
+    "How many variants Fill and Remove start with when you switch to them. The other functions go back to ×1."
+)
+CHOICE_THUMB = 140  # the longer side of a picture at the start, at 100 % (user 10.12.: was 200)
+CHOICE_THUMB_MIN = 60  # ... at least, when many variants must fit the screen's height
+CHOICE_THUMB_MAX = 800  # ... at most, dragged larger with the grip
+CHOICE_CHROME = 190  # header, hint, note and Apply: the height beside the pictures, at 100 %
+CHOICE_CHROME_W = 60  # the number column and the margins: the width beside the pictures, at 100 %
 # user 10.12.: "proportional skalierbar", "im kopf soll ein schalter sein der ihn auf horizontale ansicht umschaltet";
 # the view and the dragged size (per view) are kept (choice "Merken")
-CHOICE_VIEW_KEY = "choice_view"           # setting: "h" = side by side; anything else one below the other
-CHOICE_SIZE_KEY = "choice_thumb"          # setting: {"v": px, "h": px}, the picture size at 100 %
+CHOICE_VIEW_KEY = "choice_view"  # setting: "h" = side by side; anything else one below the other
+CHOICE_SIZE_KEY = "choice_thumb"  # setting: {"v": px, "h": px}, the picture size at 100 %
 CHOICE_TO_H_TIP = "Show the variants side by side."
 CHOICE_TO_V_TIP = "Show the variants one below the other."
 CHOICE_GRIP_TIP = "Drag to make the pictures larger or smaller."
@@ -100,7 +110,7 @@ class VariantChoiceMixin:
     def _choice_limit(self) -> int:
         """The most ×n the function can have now (Fill and Remove 3, the others 8); a larger one (an old saved state, a run
         loaded from the history) comes down to it."""
-        if self._picture_only():        # one result per run; the ×n of the other models stays as it is
+        if self._picture_only():  # one result per run; the ×n of the other models stays as it is
             return 1
         top = CHOICE_START_MAX if self.v_mode.get() in CHOICE_MODES else 8
         try:
@@ -117,7 +127,7 @@ class VariantChoiceMixin:
         if len(items) < 2:
             return
         win, body = self._small_window(CHOICE_TITLE, self._choice_close, at="settings")
-        win.withdraw()            # shown once the variants are in PhotoCraft; until then the overlay over PxC (user 8.12.)
+        win.withdraw()  # shown once the variants are in PhotoCraft; until then the overlay over PxC (user 8.12.)
         self._choice_win = win
         self._choice_wait_show()
         self._choice_busy = False
@@ -130,7 +140,7 @@ class VariantChoiceMixin:
             im.thumbnail((self._px(CHOICE_THUMB_MAX), self._px(CHOICE_THUMB_MAX)))
             self._choice_src.append(im)
         bar = getattr(win, "_pcc_bar", None)
-        if bar is not None:       # the view switch left of ✕ (user 10.12.)
+        if bar is not None:  # the view switch left of ✕ (user 10.12.)
             self.b_choice_view = ttk.Button(bar, style="Link.TButton", command=self._choice_flip)
             self.b_choice_view.pack(side="right", padx=(self._px(8), 0))
             self._choice_view_tip = Tooltip(self.b_choice_view, "")
@@ -153,14 +163,15 @@ class VariantChoiceMixin:
         grip = self.l_choice_grip = corner_grip(win, MUTED, 10, self._px(9))
         foot = self._choice_foot = ttk.Frame(body)
         # room below the buttons as high as the grip: with less it stood on Discard all (user 10.12.)
-        grip.update_idletasks()         # Tk works the grip's size out only when idle: before that it reads 1
+        grip.update_idletasks()  # Tk works the grip's size out only when idle: before that it reads 1
         self._choice_foot_room = grip.winfo_reqheight()
         foot.pack(fill="x", pady=(8, self._choice_foot_room))
         self.v_choice_note = tk.StringVar(value="")
         self.l_choice_note = ttk.Label(foot, textvariable=self.v_choice_note, justify="left")
         self.l_choice_note.pack(anchor="w", pady=(0, 6))
-        self.b_choice_apply = ttk.Button(foot, text="Apply", style="SetAccent.TButton", command=self._choice_apply,
-                                         state="disabled")
+        self.b_choice_apply = ttk.Button(
+            foot, text="Apply", style="SetAccent.TButton", command=self._choice_apply, state="disabled"
+        )
         Tooltip(self.b_choice_apply, CHOICE_APPLY_TIP)
         self.b_choice_all = ttk.Button(foot, text=CHOICE_ALL, command=self._choice_keep_all, state="disabled")
         Tooltip(self.b_choice_all, CHOICE_ALL_TIP)
@@ -193,12 +204,20 @@ class VariantChoiceMixin:
         try:
             if view == "h":
                 room = int(self.root.winfo_screenwidth()) - self._px(CHOICE_CHROME_W)
-                px = min(px, room // max(1, n) - self._px(12),
-                         int(self.root.winfo_screenheight()) - max(0, int(self.root.winfo_rooty())) - self._px(CHOICE_CHROME))
+                px = min(
+                    px,
+                    room // max(1, n) - self._px(12),
+                    int(self.root.winfo_screenheight())
+                    - max(0, int(self.root.winfo_rooty()))
+                    - self._px(CHOICE_CHROME),
+                )
             else:
-                room = int(self.root.winfo_screenheight()) - max(0, int(self.root.winfo_rooty())) - self._px(CHOICE_CHROME)
-                px = min(px, room // max(1, n) - self._px(12),
-                         int(self.root.winfo_screenwidth()) - self._px(CHOICE_CHROME_W))
+                room = (
+                    int(self.root.winfo_screenheight()) - max(0, int(self.root.winfo_rooty())) - self._px(CHOICE_CHROME)
+                )
+                px = min(
+                    px, room // max(1, n) - self._px(12), int(self.root.winfo_screenwidth()) - self._px(CHOICE_CHROME_W)
+                )
         except (tk.TclError, TypeError, ValueError):
             pass
         return max(self._px(CHOICE_THUMB_MIN), px)
@@ -234,8 +253,8 @@ class VariantChoiceMixin:
             else:
                 b.pack(fill="x", pady=(0 if i == 0 else 6, 0))
         btn = getattr(self, "b_choice_view", None)
-        if btn is not None:        # the switch shows the view a click brings
-            btn.configure(image=self._icon("view-rows" if h else "view-columns", px=round(SMALL_ICON_PX * 0.9)))
+        if btn is not None:  # the switch shows the view a click brings
+            btn.configure(**self._icon_opts("view-rows" if h else "view-columns", px=round(SMALL_ICON_PX * 0.9)))
             self._choice_view_tip.text = CHOICE_TO_V_TIP if h else CHOICE_TO_H_TIP
 
     def _choice_render(self):
@@ -264,7 +283,7 @@ class VariantChoiceMixin:
         try:
             win.update_idletasks()
             if win.winfo_viewable():
-                self._place_side(win)       # wider or narrower now: left or right of PxC again (not when moved by hand)
+                self._place_side(win)  # wider or narrower now: left or right of PxC again (not when moved by hand)
         except (tk.TclError, AttributeError):
             pass
 
@@ -304,10 +323,14 @@ class VariantChoiceMixin:
             return
         if k >= len(getattr(self, "_choice_cells", [])):
             return
+        if k == self.bridge.variant_shown():  # a second click on the shown variant hides it
+            self._choice_work(None, CHOICE_HIDING.format(k=k + 1), self.bridge.variant_hide)
+            return
         self._choice_work(k, CHOICE_BUSY.format(k=k + 1), lambda: self.bridge.variant_show(k))
 
-    def _choice_work(self, k: int, note: str, job):
-        """One job in PhotoCraft (it answers slowly) in a thread, after which variant k is the visible one."""
+    def _choice_work(self, k: "int | None", note: str, job):
+        """One job in PhotoCraft (it answers slowly) in a thread, after which variant k is the visible one (None: no
+        variant)."""
         self._choice_busy = True
         self._choice_mark(k)
         self._choice_buttons("disabled")
@@ -317,8 +340,9 @@ class VariantChoiceMixin:
             try:
                 job()
                 self.events.put(("choice-shown", (k, "")))
-            except Exception as e:        # PhotoCraft gone, document closed …: said in the window, the window stays
+            except Exception as e:  # PhotoCraft gone, document closed …: said in the window, the window stays
                 self.events.put(("choice-shown", (k, str(e) or type(e).__name__)))
+
         threading.Thread(target=work, daemon=True).start()
 
     def _choice_wait_show(self):
@@ -358,8 +382,8 @@ class VariantChoiceMixin:
             self.v_choice_note.set(err)
             self._choice_mark(self.bridge.variant_shown())
         else:
-            self.v_choice_note.set(CHOICE_SHOWN.format(k=k + 1))
-        if self.bridge.variant_shown() is not None:
+            self.v_choice_note.set(CHOICE_HIDDEN if k is None else CHOICE_SHOWN.format(k=k + 1))
+        if self.bridge.variant_items():  # the buttons stay clickable; with none shown Apply and Keep all say what to do
             self._choice_buttons("normal")
 
     def _choice_buttons(self, state: str):
@@ -375,12 +399,15 @@ class VariantChoiceMixin:
 
     def _choice_apply(self):
         """Apply: the shown variant stays as a normal layer; Undo hides it like any Fill or Remove result."""
-        if getattr(self, "_choice_busy", False) or self.bridge.variant_shown() is None:
+        if getattr(self, "_choice_busy", False):
+            return
+        if self.bridge.variant_shown() is None:
+            self.v_choice_note.set(CHOICE_PICK)
             return
         k = self.bridge.variant_shown()
         name = self.bridge.variant_items()[k]["name"]
         layer = self.bridge.variant_apply()
-        threading.Thread(target=self._choice_tidy_quiet, daemon=True).start()       # the other variants' hidden layers
+        threading.Thread(target=self._choice_tidy_quiet, daemon=True).start()  # the other variants' hidden layers
         mode = getattr(self, "_choice_mode", "inpaint")
         if layer is not None:
             self._undo_new_run(mode, {"doc": getattr(self, "_choice_doc", ""), "layer": layer, "name": name})
@@ -390,7 +417,10 @@ class VariantChoiceMixin:
 
     def _choice_keep_all(self):
         """Keep all: every variant stays as a layer, in a group; Undo hides the group."""
-        if getattr(self, "_choice_busy", False) or self.bridge.variant_shown() is None:
+        if getattr(self, "_choice_busy", False):
+            return
+        if self.bridge.variant_shown() is None:
+            self.v_choice_note.set(CHOICE_PICK)
             return
         self._choice_busy = True
         self._choice_buttons("disabled")
@@ -402,6 +432,7 @@ class VariantChoiceMixin:
                 self.events.put(("choice-kept", (n, self.bridge.variant_keep_all(), "")))
             except Exception as e:
                 self.events.put(("choice-kept", (n, None, str(e) or type(e).__name__)))
+
         threading.Thread(target=work, daemon=True).start()
 
     def _choice_kept(self, data):
@@ -413,7 +444,10 @@ class VariantChoiceMixin:
                 self._choice_buttons("normal")
             return
         if layer is not None:
-            self._undo_new_run(getattr(self, "_choice_mode", "inpaint"), {"doc": getattr(self, "_choice_doc", ""), "layer": layer, "name": ""})
+            self._undo_new_run(
+                getattr(self, "_choice_mode", "inpaint"),
+                {"doc": getattr(self, "_choice_doc", ""), "layer": layer, "name": ""},
+            )
             self._sync_history_buttons()
             self._status(f"Kept all {n} variants.")
         self._choice_end()
@@ -467,7 +501,7 @@ class VariantChoiceMixin:
             return
         if self.bridge.variant_shown() is not None and not getattr(self, "_choice_busy", False):
             self._choice_apply()
-            self._choice_tidy_quiet()        # at once: the new run must not find the hidden layers (its Undo snapshot)
+            self._choice_tidy_quiet()  # at once: the new run must not find the hidden layers (its Undo snapshot)
         else:
             self._choice_discard_quiet()
             self._choice_end()

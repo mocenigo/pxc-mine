@@ -10,6 +10,7 @@ starts fast and needs nothing installed (libX11 is there wherever there is an X 
 
 The decisions (what to answer, how to cut into parts) are plain functions, testable anywhere: ``answer`` and ``chunks``.
 """
+
 from __future__ import annotations
 
 import ctypes
@@ -20,12 +21,13 @@ import time
 
 PNG = "image/png"
 OFFERED = ("TARGETS", PNG)
-CHUNK_MAX = 256 * 1024          # INCR above this (also bounded by the server's request size)
-STALL_S = 10.0                  # a part transfer with no answer this long is dropped (the requestor is gone; review 21.11.)
-LINGER_S = 10.0                 # after another program took the clipboard: end at the latest this long after
+CHUNK_MAX = 256 * 1024  # INCR above this (also bounded by the server's request size)
+STALL_S = 10.0  # a part transfer with no answer this long is dropped (the requestor is gone; review 21.11.)
+LINGER_S = 10.0  # after another program took the clipboard: end at the latest this long after
 
 
 # ---------- the decisions (no X needed) ----------
+
 
 def answer(target: str, png: bytes):
     """What to put into the requestor's property for `target`: ("ATOM", 32, [names]) for TARGETS, (PNG, 8, bytes) for the
@@ -40,7 +42,7 @@ def answer(target: str, png: bytes):
 def chunks(data: bytes, size: int) -> list[bytes]:
     """The INCR parts of `data` (each at most `size` bytes), ending with the empty part that closes the transfer."""
     size = max(1, int(size))
-    return [data[i:i + size] for i in range(0, len(data), size)] + [b""]
+    return [data[i : i + size] for i in range(0, len(data), size)] + [b""]
 
 
 def stalled(pending: dict, now: float, limit: float = STALL_S) -> list:
@@ -63,30 +65,68 @@ PropModeReplace = 0
 
 
 class _SelReq(ctypes.Structure):
-    _fields_ = [("type", ctypes.c_int), ("serial", ctypes.c_ulong), ("send_event", ctypes.c_int), ("display", ctypes.c_void_p),
-                ("owner", ctypes.c_ulong), ("requestor", ctypes.c_ulong), ("selection", ctypes.c_ulong),
-                ("target", ctypes.c_ulong), ("property", ctypes.c_ulong), ("time", ctypes.c_ulong)]
+    _fields_ = [
+        ("type", ctypes.c_int),
+        ("serial", ctypes.c_ulong),
+        ("send_event", ctypes.c_int),
+        ("display", ctypes.c_void_p),
+        ("owner", ctypes.c_ulong),
+        ("requestor", ctypes.c_ulong),
+        ("selection", ctypes.c_ulong),
+        ("target", ctypes.c_ulong),
+        ("property", ctypes.c_ulong),
+        ("time", ctypes.c_ulong),
+    ]
 
 
 class _SelEv(ctypes.Structure):
-    _fields_ = [("type", ctypes.c_int), ("serial", ctypes.c_ulong), ("send_event", ctypes.c_int), ("display", ctypes.c_void_p),
-                ("requestor", ctypes.c_ulong), ("selection", ctypes.c_ulong), ("target", ctypes.c_ulong),
-                ("property", ctypes.c_ulong), ("time", ctypes.c_ulong)]
+    _fields_ = [
+        ("type", ctypes.c_int),
+        ("serial", ctypes.c_ulong),
+        ("send_event", ctypes.c_int),
+        ("display", ctypes.c_void_p),
+        ("requestor", ctypes.c_ulong),
+        ("selection", ctypes.c_ulong),
+        ("target", ctypes.c_ulong),
+        ("property", ctypes.c_ulong),
+        ("time", ctypes.c_ulong),
+    ]
 
 
 class _SelClear(ctypes.Structure):
-    _fields_ = [("type", ctypes.c_int), ("serial", ctypes.c_ulong), ("send_event", ctypes.c_int), ("display", ctypes.c_void_p),
-                ("window", ctypes.c_ulong), ("selection", ctypes.c_ulong), ("time", ctypes.c_ulong)]
+    _fields_ = [
+        ("type", ctypes.c_int),
+        ("serial", ctypes.c_ulong),
+        ("send_event", ctypes.c_int),
+        ("display", ctypes.c_void_p),
+        ("window", ctypes.c_ulong),
+        ("selection", ctypes.c_ulong),
+        ("time", ctypes.c_ulong),
+    ]
 
 
 class _PropEv(ctypes.Structure):
-    _fields_ = [("type", ctypes.c_int), ("serial", ctypes.c_ulong), ("send_event", ctypes.c_int), ("display", ctypes.c_void_p),
-                ("window", ctypes.c_ulong), ("atom", ctypes.c_ulong), ("time", ctypes.c_ulong), ("state", ctypes.c_int)]
+    _fields_ = [
+        ("type", ctypes.c_int),
+        ("serial", ctypes.c_ulong),
+        ("send_event", ctypes.c_int),
+        ("display", ctypes.c_void_p),
+        ("window", ctypes.c_ulong),
+        ("atom", ctypes.c_ulong),
+        ("time", ctypes.c_ulong),
+        ("state", ctypes.c_int),
+    ]
 
 
 class _XEvent(ctypes.Union):
-    _fields_ = [("type", ctypes.c_int), ("req", _SelReq), ("sel", _SelEv), ("clear", _SelClear), ("prop", _PropEv),
-                ("pad", ctypes.c_long * 24)]
+    _fields_ = [
+        ("type", ctypes.c_int),
+        ("req", _SelReq),
+        ("sel", _SelEv),
+        ("clear", _SelClear),
+        ("prop", _PropEv),
+        ("pad", ctypes.c_long * 24),
+    ]
 
 
 def _xlib():
@@ -123,7 +163,7 @@ def _xlib():
 
 
 _ERR_HANDLER = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
-_ignore_errors = _ERR_HANDLER(lambda d, e: 0)        # a requestor that went away must not end the owner
+_ignore_errors = _ERR_HANDLER(lambda d, e: 0)  # a requestor that went away must not end the owner
 
 
 def serve(png: bytes, ready=lambda: None) -> int:
@@ -160,7 +200,9 @@ def serve(png: bytes, ready=lambda: None) -> int:
     x.XFlush(d)
     ready()
     size = max(4096, min(CHUNK_MAX, int(x.XMaxRequestSize(d)) * 4 - 1024))
-    pending: dict[tuple[int, int], tuple[int, list[bytes], float]] = {}   # (requestor, property) -> (type, parts left, last activity)
+    pending: dict[
+        tuple[int, int], tuple[int, list[bytes], float]
+    ] = {}  # (requestor, property) -> (type, parts left, last activity)
 
     def put(w, prop, type_atom, fmt, data):
         if fmt == 32:
@@ -174,28 +216,30 @@ def serve(png: bytes, ready=lambda: None) -> int:
     fd = x.XConnectionNumber(d)
     ev = _XEvent()
     while not over(lost_at, pending, time.monotonic()):
-        for key in stalled(pending, time.monotonic()):   # the requestor went away mid-transfer: never wait for it forever
+        for key in stalled(
+            pending, time.monotonic()
+        ):  # the requestor went away mid-transfer: never wait for it forever
             del pending[key]
             x.XSelectInput(d, key[0], 0)
         if not x.XPending(d):
             try:
-                select.select([fd], [], [], 0.5)         # wake up for the time limits even when no event comes
+                select.select([fd], [], [], 0.5)  # wake up for the time limits even when no event comes
             except (OSError, ValueError):
                 time.sleep(0.5)
             continue
         x.XNextEvent(d, ctypes.byref(ev))
         lost = lost_at is not None
         if ev.type == SelectionClear and ev.clear.selection == clip:
-            lost_at = lost_at or time.monotonic()        # another program took the clipboard: finish running transfers
+            lost_at = lost_at or time.monotonic()  # another program took the clipboard: finish running transfers
         elif ev.type == SelectionRequest:
             r = ev.req
-            prop = r.property or r.target               # an obsolete requestor sends no property: use the target
+            prop = r.property or r.target  # an obsolete requestor sends no property: use the target
             got = None if lost or r.selection != clip else answer(name_of(r.target), png)
             if got is not None:
                 type_name, fmt, data = got
                 if fmt == 32:
                     put(r.requestor, prop, atom("ATOM"), 32, [atom(n) for n in data])
-                elif len(data) > size:                   # big: announce INCR, send parts as the requestor deletes them
+                elif len(data) > size:  # big: announce INCR, send parts as the requestor deletes them
                     x.XSelectInput(d, r.requestor, PropertyChangeMask)
                     pending[(r.requestor, prop)] = (atom(type_name), chunks(data, size), time.monotonic())
                     put(r.requestor, prop, incr, 32, [len(data)])
@@ -232,6 +276,7 @@ def main() -> int:
         sys.stdout.write("ready\n")
         sys.stdout.flush()
         sys.stdout.close()
+
     return serve(png, ready)
 
 

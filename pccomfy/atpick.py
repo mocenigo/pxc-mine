@@ -8,14 +8,15 @@ the list and keeps the text.
 The pure part (at_query, entries, matches) needs no Tk and is tested on any system (tests/test_atpick.py); the list
 itself (AtPicker) is tested with a real Tk Text in the same file.
 """
+
 from __future__ import annotations
 
 from .refslots import spaced_tag
 
-PICTURE_TITLE = "Your picture in PhotoCraft"
-TIP = "Type @ in the prompt to pick from your reference images"   # Multi image edit's tip under the prompt (user 28.11.; models.MULTI_EDIT_TIP)
-MAX_QUERY = 40          # an @ further back than this is not a search any more (an e-mail address, old text)
-LEADS = "([{\"'“‘"      # an @ right after one of these starts a search too; after a letter or digit it does not (name@mail)
+PICTURE_TITLE = "canvas"  # the picture in PhotoCraft
+TIP = "Type @ in the prompt to pick from your reference images"  # Multi image edit's tip under the prompt (user 28.11.; models.MULTI_EDIT_TIP)
+MAX_QUERY = 40  # an @ further back than this is not a search any more (an e-mail address, old text)
+LEADS = "([{\"'“‘"  # an @ right after one of these starts a search too; after a letter or digit it does not (name@mail)
 
 
 def at_query(before: str) -> str | None:
@@ -25,7 +26,7 @@ def at_query(before: str) -> str | None:
     i = before.rfind("@")
     if i < 0:
         return None
-    q = before[i + 1:]
+    q = before[i + 1 :]
     if len(q) > MAX_QUERY or any(c.isspace() for c in q) or "@" in q:
         return None
     if i > 0 and not (before[i - 1].isspace() or before[i - 1] in LEADS):
@@ -39,8 +40,10 @@ def entries(slots, picture: bool = True) -> list[dict]:
     None for the picture in PhotoCraft) and number (1 = the picture). No naming rule (tag_style): no rows."""
     if slots is None or not getattr(slots, "tag_style", ""):
         return []
-    rows = [dict(tag=slots.tag(k), title=f"image {k + 2}", name=it.name or "clipboard", image=it.image, number=k + 2)
-            for k, it in enumerate(slots.active)]
+    rows = [
+        dict(tag=slots.tag(k), title=f"image {k + 2}", name=it.name or "clipboard", image=it.image, number=k + 2)
+        for k, it in enumerate(slots.active)
+    ]
     if picture:
         rows.append(dict(tag=slots.picture_tag(), title=PICTURE_TITLE, name="image 1", image=None, number=1))
     return rows
@@ -55,8 +58,11 @@ def matches(rows: list[dict], query: str) -> list[dict]:
     if q.isdigit():
         return [r for r in rows if str(r["number"]) == q]
     flat = q.replace(" ", "")
-    return [r for r in rows if any(q in s.lower() or flat in s.lower().replace(" ", "")
-                                   for s in (r["title"], r["tag"], r["name"]))]
+    return [
+        r
+        for r in rows
+        if any(q in s.lower() or flat in s.lower().replace(" ", "") for s in (r["title"], r["tag"], r["name"]))
+    ]
 
 
 def replacement(before_at: str, after: str, tag: str) -> str:
@@ -71,23 +77,28 @@ class AtPicker:
     reference tab): then typing @ opens nothing. `px(n)` scales a size for the display; `monitor(x, y)` gives the work area
     (x0, y0, x1, y1) of the monitor under a point."""
 
-    ROW_PX = 32          # height of a row (before the display scaling); the preview is a square a little smaller
-    WIDTH_PX = 260       # width of the list (before the display scaling)
-    CLOSE_ON_FOCUS_LOSS = True     # tests switch it off: other test windows take the focus on a busy machine
+    ROW_PX = 32  # height of a row (before the display scaling); the preview is a square a little smaller
+    WIDTH_PX = 260  # width of the list (before the display scaling)
+    CLOSE_ON_FOCUS_LOSS = True  # tests switch it off: other test windows take the focus on a busy machine
 
     def __init__(self, root, text, rows_fn, px=lambda n: n, monitor=None):
         self.root, self.t, self.rows_fn, self.px, self.monitor = root, text, rows_fn, px, monitor
         self.top = None
-        self.start = None        # the text index of the @
-        self.rows: list = []     # the rows shown
+        self.start = None  # the text index of the @
+        self.rows: list = []  # the rows shown
         self.sel = 0
         self._photos: list = []
         self._frames: list = []
         b = text.bind
         b("<Key>", self._on_key, add="+")
-        for seq, fn in (("<Up>", lambda e: self._move(-1)), ("<Down>", lambda e: self._move(1)),
-                        ("<Return>", lambda e: self._pick_key()), ("<KP_Enter>", lambda e: self._pick_key()),
-                        ("<Tab>", lambda e: self._pick_key()), ("<Escape>", lambda e: self._escape())):
+        for seq, fn in (
+            ("<Up>", lambda e: self._move(-1)),
+            ("<Down>", lambda e: self._move(1)),
+            ("<Return>", lambda e: self._pick_key()),
+            ("<KP_Enter>", lambda e: self._pick_key()),
+            ("<Tab>", lambda e: self._pick_key()),
+            ("<Escape>", lambda e: self._escape()),
+        ):
             b(seq, fn, add="+")
         b("<FocusOut>", lambda e: self._focus_lost(), add="+")
         b("<ButtonPress-1>", lambda e: self.close(), add="+")
@@ -101,6 +112,7 @@ class AtPicker:
         """Every key in the field: an @ may open the list, anything else changes what it shows. Tk's own Text binding puts the
         character in after this one, so the look happens when Tk is idle."""
         from .gui_common import idle
+
         if getattr(e, "char", "") == "@" or self.is_open:
             idle(self.t, self.refresh)
         return None
@@ -119,7 +131,9 @@ class AtPicker:
         start = self.t.index(f"insert-{len(q) + 1}c")
         if self.is_open and start != self.start:
             self.close()
-        if not self.is_open and q:      # the list opens only right after typing the @, not when the cursor wanders back to one
+        if (
+            not self.is_open and q
+        ):  # the list opens only right after typing the @, not when the cursor wanders back to one
             return
         rows = matches(self.rows_fn() or [], q)
         if not rows:
@@ -149,6 +163,7 @@ class AtPicker:
                     self.close()
             except Exception:
                 self.close()
+
         later(self.t, 150, check)
 
     # ---- keys ----
@@ -199,6 +214,7 @@ class AtPicker:
         from . import hostos
         from .gui_common import PANEL
         from .popmenu import BORDER
+
         if self.top is None:
             top = self.top = tk.Toplevel(self.root, **hostos.TOP_KW)
             top.withdraw()
@@ -218,6 +234,7 @@ class AtPicker:
         import tkinter as tk
         from .gui_common import FG, MUTED, PANEL, font
         from .refslots import _b64, thumbnail_png
+
         h = int(self.px(self.ROW_PX))
         s = h - int(self.px(6))
         f = tk.Frame(self.top, bg=PANEL, height=h, width=int(self.px(self.WIDTH_PX)), cursor="hand2")
@@ -226,8 +243,7 @@ class AtPicker:
         if r["image"] is not None:
             photo = tk.PhotoImage(data=_b64(thumbnail_png(r["image"], s)))
         else:
-            photo = tk.PhotoImage(width=s, height=s)      # the picture in PhotoCraft: an empty grey square in its place
-            photo.put("#6b6b6b", to=(0, 0, s, s))
+            photo = tk.PhotoImage(width=s, height=s)  # the canvas: nothing to see, only the space of a preview
         self._photos.append(photo)
         pic = tk.Label(f, image=photo, bg=PANEL, bd=0, width=s, height=s)
         pic.pack(side="left", padx=(int(self.px(6)), int(self.px(8))))
@@ -249,6 +265,7 @@ class AtPicker:
 
     def _paint(self):
         from .gui_common import ACCENT, FG, MUTED, ON_ACCENT, PANEL
+
         for i, f in enumerate(self._frames):
             hot = i == self.sel
             bg = ACCENT if hot else PANEL
@@ -271,12 +288,15 @@ class AtPicker:
             box = t.bbox(self.start) or t.bbox("insert") or (0, 0, 0, int(self.px(16)))
             x = t.winfo_rootx() + box[0]
             y = t.winfo_rooty() + box[1] + box[3] + 2
-            x0, y0, x1, y1 = (self.monitor(x, y) if self.monitor else
-                              (0, 0, self.root.winfo_screenwidth(), self.root.winfo_screenheight()))
+            x0, y0, x1, y1 = (
+                self.monitor(x, y)
+                if self.monitor
+                else (0, 0, self.root.winfo_screenwidth(), self.root.winfo_screenheight())
+            )
             if y + h > y1:
                 y = max(y0, t.winfo_rooty() + box[1] - h - 2)
             x = max(x0, min(x, x1 - w))
-            self.pos = (x, y)           # (a hidden test window reports +0+0, so the tests read this)
+            self.pos = (x, y)  # (a hidden test window reports +0+0, so the tests read this)
             top.wm_geometry(f"+{x}+{y}")
             top.deiconify()
             top.wm_attributes("-topmost", True)

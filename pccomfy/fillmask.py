@@ -17,6 +17,7 @@ crop (`region`), from the selection mask of the whole picture.
 Rules every variant keeps (tests/test_fill_mask_variants.py): the selection is fully opaque, also where it meets the
 canvas edge; a side of the crop inside the picture is 0 (except density5, which is the point of it); the fade only falls
 with the distance to the selection, so a corner fades like an edge."""
+
 from __future__ import annotations
 
 import math
@@ -26,17 +27,24 @@ from PIL import Image
 
 from . import imaging
 
-VARIANTS = {"narrow": "heute: schmaler Rand", "density5": "heute: Dichte 5 %",
-            "crop_fade": "bis zum Ausschnittrand", "wide": "breiter Rand außen (3×)"}
+VARIANTS = {
+    "narrow": "heute: schmaler Rand",
+    "density5": "heute: Dichte 5 %",
+    "crop_fade": "bis zum Ausschnittrand",
+    "wide": "breiter Rand außen (3×)",
+}
 WIDE = 3.0
 
 
 def room(size: tuple[int, int], region: imaging.Box, bbox: imaging.Box, radius: int) -> int:
     """How far the soft edge may reach: the radius, but not past a side of the crop that lies inside the picture."""
     W, H = size
-    gaps = [bbox.x - region.x if region.x > 0 else radius, bbox.y - region.y if region.y > 0 else radius,
-            region.x + region.w - (bbox.x + bbox.w) if region.x + region.w < W else radius,
-            region.y + region.h - (bbox.y + bbox.h) if region.y + region.h < H else radius]
+    gaps = [
+        bbox.x - region.x if region.x > 0 else radius,
+        bbox.y - region.y if region.y > 0 else radius,
+        region.x + region.w - (bbox.x + bbox.w) if region.x + region.w < W else radius,
+        region.y + region.h - (bbox.y + bbox.h) if region.y + region.h < H else radius,
+    ]
     return max(0, min([radius] + gaps))
 
 
@@ -52,16 +60,16 @@ def crop_fade(mask: Image.Image, radius: int, inner: tuple[bool, bool, bool, boo
     inside = a > 127
     if not inside.any():
         return m
-    if not any(inner):                       # the crop is the whole picture: nothing to fade towards
+    if not any(inner):  # the crop is the whole picture: nothing to fade towards
         return Image.new("L", (w, h), 255)
     big = 1e9
     ys, xs = np.arange(h, dtype=np.float32)[:, None], np.arange(w, dtype=np.float32)[None, :]
-    e = np.full((h, w), big, np.float32)     # distance to the nearest side that fades (0 on its last pixel row)
+    e = np.full((h, w), big, np.float32)  # distance to the nearest side that fades (0 on its last pixel row)
     for on, dist in zip(inner, (xs, ys, w - 1 - xs, h - 1 - ys)):
         if on:
             e = np.minimum(e, np.broadcast_to(dist, (h, w)))
-    d = _distance(inside)                    # distance to the selection
-    band = min(float(radius), 0.7 * float(e[inside].min()))   # a fade of 30 % of the room at least
+    d = _distance(inside)  # distance to the selection
+    band = min(float(radius), 0.7 * float(e[inside].min()))  # a fade of 30 % of the room at least
     d = np.maximum(d - band, 0.0)
     t = np.clip(e / np.maximum(d + e, 1e-6), 0.0, 1.0)
     fade = t * t * (3.0 - 2.0 * t) * 255.0
@@ -75,12 +83,21 @@ def _distance(inside: np.ndarray) -> np.ndarray:
     s = max(1, math.ceil(max(w, h) / 400))
     if s == 1:
         return imaging._outside_distance(inside, max(w, h))
-    small = np.asarray(Image.fromarray(inside.astype(np.uint8) * 255).resize((max(1, w // s), max(1, h // s)), Image.BOX)) > 127
+    small = (
+        np.asarray(
+            Image.fromarray(inside.astype(np.uint8) * 255).resize(
+                (max(1, w // s), max(1, h // s)), Image.Resampling.BOX
+            )
+        )
+        > 127
+    )
     sd = imaging._outside_distance(small, max(small.shape)) * s
-    return np.asarray(Image.fromarray(sd.astype(np.float32), "F").resize((w, h), Image.BILINEAR))
+    return np.asarray(Image.fromarray(sd.astype(np.float32), "F").resize((w, h), Image.Resampling.BILINEAR))
 
 
-def layer_mask(variant: str, mask: Image.Image, region: imaging.Box, bbox: imaging.Box, feather_pct: float) -> tuple[Image.Image, int]:
+def layer_mask(
+    variant: str, mask: Image.Image, region: imaging.Box, bbox: imaging.Box, feather_pct: float
+) -> tuple[Image.Image, int]:
     """The layer mask of `variant` (the size of `region`) and its density in percent."""
     radius = imaging.feather_radius(bbox.w, bbox.h, feather_pct)
     sel = mask.convert("L").crop(region.pil())
@@ -101,8 +118,14 @@ def effective(mask: Image.Image, density: int) -> Image.Image:
     return Image.fromarray((255.0 - density / 100.0 * (255.0 - a)).round().astype(np.uint8))
 
 
-def composite(original: Image.Image, result: Image.Image, region: imaging.Box, m: Image.Image, density: int) -> Image.Image:
+def composite(
+    original: Image.Image, result: Image.Image, region: imaging.Box, m: Image.Image, density: int
+) -> Image.Image:
     """The picture as PhotoCraft shows it: the result (the size of the crop) over the original through the mask."""
     out = original.convert("RGB").copy()
-    out.paste(result.convert("RGB").resize((region.w, region.h), Image.LANCZOS), (region.x, region.y), effective(m, density))
+    out.paste(
+        result.convert("RGB").resize((region.w, region.h), Image.Resampling.LANCZOS),
+        (region.x, region.y),
+        effective(m, density),
+    )
     return out

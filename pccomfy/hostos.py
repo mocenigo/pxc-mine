@@ -4,6 +4,7 @@ The Windows branches are the code that always ran; a Linux branch is added next 
 branch next to both (docs/plan/mac.md M1, 29.11.; untested on a real Mac). ``tests/test_platform_pins.py`` pins what each
 system gets, ``tests/test_mac_port.py`` the macOS branches.
 """
+
 from __future__ import annotations
 
 import os
@@ -23,12 +24,37 @@ TOP_KW = {} if IS_WINDOWS else {"class_": "Pccomfy"}
 GRIP_CURSOR = "size_nw_se" if IS_WINDOWS else "bottom_right_corner"
 # the diagonal resize cursors (\ and /) of the Layout window's corner handles (LB1); Windows has its own names
 DIAG_CURSORS = ("size_nw_se", "size_ne_sw") if IS_WINDOWS else ("bottom_right_corner", "bottom_left_corner")
+# macOS (G112): Tk draws the X11 names above as small black bitmaps, hardly visible on the dark canvas; Aqua Tk has
+# native resize cursors instead. The diagonal ones use private NSCursor selectors a Tk may lack, so a native crosshair
+# follows as the fallback.
+MAC_RESIZE_CURSORS = {
+    "n": ("resizeupdown",),
+    "s": ("resizeupdown",),
+    "e": ("resizeleftright",),
+    "w": ("resizeleftright",),
+    "nw": ("resizetopleft", "crosshair"),
+    "ne": ("resizetopright", "crosshair"),
+    "sw": ("resizebottomleft", "crosshair"),
+    "se": ("resizebottomright", "crosshair"),
+}
+
+
+def resize_cursors(handle: str, mac: bool | None = None) -> tuple:
+    """The cursor names to try, in order, over a box's resize handle `handle` (n, s, e, w, nw, ne, sw, se)."""
+    if IS_MAC if mac is None else mac:
+        return MAC_RESIZE_CURSORS[handle]
+    if handle in ("n", "s"):
+        return ("sb_v_double_arrow",)
+    if handle in ("e", "w"):
+        return ("sb_h_double_arrow",)
+    return (DIAG_CURSORS[0 if handle in ("nw", "se") else 1],)
 
 
 # Right-click and Cmd shortcuts (docs/plan/mac.md M2, 3.12.). Only event strings and widget calls: no Tk import here.
 # Windows and Linux bind exactly what they always bound (<Button-3>, <Control-…>). macOS: Aqua Tk 8.6 reports the right
 # button as <Button-2> (Tk 9 as <Button-3>, so both), a one-button mouse or trackpad gives Ctrl-click; a shortcut is
 # Cmd+key there, the Ctrl binding stays as well. Untested on a real Mac.
+
 
 def right_click_seqs(mac: bool | None = None) -> tuple:
     """The event sequences of a right-click on this system (`mac` overrides the check, for the tests)."""
@@ -95,17 +121,21 @@ def keep_small_above_root(root, mac: bool | None = None) -> bool:
         try:
             if not top.winfo_exists():
                 return
-            if getattr(top, "_pcc_plain", False):       # frameless(): the mask only holds when set after the window maps
+            if getattr(top, "_pcc_plain", False):  # frameless(): the mask only holds when set after the window maps
                 plain_now(top)
             elif top.wm_overrideredirect():
-                square_popup(top)                       # a list or tooltip: no rounded corners
-            if getattr(top, "_pcc_unlocked", False):    # Tk tied it to PxC again with this map: unlocked, it stays put (G53)
+                square_popup(top)  # a list or tooltip: no rounded corners
+            if getattr(
+                top, "_pcc_unlocked", False
+            ):  # Tk tied it to PxC again with this map: unlocked, it stays put (G53)
                 mac_untie(str(top.title()))
-            mac_no_shadow()             # every map: macOS turns the shadow (dark outline) on again after withdraw/deiconify
-            if getattr(top, "_pcc_hidden", False):      # frameless(): shown only now, without the title bar
+            mac_no_shadow()  # every map: macOS turns the shadow (dark outline) on again after withdraw/deiconify
+            if getattr(top, "_pcc_hidden", False):  # frameless(): shown only now, without the title bar
                 top._pcc_hidden = False
-                if not getattr(top, "_pcc_wait", False):    # a window PxC still places stays hidden (_side_visible shows it)
-                    root.after(SHOW_AFTER_MS, lambda: show(top))    # on the root (test_tk_timers): show() checks top
+                if not getattr(
+                    top, "_pcc_wait", False
+                ):  # a window PxC still places stays hidden (_side_visible shows it)
+                    root.after(SHOW_AFTER_MS, lambda: show(top))  # on the root (test_tk_timers): show() checks top
             if root.attributes("-topmost"):
                 top.attributes("-topmost", True)
                 top.lift()
@@ -121,9 +151,9 @@ def keep_small_above_root(root, mac: bool | None = None) -> bool:
         top = event.widget
         try:
             if top is root or str(top) == ".":
-                root.after(1, mac_no_shadow)         # the main window: no dark outline either
+                root.after(1, mac_no_shadow)  # the main window: no dark outline either
                 return
-            root.after(1, lambda: above(top))          # on the root (test_tk_timers): above() checks top
+            root.after(1, lambda: above(top))  # on the root (test_tk_timers): above() checks top
         except Exception:
             pass
 
@@ -139,7 +169,10 @@ def plain_now(top) -> bool:
         if not tuple(top.wm_attributes("-stylemask")):
             return False
         m = re.match(r"(\d+)x(\d+)([+-]-?\d+)([+-]-?\d+)$", str(top.geometry()))
-        natural = bool(m) and (int(m.group(1)), int(m.group(2))) == (int(top.winfo_reqwidth()), int(top.winfo_reqheight()))
+        natural = bool(m) and (int(m.group(1)), int(m.group(2))) == (
+            int(top.winfo_reqwidth()),
+            int(top.winfo_reqheight()),
+        )
         top.wm_attributes("-stylemask", ())
         if m and natural:
             # after the mask change Tk kept the height fixed (measured: 300x62 for 300x362 asked): "" lets the window
@@ -147,7 +180,7 @@ def plain_now(top) -> bool:
             top.geometry("")
             top.geometry(m.group(3) + m.group(4))
         elif m:
-            top.geometry(f"{m.group(1)}x{m.group(2)}{m.group(3)}{m.group(4)}")     # a size PxC set stays
+            top.geometry(f"{m.group(1)}x{m.group(2)}{m.group(3)}{m.group(4)}")  # a size PxC set stays
         mac_no_shadow()
         return True
     except Exception:
@@ -179,6 +212,7 @@ def mac_no_shadow() -> int:
     try:
         import ctypes
         import ctypes.util
+
         objc = ctypes.cdll.LoadLibrary(ctypes.util.find_library("objc"))
         objc.objc_getClass.restype = objc.sel_registerName.restype = ctypes.c_void_p
         objc.objc_getClass.argtypes = objc.sel_registerName.argtypes = [ctypes.c_char_p]
@@ -213,6 +247,7 @@ def mac_untie(title: str) -> int:
     try:
         import ctypes
         import ctypes.util
+
         objc = ctypes.cdll.LoadLibrary(ctypes.util.find_library("objc"))
         objc.objc_getClass.restype = objc.sel_registerName.restype = ctypes.c_void_p
         objc.objc_getClass.argtypes = objc.sel_registerName.argtypes = [ctypes.c_char_p]
@@ -252,6 +287,7 @@ def mac_work_area() -> tuple | None:
 
         class Rect(ctypes.Structure):
             _fields_ = [("x", ctypes.c_double), ("y", ctypes.c_double), ("w", ctypes.c_double), ("h", ctypes.c_double)]
+
         objc = ctypes.cdll.LoadLibrary(ctypes.util.find_library("objc"))
         objc.objc_getClass.restype = objc.sel_registerName.restype = ctypes.c_void_p
         objc.objc_getClass.argtypes = objc.sel_registerName.argtypes = [ctypes.c_char_p]
@@ -261,7 +297,7 @@ def mac_work_area() -> tuple | None:
         obj = ctypes.CFUNCTYPE(vp, vp, vp)(addr)
         rect = ctypes.CFUNCTYPE(Rect, vp, vp)(saddr)
         screens = obj(objc.objc_getClass(b"NSScreen"), sel(b"screens"))
-        first = obj(screens, sel(b"firstObject")) if screens else None      # the one with the menu bar: Tk's 0, 0
+        first = obj(screens, sel(b"firstObject")) if screens else None  # the one with the menu bar: Tk's 0, 0
         if not first:
             return None
         full, vis = rect(first, sel(b"frame")), rect(first, sel(b"visibleFrame"))
@@ -308,7 +344,7 @@ def frameless(win, mac: bool | None = None) -> str:
     if IS_MAC if mac is None else mac:
         try:
             win._pcc_plain = True
-            try:                # invisible until the mask is off (user 8.12.: Settings showed its title bar for a moment)
+            try:  # invisible until the mask is off (user 8.12.: Settings showed its title bar for a moment)
                 win.attributes("-alpha", 0.0)
                 win._pcc_hidden = True
             except Exception:
@@ -332,7 +368,7 @@ def _user_dirs_value(text: str, key: str, home: str) -> str | None:
             val = val[1:-1]
         val = val.replace("${HOME}", home).replace("$HOME", home)
         if val:
-            found = val                    # the last assignment wins, like in a shell
+            found = val  # the last assignment wins, like in a shell
     return found
 
 
@@ -353,12 +389,22 @@ def _windows_known_folder(folder_id) -> str | None:
         from ctypes import wintypes
 
         class GUID(ctypes.Structure):
-            _fields_ = [("Data1", wintypes.DWORD), ("Data2", wintypes.WORD), ("Data3", wintypes.WORD), ("Data4", ctypes.c_ubyte * 8)]
+            _fields_ = [
+                ("Data1", wintypes.DWORD),
+                ("Data2", wintypes.WORD),
+                ("Data3", wintypes.WORD),
+                ("Data4", ctypes.c_ubyte * 8),
+            ]
 
         d1, d2, d3, d4 = folder_id
         guid = GUID(d1, d2, d3, (ctypes.c_ubyte * 8)(*d4))
         shell32, ole32 = ctypes.windll.shell32, ctypes.windll.ole32
-        shell32.SHGetKnownFolderPath.argtypes = [ctypes.POINTER(GUID), wintypes.DWORD, wintypes.HANDLE, ctypes.POINTER(ctypes.c_void_p)]
+        shell32.SHGetKnownFolderPath.argtypes = [
+            ctypes.POINTER(GUID),
+            wintypes.DWORD,
+            wintypes.HANDLE,
+            ctypes.POINTER(ctypes.c_void_p),
+        ]
         shell32.SHGetKnownFolderPath.restype = ctypes.c_long
         ole32.CoTaskMemFree.argtypes = [ctypes.c_void_p]
         ptr = ctypes.c_void_p()
@@ -377,6 +423,7 @@ def _windows_known_folder(folder_id) -> str | None:
 def downloads_dir():
     """The user's Downloads folder (a pathlib.Path; never created here)."""
     from pathlib import Path
+
     home = Path.home()
     if IS_WINDOWS:
         p = _windows_downloads()
@@ -396,6 +443,7 @@ def pictures_dir():
     """The user's Pictures folder (a pathlib.Path; never created here): Windows "Bilder"/"Pictures" from the shell, Linux
     XDG_PICTURES_DIR. PhotoCraft starts there, so a new picture it saves lands there (user 26.11.)."""
     from pathlib import Path
+
     home = Path.home()
     if IS_WINDOWS:
         p = _windows_known_folder(FOLDERID_PICTURES)
@@ -415,9 +463,10 @@ def open_folder(path, popen=None) -> bool:
     """Shows a folder in the file manager: Explorer on Windows, Finder (``open``) on macOS, xdg-open elsewhere (user 28.11.,
     "Open PxC folder"). False when it could not be started."""
     import subprocess
+
     try:
         if IS_WINDOWS and popen is None:
-            os.startfile(str(path))          # noqa: S606 (a folder of PxC itself)
+            os.startfile(str(path))  # noqa: S606 (a folder of PxC itself)
         else:
             (popen or subprocess.Popen)([opener(), str(path)])
         return True

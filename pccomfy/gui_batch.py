@@ -5,6 +5,7 @@ open images", "Batch: folder…"), the dry-run dialog, the small windows in the 
 progress bar ("Batch 3 of 12 · ~4 min", "N jobs of others ahead"), and the lock of Generate and the other worker actions
 while a batch is on. The queue window itself (⋯ menu: "Queue") is gui_queuewin.py (tempo plan S1, 24.11.). The runner's
 events arrive through RunMixin._poll (_batch_event); nothing here waits for ComfyUI or PhotoCraft in the Tk thread."""
+
 from __future__ import annotations
 
 import sys
@@ -23,12 +24,12 @@ from .ui_settings import SET_STYLES
 # Multi image edit is not a batch function (user 28.11.: "multi image edit soll nicht mit batch funktionieren!")
 BATCH_WINDOW_MODES = {"refine": "Refine Image", "upscale": "Upscale", "edit": "Edit"}
 BATCH_ONLY = "Batch works with Refine Image, Upscale and Edit. Choose one of them first."
-BATCH_NO_MULTI = "Batch can't use Multi image edit. Pick Edit image first."   # user 28.11.
-BATCH_NO_BBOX = "Batch can't use Insert reference: it needs a selection in each picture. Pick another Edit tab first."   # the tab's name (user 23.11.)
+BATCH_NO_MULTI = "Batch can't use Multi image edit. Pick Edit image first."  # user 28.11.
+BATCH_NO_BBOX = "Batch can't use Insert reference: it needs a selection in each picture. Pick another Edit tab first."  # the tab's name (user 23.11.)
 BATCH_BUSY = "A batch is running. Wait for it, or click Stop all."
-AHEAD_POLL_S = 2.0           # Generate: GET /queue this often while our job waits at ComfyUI (decisions 12.11.)
-SYNC_MS = 1000               # while a batch is on: Generate's lock is checked again this often
-THUMB_PX = 320               # the dry run's picture fits in this square (before the display scaling)
+AHEAD_POLL_S = 2.0  # Generate: GET /queue this often while our job waits at ComfyUI (decisions 12.11.)
+SYNC_MS = 1000  # while a batch is on: Generate's lock is checked again this often
+THUMB_PX = 320  # the dry run's picture fits in this square (before the display scaling)
 
 # the lock in the header of the windows one keeps open for longer (user 9.12.): locked (the start) the window moves with
 # PxC as before; unlocked it stays where you put it, and PxC keeps that per window, its place too (state "unlocked_windows")
@@ -102,10 +103,12 @@ class BatchMixin:
                 if not own:
                     self._show_stop_all(False)
                     self._go_stop(False)
-            widgets = (self.w_variants,) if getattr(self, "_go_stopping", False) else (self.b_go, self.w_variants)   # "Stop" stays usable
+            widgets = (
+                (self.w_variants,) if getattr(self, "_go_stopping", False) else (self.b_go, self.w_variants)
+            )  # "Stop" stays usable
             if getattr(self, "_go_queueing", False):
-                widgets = ()            # "Add to queue" and ×n stay usable (docs/archiv/generate-queue.md) ...
-                locked = self._queue_row_kind() == "locked"     # ... or grey for Fill, Remove, Expand (user 23.11.)
+                widgets = ()  # "Add to queue" and ×n stay usable (docs/archiv/generate-queue.md) ...
+                locked = self._queue_row_kind() == "locked"  # ... or grey for Fill, Remove, Expand (user 23.11.)
                 for w in (self.b_go, self.w_variants):
                     if str(w.cget("state")) != ("disabled" if locked else "normal"):
                         w.configure(state="disabled" if locked else "normal")
@@ -115,8 +118,8 @@ class BatchMixin:
             elif not getattr(self, "_running", False) and not (self.worker and self.worker.is_alive()):
                 for w in widgets:
                     w.configure(state="normal")
-            self._sync_history_buttons()        # Undo and Redo follow their own rule (gui_run.py, 18.11.)
-            self._sync_stop_all()               # "Stop all" as soon as something of the window waits (A2, 1.12.)
+            self._sync_history_buttons()  # Undo and Redo follow their own rule (gui_run.py, 18.11.)
+            self._sync_stop_all()  # "Stop all" as soon as something of the window waits (A2, 1.12.)
         except (tk.TclError, AttributeError):
             return
         if busy:
@@ -148,8 +151,11 @@ class BatchMixin:
             return False
         keep = False
         try:
-            keep = (runner.running_job is not None and not (self.worker and self.worker.is_alive())
-                    and not getattr(self, "_describing", False))
+            keep = (
+                runner.running_job is not None
+                and not (self.worker and self.worker.is_alive())
+                and not getattr(self, "_describing", False)
+            )
             runner.shutdown()
         except Exception:
             pass
@@ -164,8 +170,11 @@ class BatchMixin:
         out = []
         try:
             for b in runner.batches():
-                if (b.get("id") in getattr(self, "_batch_mine", set()) and b.get("state") not in ("done", "cancelled")
-                        and self._batch_kind(b.get("id")) == jobqueue.K_GENERATE):
+                if (
+                    b.get("id") in getattr(self, "_batch_mine", set())
+                    and b.get("state") not in (jobqueue.B_DONE, jobqueue.B_CANCELLED)
+                    and self._batch_kind(b.get("id")) == jobqueue.K_GENERATE
+                ):
                     out.append(str(b["id"]))
         except Exception:
             return []
@@ -184,8 +193,11 @@ class BatchMixin:
         keep = False
         try:
             job = runner.running_job if runner is not None else None
-            keep = bool(job) and job.get("batch_id") not in set(self._own_generate_batches()) and not (
-                self.worker and self.worker.is_alive())
+            keep = (
+                bool(job)
+                and job.get("batch_id") not in set(self._own_generate_batches())
+                and not (self.worker and self.worker.is_alive())
+            )
         except Exception:
             pass
         for bid in self._own_generate_batches():
@@ -193,10 +205,14 @@ class BatchMixin:
                 runner.cancel_batch(bid)
             except Exception:
                 pass
-        try:        # the direct run stays in the list as Cancelled too (window test 26.11.: "Both as Cancelled")
+        try:  # the direct run stays in the list as Cancelled too (window test 26.11.: "Both as Cancelled")
             if self.worker and self.worker.is_alive() and getattr(self, "_run_t0", None) and runner is not None:
-                runner.note_ended(self._run_mode(), str(getattr(self, "_run_fn", "") or ""),
-                                  str(getattr(self, "_run_doc", "") or ""), self._run_t0)
+                runner.note_ended(
+                    self._run_mode(),
+                    str(getattr(self, "_run_fn", "") or ""),
+                    str(getattr(self, "_run_doc", "") or ""),
+                    self._run_t0,
+                )
                 self._run_t0 = None
         except Exception:
             pass
@@ -210,14 +226,14 @@ class BatchMixin:
     # ---------- the events (RunMixin._poll) ----------
 
     def _batch_event(self, kind: str, data):
-        if kind == "batch-ui":           # a step of this mixin's own threads, run in the Tk thread
+        if kind == "batch-ui":  # a step of this mixin's own threads, run in the Tk thread
             data()
             return
         if kind == "gen-ahead":
             self._ahead_n = int(data or 0)
             self._refresh_bar_text()
             return
-        if kind == "batch-placed":           # a queued Generate's result layer: Undo hides it next
+        if kind == "batch-placed":  # a queued Generate's result layer: Undo hides it next
             if data.get("batch") in getattr(self, "_batch_mine", set()):
                 self._undo_push_layers(data)
         elif kind == "queue-job":
@@ -233,7 +249,7 @@ class BatchMixin:
                 self._refresh_bar_text()
         elif kind == "batch-dry":
             self._batch_dry_dialog(data)
-        elif kind == "batch-dry-over":          # resumed in the queue: the dry run is confirmed, its window has nothing to ask
+        elif kind == "batch-dry-over":  # resumed in the queue: the dry run is confirmed, its window has nothing to ask
             if data.get("batch") == getattr(self, "_dry_batch", None):
                 self._dry_close()
         elif kind == "batch-done":
@@ -259,14 +275,18 @@ class BatchMixin:
             self._rescue_ids.discard(job["id"])
             self._rescued = getattr(self, "_rescued", 0) + 1
             self._status(f"Picked up {plural(self._rescued, 'batch result')} that finished while PxC was closed.")
-        if job.get("status") in (jobqueue.DONE, jobqueue.ERROR, jobqueue.CANCELLED) and not getattr(self, "_running", False):
-            self._hide_preview()            # a queued run is over (done or cancelled): its live preview goes (user 25.11.)
+        if job.get("status") in (jobqueue.DONE, jobqueue.ERROR, jobqueue.CANCELLED) and not getattr(
+            self, "_running", False
+        ):
+            self._hide_preview()  # a queued run is over (done or cancelled): its live preview goes (user 25.11.)
         if job.get("status") == jobqueue.DONE and job.get("batch_id") in getattr(self, "_batch_mine", set()):
-            self._queued_done(job)          # a queued Generate: its run goes into the history (the clock)
+            self._queued_done(job)  # a queued Generate: its run goes into the history (the clock)
         if job.get("status") == jobqueue.RUNNING and job.get("batch_id") in getattr(self, "_batch_mine", set()):
-            if job.get("batch_id") != getattr(self, "_batch_shown", None) or job.get("id") != getattr(self, "_batch_job", None):
+            if job.get("batch_id") != getattr(self, "_batch_shown", None) or job.get("id") != getattr(
+                self, "_batch_job", None
+            ):
                 self._batch_shown, self._batch_job, self._ahead_n = job["batch_id"], job["id"], 0
-                try:            # the bar names the model the job was queued with
+                try:  # the bar names the model the job was queued with
                     self._queue_label = str((self.runner.batch(job["batch_id"]) or {}).get("model") or "") or None
                 except Exception:
                     self._queue_label = None
@@ -281,14 +301,18 @@ class BatchMixin:
         counts = (b.get("progress") or {}).get("counts") or {}
         done, failed = int(counts.get(jobqueue.DONE, 0)), int(counts.get(jobqueue.ERROR, 0))
         total = int((b.get("progress") or {}).get("total") or b.get("total") or 0)
-        if b.get("kind") == jobqueue.K_GENERATE:     # a queued Generate (docs/archiv/generate-queue.md)
+        if b.get("kind") == jobqueue.K_GENERATE:  # a queued Generate (docs/archiv/generate-queue.md)
             label = str(b.get("label") or "queued run")
             if b.get("state") == jobqueue.B_CANCELLED:
                 self._reset_progress()
                 self._status(f"Cancelled: {label}" + (f" ({done} of {total} done)." if total > 1 else "."))
             else:
-                self._reset_progress(done=True, text=f"Done · {label}" + (f" · {done} of {total}" if total > 1 else "")
-                                     + (f" · {failed} failed" if failed else ""))
+                self._reset_progress(
+                    done=True,
+                    text=f"Done · {label}"
+                    + (f" · {done} of {total}" if total > 1 else "")
+                    + (f" · {failed} failed" if failed else ""),
+                )
                 if not failed:
                     self._status("")
             return
@@ -296,7 +320,9 @@ class BatchMixin:
             self._reset_progress()
             self._status(f"Batch cancelled ({done} of {total} done).")
         else:
-            self._reset_progress(done=True, text=f"Done · batch: {done} of {total} done" + (f" · {failed} failed" if failed else ""))
+            self._reset_progress(
+                done=True, text=f"Done · batch: {done} of {total} done" + (f" · {failed} failed" if failed else "")
+            )
             if not failed:
                 self._status("")
 
@@ -352,7 +378,7 @@ class BatchMixin:
                 mine = next((e for e in entries if e.get("prompt_id") == pid), None)
                 n = 0
                 if mine is None or mine.get("running"):
-                    started.add(pid)            # it runs (or is over): no more asking for this job
+                    started.add(pid)  # it runs (or is over): no more asking for this job
                 else:
                     n = comfy.jobs_ahead(pid, entries)
                 if n != last:
@@ -360,6 +386,7 @@ class BatchMixin:
                     self.events.put(("gen-ahead", n))
             if last:
                 self.events.put(("gen-ahead", 0))
+
         self._ahead_thread = threading.Thread(target=work, daemon=True, name="pcc-ahead")
         self._ahead_thread.start()
 
@@ -382,18 +409,22 @@ class BatchMixin:
         window (G19, user 3.12.); not in the close question."""
         win = tk.Toplevel(self.root, **hostos.TOP_KW)
         if at in ("menu", "beside"):
-            win.withdraw()          # its height is known only once it is filled: no flash at a wrong place
+            win.withdraw()  # its height is known only once it is filled: no flash at a wrong place
         win.title(title)
-        hostos.frameless(win)       # macOS: a normal window without title bar (8.12.)
-        win.configure(bg=BG, highlightthickness=1, highlightbackground=WINDOW_BORDER, highlightcolor=WINDOW_BORDER)     # no black frame while active (G56)
+        hostos.frameless(win)  # macOS: a normal window without title bar (8.12.)
+        win.configure(
+            bg=BG, highlightthickness=1, highlightbackground=WINDOW_BORDER, highlightcolor=WINDOW_BORDER
+        )  # no black frame while active (G56)
         try:
-            stay_above(win, self.root, on_map=self._small_mapped)      # owned, not transient: it can become the active window (1.12.)
+            stay_above(
+                win, self.root, on_map=self._small_mapped
+            )  # owned, not transient: it can become the active window (1.12.)
         except tk.TclError:
             pass
         bar = ttk.Frame(win)
         bar.pack(fill="x", side="top", pady=(self._px(4), 0))
         head = ttk.Label(bar, text=title, foreground="#ffffff", font=font(12))
-        head.pack(side="left", padx=(12, 0))
+        head.pack(side="left", padx=(12, self._px(16)))  # room before the ✕ in a narrow window (G125)
         x = ttk.Button(bar, text="✕", style="Link.TButton", width=2, command=on_close)
         x.pack(side="right", padx=(0, 6))
         drag = {}
@@ -403,9 +434,10 @@ class BatchMixin:
 
         def move(e):
             if "pos" in drag:
-                win._pcc_moved = True       # moved by hand: _place_at_menu no longer keeps its bottom edge in place
+                win._pcc_moved = True  # moved by hand: _place_at_menu no longer keeps its bottom edge in place
                 win.geometry(f"+{e.x_root - drag['pos'][0]}+{e.y_root - drag['pos'][1]}")
                 self._small_lock_remember(win)
+
         for w in (bar, head):
             w.bind("<ButtonPress-1>", start)
             w.bind("<B1-Motion>", move)
@@ -413,12 +445,12 @@ class BatchMixin:
         body.pack(fill="both", expand=True, padx=14, pady=(6, 12))
         win.protocol("WM_DELETE_WINDOW", on_close)
         win.bind("<Escape>", lambda e: on_close())
-        focus_on_click(win)           # Escape works after a click into another window and back, as in the settings (user 25.11.)
+        focus_on_click(win)  # Escape works after a click into another window and back, as in the settings (user 25.11.)
         self._small_click_front(win)
         if keys and hasattr(self, "_bind_letter_keys"):
             self._bind_letter_keys(win)
         try:
-            if at == "settings":     # like open_settings: beside the plugin window, top edges level
+            if at == "settings":  # like open_settings: beside the plugin window, top edges level
                 win.geometry(f"+{self.root.winfo_rootx() + self.root.winfo_width() + 8}+{self.root.winfo_rooty()}")
             elif at not in ("menu", "beside"):
                 win.geometry(f"+{self.root.winfo_rootx() + self._px(30)}+{self.root.winfo_rooty() + self._px(80)}")
@@ -426,19 +458,22 @@ class BatchMixin:
             pass
         if at not in ("menu", "beside"):
             idle(win, self._raise_small, win)
-        if at == "settings":         # once it is built and has its size: on the left when the right has no room (F6)
+        if at == "settings":  # once it is built and has its size: on the left when the right has no room (F6)
             # invisible until then: it showed right of PxC for a moment and then jumped left (window test 2.12., G5)
             try:
                 win.attributes("-alpha", 0.0)
-                win._pcc_wait = True            # macOS: hostos.keep_small_above_root leaves it hidden until it is placed
+                win._pcc_wait = True  # macOS: hostos.keep_small_above_root leaves it hidden until it is placed
             except tk.TclError:
                 pass
             idle(win, self._place_side, win)
-            later(win, 700, self._side_visible, win)      # in any case visible after a moment
+            later(win, 700, self._side_visible, win)  # in any case visible after a moment
         win._pcc_close = x
-        win._pcc_bar, win._pcc_head, win._pcc_body = bar, head, body      # the Layout window adds its minimise button here
+        win._pcc_bar, win._pcc_head, win._pcc_body = bar, head, body  # the Layout window adds its minimise button here
         try:
-            win._pcc_anchor = (self.root.winfo_x(), self.root.winfo_y())     # moves with the plugin window like the queue (user 29.11.)
+            win._pcc_anchor = (
+                self.root.winfo_x(),
+                self.root.winfo_y(),
+            )  # moves with the plugin window like the queue (user 29.11.)
         except (tk.TclError, AttributeError, TypeError):
             win._pcc_anchor = None
         if not getattr(self, "_small_follow_bound", False) and hasattr(self.root, "bind"):
@@ -452,9 +487,11 @@ class BatchMixin:
         minimise button). Prompt Templates puts its title there (G55, user 9.12.: "Überall Queue-Höhe")."""
         parts = []
         try:
-            parts = [ttk.Label(self.root, text="Queue", font=font(12)),
-                     ttk.Button(self.root, text="✕", style="Link.TButton", width=2),
-                     ttk.Button(self.root, image=self._icon("minimize", px=SUB_MIN_ICON_PX), style="Link.TButton")]
+            parts = [
+                ttk.Label(self.root, text="Queue", font=font(12)),
+                ttk.Button(self.root, text="✕", style="Link.TButton", width=2),
+                ttk.Button(self.root, **self._icon_opts("minimize", px=SUB_MIN_ICON_PX)),
+            ]
             bar_h = max(int(p.winfo_reqheight()) for p in parts)
         except (tk.TclError, AttributeError, TypeError, ValueError):
             bar_h = self._px(24)
@@ -476,10 +513,12 @@ class BatchMixin:
             now = (self.root.winfo_x(), self.root.winfo_y())
         except (tk.TclError, AttributeError):
             return
-        if min(now) < -10000:          # a minimised window reports -32000
+        if min(now) < -10000:  # a minimised window reports -32000
             return
         for win in self._small_windows():
-            if win is getattr(self, "_queue_win", None) or not hasattr(win, "_pcc_anchor"):     # only windows of _small_window
+            if win is getattr(self, "_queue_win", None) or not hasattr(
+                win, "_pcc_anchor"
+            ):  # only windows of _small_window
                 continue
             was = getattr(win, "_pcc_anchor", None)
             win._pcc_anchor = now
@@ -499,7 +538,7 @@ class BatchMixin:
         bar, head = getattr(win, "_pcc_bar", None), getattr(win, "_pcc_head", None)
         if bar is None:
             return None, None
-        btn = ttk.Button(bar, image=self._icon("minimize", px=SUB_MIN_ICON_PX), style="Link.TButton", command=toggle)
+        btn = ttk.Button(bar, **self._icon_opts("minimize", px=SUB_MIN_ICON_PX), command=toggle)
         btn.pack(side="right")
         for w in (bar, head):
             w.bind("<Double-Button-1>", lambda e: toggle(), add="+")
@@ -533,7 +572,7 @@ class BatchMixin:
             return
         open_ = bool(getattr(win, "_pcc_unlocked", False))
         try:
-            btn.configure(image=self._icon("lock-open" if open_ else "lock", px=LOCK_ICON_PX))
+            btn.configure(**self._icon_opts("lock-open" if open_ else "lock", px=LOCK_ICON_PX))
         except tk.TclError:
             return
         win._pcc_lock_tip.text = UNLOCK_TIP if open_ else LOCK_TIP
@@ -548,17 +587,17 @@ class BatchMixin:
         win._pcc_unlocked = not getattr(win, "_pcc_unlocked", False)
         if win._pcc_unlocked:
             d[key] = [int(win.winfo_x()), int(win.winfo_y())]
-            win._pcc_moved = True        # no more placing beside PxC (_place_side, _side_keep)
+            win._pcc_moved = True  # no more placing beside PxC (_place_side, _side_keep)
         else:
             d.pop(key, None)
             now = self._root_xy() if hasattr(self, "_root_xy") else None
-            win._pcc_anchor = now        # _small_follow moves it by PxC's moves from here
+            win._pcc_anchor = now  # _small_follow moves it by PxC's moves from here
             if key == "queue":
                 self._q_anchor = now
             elif key == "settings":
                 self._set_anchor = now
         self.state["unlocked_windows"] = d
-        if hostos.IS_MAC:           # macOS moves a child window with PxC by itself (G53): free it, or tie it again
+        if hostos.IS_MAC:  # macOS moves a child window with PxC by itself (G53): free it, or tie it again
             if win._pcc_unlocked:
                 hostos.mac_untie(str(win.title()))
             else:
@@ -618,7 +657,7 @@ class BatchMixin:
             return
         try:
             if btn is not None:
-                btn.configure(image=self._icon("chevron-down" if mini else "minimize", px=SUB_MIN_ICON_PX))
+                btn.configure(**self._icon_opts("chevron-down" if mini else "minimize", px=SUB_MIN_ICON_PX))
             if tt is not None:
                 tt.text = tips[1] if mini else tips[0]
             if mini:
@@ -646,7 +685,7 @@ class BatchMixin:
         self._note_front(win)
         try:
             win.lift()
-            win.focus_force()       # a window without a title bar gets no keyboard focus by itself: Escape did nothing (user 13.11.)
+            win.focus_force()  # a window without a title bar gets no keyboard focus by itself: Escape did nothing (user 13.11.)
         except tk.TclError:
             return
         if not self._stack_small() and winlink.available() and tries > 1:
@@ -670,7 +709,7 @@ class BatchMixin:
             wins.append(sw)
         known = [w for w in getattr(self, "_z_order", []) if w in wins]
         self._z_order = known
-        order = list(reversed([w for w in wins if w not in known] + known))     # windows never noted go to the back
+        order = list(reversed([w for w in wins if w not in known] + known))  # windows never noted go to the back
         ask = getattr(self, "_close_dlg", None)
         if ask in order:
             order.remove(ask)
@@ -702,21 +741,47 @@ class BatchMixin:
 
     def _small_click_front(self, win) -> None:
         """A click into a small window makes it the front one; the close question stays on top of it."""
+
         def clicked(e=None):
             if getattr(self, "_z_order", [None])[-1:] != [win]:
                 self._note_front(win)
             if self._alive(getattr(self, "_close_dlg", None)) and win is not self._close_dlg:
-                idle(win, self._stack_small)        # after Windows has activated the clicked window
-                later(win, 150, self._stack_small)  # and once more: Windows may activate it after Tk's idle (G16 ✗ 3.12., user 7.12.: A)
+                idle(win, self._stack_small)  # after Windows has activated the clicked window
+                later(
+                    win, 150, self._stack_small
+                )  # and once more: Windows may activate it after Tk's idle (G16 ✗ 3.12., user 7.12.: A)
+
         try:
             win.bind("<ButtonPress>", clicked, add="+")
-            win.bind("<FocusIn>", lambda e: clicked() if e.widget is win else None, add="+")    # reached by Alt+Tab or a key too
+            win.bind(
+                "<FocusIn>", lambda e: clicked() if e.widget is win else None, add="+"
+            )  # reached by Alt+Tab or a key too
         except (tk.TclError, AttributeError):
             pass
 
     def _small_windows(self) -> list:
         """The small windows open now (batch, dry run, queue), for the order in front of the plugin."""
-        return [w for w in (getattr(self, n, None) for n in ("_dry_dlg", "_batch_dlg", "_queue_win", "_tip_win", "_pick_win", "_layout_win", "_color_win", "_close_dlg", "_choice_win", "_load_win", "_cp_del_win")) if self._alive(w)]
+        return [
+            w
+            for w in (
+                getattr(self, n, None)
+                for n in (
+                    "_dry_dlg",
+                    "_batch_dlg",
+                    "_queue_win",
+                    "_tip_win",
+                    "_pick_win",
+                    "_layout_win",
+                    "_color_win",
+                    "_close_dlg",
+                    "_choice_win",
+                    "_load_win",
+                    "_cp_del_win",
+                    "_cp_win",
+                )
+            )
+            if self._alive(w)
+        ]
 
     # the small windows that stay on screen when PhotoCraft is minimised (G9, user 2.12.: "jedes fenster wird einzeln
     # minimiert", choice "Bleiben stehen"): the queue, the Layout window (usable on its own) and Cut out; each has its own
@@ -777,15 +842,18 @@ class BatchMixin:
         for w in wins:
             try:
                 if self._alive(w):
-                    w.deiconify()       # stay_above owns it again on its <Map>
+                    w.deiconify()  # stay_above owns it again on its <Map>
             except tk.TclError:
                 pass
 
     def _small_back_after_menu(self):
         """After a PhotoCraft menu closed: the small windows come back with the plugin window (its <Map> normally does it)."""
         try:
-            if (getattr(self, "_small_hidden", None) and not getattr(self, "_menu_state", {}).get("hidden")
-                    and self.root.winfo_ismapped()):
+            if (
+                getattr(self, "_small_hidden", None)
+                and not getattr(self, "_menu_state", {}).get("hidden")
+                and self.root.winfo_ismapped()
+            ):
                 self._show_small_with_root()
         except tk.TclError:
             pass
@@ -795,6 +863,7 @@ class BatchMixin:
         window, its bottom edge on the plugin window's bottom edge (the first try aligned it with the button itself: it touched the
         plugin and ended a few pixels higher). It keeps that bottom edge when its content grows (Choose folder…), until it is moved
         by hand. Shows the window that _small_window(at="menu") kept hidden."""
+
         def place(h=None):
             if getattr(win, "_pcc_moved", False):
                 return
@@ -807,6 +876,7 @@ class BatchMixin:
                 win.geometry(f"+{x}+{max(0, y)}")
             except (tk.TclError, TypeError):
                 pass
+
         try:
             win.update_idletasks()
         except tk.TclError:
@@ -823,6 +893,7 @@ class BatchMixin:
                     # X11 ignores a move of this window without title bar asked for inside its own <Configure>: it grew
                     # downward (Mint laptop 19.11.); asked a moment later it moves
                     idle(win, place, e.height)
+
         win.bind("<Configure>", grew, add="+")
         try:
             win.deiconify()
@@ -841,7 +912,12 @@ class BatchMixin:
         except Exception:
             area = None
         if not area:
-            area = (r.winfo_vrootx(), r.winfo_vrooty(), r.winfo_vrootx() + r.winfo_vrootwidth(), r.winfo_vrooty() + r.winfo_vrootheight())
+            area = (
+                r.winfo_vrootx(),
+                r.winfo_vrooty(),
+                r.winfo_vrootx() + r.winfo_vrootwidth(),
+                r.winfo_vrooty() + r.winfo_vrootheight(),
+            )
         x0, y0, x1, y1 = area
         top = max(y0, min(ry, y1 - h))
         left = max(x0, min(rx, x1 - w))
@@ -915,11 +991,11 @@ class BatchMixin:
 
     def _side_visible(self, win):
         try:
-            win._pcc_wait = False               # macOS: placed; hostos shows it once its title bar is off
+            win._pcc_wait = False  # macOS: placed; hostos shows it once its title bar is off
             if getattr(win, "_pcc_hidden", False):
                 return
             if getattr(win, "_pcc_plain", False) and win.wm_attributes("-stylemask"):
-                return      # macOS: the bar is still on (hostos shows it after taking it off)
+                return  # macOS: the bar is still on (hostos shows it after taking it off)
             if self._alive(win) and float(win.attributes("-alpha")) < 1.0:
                 win.attributes("-alpha", 1.0)
         except (tk.TclError, TypeError, ValueError):
@@ -982,8 +1058,10 @@ class BatchMixin:
             return refusal
         m = self._model()
         if self.v_model.get() and self.v_workflow.get() == BUILTIN:
-            return (f"The workflow of {m.label if m else 'this model'} was not found. Check the workflows folder, "
-                    "or choose the model again.")
+            return (
+                f"The workflow of {m.label if m else 'this model'} was not found. Check the workflows folder, "
+                "or choose the model again."
+            )
         lines = self._preflight()
         if lines:
             return inventory.short_message(lines, m.label if m else "")
@@ -996,7 +1074,9 @@ class BatchMixin:
         """The settings of the batch: the request Generate would send now (RunMixin._request plus what generate() adds:
         the layer name and the running number). Returns (request, the new run counters for the state)."""
         req = self._request()
-        req.autosave = None       # a batch saves its files itself (savefile.save_batch_result): no second file of each picture
+        req.autosave = (
+            None  # a batch saves its files itself (savefile.save_batch_result): no second file of each picture
+        )
         req.preset = self._layer_prefix()
         runs = dict(self.state.get("runs", {}))
         if req.preset:
@@ -1014,7 +1094,9 @@ class BatchMixin:
         self._batch_dlg, self._batch_source, self._batch_body = win, source, body
         self._batch_folder_sel = None
         self.b_batch_start = None
-        if not getattr(self, "_batch_traced", False):           # the open window follows the function and the model (user 13.11.)
+        if not getattr(
+            self, "_batch_traced", False
+        ):  # the open window follows the function and the model (user 13.11.)
             for var in (self.v_mode, self.v_model):
                 var.trace_add("write", lambda *a: self._batch_follow_soon())
             self._batch_traced = True
@@ -1033,9 +1115,11 @@ class BatchMixin:
         win, body = getattr(self, "_batch_dlg", None), getattr(self, "_batch_body", None)
         if not self._alive(win) or body is None:
             return
-        keep = {"folder": self._batch_folder_sel,
-                "dry": self.v_batch_dry.get() if getattr(self, "v_batch_dry", None) is not None else None,
-                "save": self.v_batch_save.get() if getattr(self, "v_batch_save", None) is not None else None}
+        keep = {
+            "folder": self._batch_folder_sel,
+            "dry": self.v_batch_dry.get() if getattr(self, "v_batch_dry", None) is not None else None,
+            "save": self.v_batch_save.get() if getattr(self, "v_batch_save", None) is not None else None,
+        }
         for w in body.winfo_children():
             w.destroy()
         self.b_batch_start = None
@@ -1056,13 +1140,14 @@ class BatchMixin:
         head = ttk.Frame(body)
         head.pack(anchor="w")
         self.lbl_batch_warn = None
-        if refusal:                 # the red "!" of the status line in front of the function (user 13.11.)
+        if refusal:  # the red "!" of the status line in front of the function (user 13.11.)
             px = self._px(ERR_BADGE_PX)
             self._batch_warn_img = icons.photo(self.root, "", "", px, image=icons.error_badge(px))
             self.lbl_batch_warn = ttk.Label(head, image=self._batch_warn_img, anchor="center")
             self.lbl_batch_warn.pack(side="left", padx=(0, 6))
-        self.lbl_batch_fn = ttk.Label(head, text=f"{self._batch_function()} · {m.label if m else 'no model'}",
-                                      style=SET_STYLES["head"])
+        self.lbl_batch_fn = ttk.Label(
+            head, text=f"{self._batch_function()} · {m.label if m else 'no model'}", style=SET_STYLES["head"]
+        )
         self.lbl_batch_fn.pack(side="left")
         wrap = self._px(340)
         if refusal:
@@ -1076,32 +1161,44 @@ class BatchMixin:
         if source == jobqueue.SOURCE_FOLDER:
             row = ttk.Frame(body)
             row.pack(fill="x", pady=(8, 0))
-            self.b_batch_folder = ttk.Button(row, text="Choose folder…", style="SetSmall.TButton", command=self._batch_pick_folder)
+            self.b_batch_folder = ttk.Button(
+                row, text="Choose folder…", style="SetSmall.TButton", command=self._batch_pick_folder
+            )
             self.b_batch_folder.pack(side="left")
             self.lbl_batch_count = ttk.Label(row, text="", style="SetText.TLabel")
             self.lbl_batch_count.pack(side="left", padx=(8, 0))
-            Tooltip(self.lbl_batch_count, "Skipped: files that are no PNG, JPG or WebP picture, and results of an earlier batch "
-                                          "(_upscaled, _refined, _edited).")
-            self.lbl_batch_src = ttk.Label(body, text="No folder chosen.", style=SET_STYLES["muted"], wraplength=wrap, justify="left")
+            Tooltip(
+                self.lbl_batch_count,
+                "Skipped: files that are no PNG, JPG or WebP picture, and results of an earlier batch "
+                "(_upscaled, _refined, _edited).",
+            )
+            self.lbl_batch_src = ttk.Label(
+                body, text="No folder chosen.", style=SET_STYLES["muted"], wraplength=wrap, justify="left"
+            )
             self.lbl_batch_src.pack(anchor="w", pady=(4, 0))
         else:
             self.lbl_batch_src = ttk.Label(body, text="Open images: counting…", style="SetText.TLabel")
             self.lbl_batch_src.pack(anchor="w", pady=(8, 0))
             self._batch_count_open()
-        self.v_batch_dry = tk.BooleanVar(value=False)      # off at the start (user 13.11.)
-        cb = self.cb_batch_dry = ttk.Checkbutton(body, text="Dry run on the first picture", variable=self.v_batch_dry,
-                                                 style="SetText.TCheckbutton")
+        self.v_batch_dry = tk.BooleanVar(value=False)  # off at the start (user 13.11.)
+        cb = self.cb_batch_dry = ttk.Checkbutton(
+            body, text="Dry run on the first picture", variable=self.v_batch_dry, style="SetText.TCheckbutton"
+        )
         cb.pack(anchor="w", pady=(10, 0))
         Tooltip(cb, "The first picture runs alone. You see its result and then start the rest, or cancel.")
         self.v_batch_save = tk.BooleanVar(value=False)
         self.cb_batch_save = None
         folder = savefile.load_settings().folder
         if source == jobqueue.SOURCE_OPEN:
-            cb = self.cb_batch_save = ttk.Checkbutton(body, text="Also save to the save folder", variable=self.v_batch_save,
-                                                      style="SetText.TCheckbutton")
+            cb = self.cb_batch_save = ttk.Checkbutton(
+                body, text="Also save to the save folder", variable=self.v_batch_save, style="SetText.TCheckbutton"
+            )
             cb.pack(anchor="w", pady=(4, 0))
-            Tooltip(cb, f"Each result also goes into the save folder ({folder}), named like the picture with "
-                        "_upscaled, _refined or _edited at the end.")
+            Tooltip(
+                cb,
+                f"Each result also goes into the save folder ({folder}), named like the picture with "
+                "_upscaled, _refined or _edited at the end.",
+            )
             out = "Results appear as a new layer in each open picture (Upscale: as a new document)."
         else:
             out = f"Results: files in {folder}, named like the picture with _upscaled, _refined or _edited."
@@ -1150,13 +1247,14 @@ class BatchMixin:
             except Exception:
                 n = None
             self.events.put(("batch-ui", lambda: self._batch_show_open(n)))
+
         threading.Thread(target=work, daemon=True, name="pcc-batch-count").start()
 
     def _batch_show_open(self, n):
         if not self._alive(getattr(self, "_batch_dlg", None)) or self._batch_source != jobqueue.SOURCE_OPEN:
             return
         lbl = getattr(self, "lbl_batch_src", None)
-        if not self._alive(lbl) or self.b_batch_start is None:      # filled anew meanwhile (another function chosen)
+        if not self._alive(lbl) or self.b_batch_start is None:  # filled anew meanwhile (another function chosen)
             return
         if n is None:
             lbl.configure(text="Open images: PhotoCraft did not answer.")
@@ -1168,7 +1266,10 @@ class BatchMixin:
 
     def _batch_pick_folder(self):
         from tkinter import filedialog
-        start = self._batch_folder_sel or getattr(self, "_batch_last_folder", None) or str(savefile.load_settings().folder)
+
+        start = (
+            self._batch_folder_sel or getattr(self, "_batch_last_folder", None) or str(savefile.load_settings().folder)
+        )
         chosen = self._dialog(filedialog.askdirectory, title="Folder with pictures for the batch", initialdir=start)
         if chosen:
             self._batch_set_folder(chosen)
@@ -1197,10 +1298,13 @@ class BatchMixin:
         except (tk.TclError, ValueError) as e:
             self._batch_error(f"Invalid value: {e}")
             return
-        spec = jobqueue.BatchSpec(request=req, source=source,
-                                  folder=self._batch_folder_sel if source == jobqueue.SOURCE_FOLDER else None,
-                                  dry_run=bool(self.v_batch_dry.get()),
-                                  also_save_file=bool(self.v_batch_save.get()) if source == jobqueue.SOURCE_OPEN else False)
+        spec = jobqueue.BatchSpec(
+            request=req,
+            source=source,
+            folder=self._batch_folder_sel if source == jobqueue.SOURCE_FOLDER else None,
+            dry_run=bool(self.v_batch_dry.get()),
+            also_save_file=bool(self.v_batch_save.get()) if source == jobqueue.SOURCE_OPEN else False,
+        )
         try:
             bid = self.runner.start_batch(spec)
         except (ValueError, BridgeError) as e:
@@ -1211,12 +1315,12 @@ class BatchMixin:
             self._save_state(req)
         except Exception:
             pass
-        self._new_own_run()         # a batch is a new run of this window: ↻ of earlier runs ends (user 28.11.)
+        self._new_own_run()  # a batch is a new run of this window: ↻ of earlier runs ends (user 28.11.)
         self._batch_mine = getattr(self, "_batch_mine", set()) | {bid}
         self._batch_close()
         self._status("Batch started.")
         self._batch_sync()
-        self.open_queue()           # the queue opens with the batch (user 13.11.)
+        self.open_queue()  # the queue opens with the batch (user 13.11.)
 
     # ---------- the dry run ----------
 
@@ -1231,7 +1335,11 @@ class BatchMixin:
         self._dry_batch = bid
         # X / Escape only close the window while the batch waits for an answer; it keeps waiting in the queue, where ▶ starts
         # the rest and ✕ cancels it (user 13.11.); after a failure X still cancels (the batch is stopped anyway)
-        win, body = self._small_window("Dry run", lambda: self._dry_finish() if getattr(self, "b_dry_start", None) is not None else self._dry_cancel(), at="menu")    # where the batch window was (user 13.11.)
+        win, body = self._small_window(
+            "Dry run",
+            lambda: self._dry_finish() if getattr(self, "b_dry_start", None) is not None else self._dry_cancel(),
+            at="menu",
+        )  # where the batch window was (user 13.11.)
         self._dry_dlg = win
         self.b_dry_start = self.b_dry_cancel = self.b_dry_close = None
         try:
@@ -1243,7 +1351,9 @@ class BatchMixin:
         """The content of the dry-run window (_batch_dry_dialog)."""
         wrap = self._px(THUMB_PX)
         if err:
-            self.lbl_dry = ttk.Label(body, text=f"The first picture failed: {err}", style="Error.TLabel", wraplength=wrap, justify="left")
+            self.lbl_dry = ttk.Label(
+                body, text=f"The first picture failed: {err}", style="Error.TLabel", wraplength=wrap, justify="left"
+            )
             self.lbl_dry.pack(anchor="w")
             ttk.Label(body, text="The batch is stopped.", style="SetText.TLabel").pack(anchor="w", pady=(6, 0))
             row = self._button_row(body)
@@ -1255,6 +1365,7 @@ class BatchMixin:
             for f in d.get("results") or []:
                 try:
                     from PIL import Image
+
                     with Image.open(f) as src:
                         src.load()
                         im = src.copy()
@@ -1264,6 +1375,7 @@ class BatchMixin:
         self._dry_photo = None
         if im is not None:
             from PIL import ImageOps
+
             try:
                 shown = ImageOps.contain(im.convert("RGBA"), (self._px(THUMB_PX), self._px(THUMB_PX)))
                 self._dry_photo = icons.photo(self.root, None, "", 0, image=shown)
@@ -1281,11 +1393,13 @@ class BatchMixin:
         self.lbl_dry = ttk.Label(body, text=text.strip(), style="SetText.TLabel", wraplength=wrap, justify="left")
         self.lbl_dry.pack(anchor="w", pady=(8, 0))
         row = self._button_row(body)
-        if not left:                    # one picture only: nothing to start or cancel, the batch is done
+        if not left:  # one picture only: nothing to start or cancel, the batch is done
             self.b_dry_close = ttk.Button(row, text="Close", style="Accent.TButton", command=self._dry_finish)
             self.b_dry_close.pack(side="left")
             return
-        self.b_dry_start = ttk.Button(row, text=f"Start remaining {left}", style="Accent.TButton", command=self._dry_confirm)
+        self.b_dry_start = ttk.Button(
+            row, text=f"Start remaining {left}", style="Accent.TButton", command=self._dry_confirm
+        )
         self.b_dry_start.pack(side="left")
         self.b_dry_cancel = ttk.Button(row, text="Cancel batch", style="SetSmall.TButton", command=self._dry_cancel)
         self.b_dry_cancel.pack(side="left", padx=(8, 0))

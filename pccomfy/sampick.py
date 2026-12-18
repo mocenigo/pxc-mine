@@ -5,6 +5,7 @@ without a word; SAM 3's own negative points are not used, ComfyUI unites them wi
 what it names (SAM 3 text: "dog", "cup:2, plate"). Each click and the word are one SAM 3 detection of their own, cached:
 a new click computes only its own mask (choice 3A: what is not cached yet goes in one job, the latest state only).
 The picture is the one the window shows (the box of the selection, lasso or rectangle, or the whole canvas), scaled down to MAX_SIDE."""
+
 from __future__ import annotations
 
 import copy
@@ -14,10 +15,10 @@ from pathlib import Path
 from PIL import Image, ImageChops
 
 PICK_WORKFLOW = Path(__file__).resolve().parent.parent / "workflows" / "sam3-pick.json"
-SAM3_FILE = "sam3.1_multiplex_fp16.safetensors"     # the official file (choice 6A); another sam3*.safetensors is taken too
+SAM3_FILE = "sam3.1_multiplex_fp16.safetensors"  # the official file (choice 6A); another sam3*.safetensors is taken too
 SAM3_NODE = "SAM3_Detect"
-MAX_SIDE = 2048         # the picture sent to SAM 3 (it works at 1008 inside; the mask comes back at this size, smooth)
-CONTEXT = 0.0           # with a selection: exactly its box, no margin (window test 30.11., user: "Kein Rand"; 40 % before)
+MAX_SIDE = 2048  # the picture sent to SAM 3 (it works at 1008 inside; the mask comes back at this size, smooth)
+CONTEXT = 0.0  # with a selection: exactly its box, no margin (window test 30.11., user: "Kein Rand"; 40 % before)
 
 
 def sam3_file(checkpoints) -> str | None:
@@ -135,7 +136,7 @@ def binary(mask: Image.Image, size: tuple[int, int] | None = None) -> Image.Imag
     """A mask as L 0/255 (SAM 3 is hard already; this also takes RGB from MaskToImage), at `size` when given."""
     m = mask.convert("L")
     if size is not None and m.size != tuple(size):
-        m = m.resize(tuple(size), Image.BILINEAR)
+        m = m.resize(tuple(size), Image.Resampling.BILINEAR)
     return m.point(lambda v: 255 if v > 127 else 0)
 
 

@@ -4,6 +4,7 @@ picked area, 25. and 30.11.) and the descriptions by the text model (LLM button,
 
 The names of bridge.py these methods use are imported at the end of this file: bridge.py imports this module just before its
 class Bridge, so the class must already stand here when that happens (the methods look the names up only when they run)."""
+
 from __future__ import annotations
 
 import dataclasses
@@ -39,20 +40,19 @@ class BridgeToolsMixin:
             raise BridgeError(NO_DOCUMENT)
         name = sess["documents"][orig]["name"]
         if self._preview and (self._preview["doc"], self._preview.get("index")) != (name, orig):
-            self.hide_feather()      # another document is active now (two may share a name): end the old preview
+            self.hide_feather()  # another document is active now (two may share a name): end the old preview
         tag = uuid.uuid4().hex[:8]
         try:
             if self._preview:
                 mask = self._preview["mask"]
                 pc.execute("select.editInQuickMaskMode", {"on": False})
             else:
-                quick = self._quick_mask_off()      # the user's own Quick Mask: off first, else the check sees no selection
+                quick = self._quick_mask_off()  # the user's own Quick Mask: off first, else the check sees no selection
                 if not pc.document().get("hasSelection"):
-                    raise BridgeError(QUICK_MASK_NO_SELECTION if quick else
-                                      "Select an area first to preview its soft edge.")
+                    raise SelectFirst(QUICK_MASK_NO_SELECTION if quick else FEATHER_NO_SELECTION)
                 _, mask = self._export(orig, tag, need_mask=True)
                 if imaging.mask_bbox(mask) is None:
-                    raise BridgeError(SELECTION_EMPTY)
+                    raise SelectFirst(SELECTION_EMPTY)
                 channel = f"pccomfy-preview-{tag}"
                 pc.execute("select.saveSelection", {"name": channel})
                 self._preview = {"doc": name, "index": orig, "channel": channel, "mask": mask}
@@ -61,7 +61,9 @@ class BridgeToolsMixin:
             region = imaging.grow_box(bbox, (W, H), req.context) if req.mode in ("inpaint", "outpaint") else bbox
             wf_paths = workflows.resolve(req.workflow) if req.workflow else [None]
             lm_mode = effective_layer_mask(req.layer_mask, req.mode, is_editor(wf_paths), True)
-            if req.bbox and req.mode == "edit":      # BBOX: the result is the whole canvas, the box (grown) is where it counts
+            if (
+                req.bbox and req.mode == "edit"
+            ):  # BBOX: the result is the whole canvas, the box (grown) is where it counts
                 region = imaging.Box(0, 0, W, H)
                 if lm_mode == "soft":
                     shown = imaging.box_margin_mask(bbox, (W, H), BBOX_MARGIN, req.feather_pct, outside=True)
@@ -69,17 +71,19 @@ class BridgeToolsMixin:
                     shown = mask
                 else:
                     shown = Image.new("L", (W, H), 255)
-            elif lm_mode == "soft" and (req.remove or (is_blend(req) and req.fill_empty == "flat")):   # Qwen with an empty field; Remove (kanten-1B)
+            elif lm_mode == "soft" and (
+                req.remove or (is_blend(req) and req.fill.empty == "flat")
+            ):  # Qwen with an empty field; Remove (kanten-1B)
                 shown = flat_layer_mask(req, mask, region, bbox)
-            elif lm_mode == "soft" and is_blend(req):      # Flux 3 with an empty field: the edge its result gets
+            elif lm_mode == "soft" and is_blend(req):  # Flux 3 with an empty field: the edge its result gets
                 shown = imaging.blend_mask(mask, region)
-            elif lm_mode == "soft" and req.fill_box and req.mode == "inpaint":    # Flux 3 Fill: the box plus a margin
+            elif lm_mode == "soft" and req.fill.box and req.mode == "inpaint":  # Flux 3 Fill: the box plus a margin
                 shown = imaging.box_margin_mask(bbox, (W, H), BBOX_MARGIN, req.feather_pct).crop(region.pil())
             elif lm_mode == "soft":
                 shown = soft_layer_mask(req, wf_paths, mask, region, bbox)
             elif lm_mode == "selection":
                 shown = mask.crop(region.pil())
-            else:   # no layer mask: the result covers its whole rectangle
+            else:  # no layer mask: the result covers its whole rectangle
                 shown = Image.new("L", (region.w, region.h), 255)
             helper_im = Image.new("RGBA", shown.size, (255, 255, 255, 0))
             helper_im.putalpha(shown.convert("L"))
@@ -93,7 +97,7 @@ class BridgeToolsMixin:
                     self._try("layer.select", {"layer": active})
             pc.execute("select.editInQuickMaskMode", {"on": True})
         except Exception:
-            if self._preview:   # never leave the user with a changed selection
+            if self._preview:  # never leave the user with a changed selection
                 try:
                     self.hide_feather()
                 except (BridgeError, PhotoCraftError):
@@ -101,7 +105,11 @@ class BridgeToolsMixin:
             raise
         finally:
             self._cleanup()
-        what = {"soft": "Soft edge", "selection": "Hard edge (layer mask: hard)", "none": "No layer mask: the whole rectangle"}
+        what = {
+            "soft": "Soft edge",
+            "selection": "Hard edge (layer mask: hard)",
+            "none": "No layer mask: the whole rectangle",
+        }
         return f"{what.get(lm_mode, 'Edge')} shown in red in PhotoCraft. Hide feather or Generate brings your selection back."
 
     def hide_feather(self) -> str:
@@ -123,7 +131,9 @@ class BridgeToolsMixin:
             if i != current:
                 pc.activate(i)
             try:
-                names = [c.get("name") for c in pc.document().get("channels", {}).get("alpha", []) if isinstance(c, dict)]
+                names = [
+                    c.get("name") for c in pc.document().get("channels", {}).get("alpha", []) if isinstance(c, dict)
+                ]
             except (PhotoCraftError, AttributeError, TypeError):
                 names = []
             if prev["channel"] in names:
@@ -147,8 +157,16 @@ class BridgeToolsMixin:
 
     # ---------- cut-out (reference slots) ----------
 
-    def remove_background(self, im: Image.Image, progress: Progress | None = None, workflow: str | Path | None = None,
-                          crop: bool = True, model: str = "birefnet", note: str = "", hard: bool = False) -> Image.Image:
+    def remove_background(
+        self,
+        im: Image.Image,
+        progress: Progress | None = None,
+        workflow: str | Path | None = None,
+        crop: bool = True,
+        model: str = "birefnet",
+        note: str = "",
+        hard: bool = False,
+    ) -> Image.Image:
         """The picture with its background cut away (RGBA), made by ComfyUI's own background-removal nodes (birefnet-remove-bg.json,
         model `birefnet.safetensors`, or rmbg2-remove-bg.json with `rmbg-2.0.safetensors`, both in models/background_removal;
         `model` is a key of workflows.CUTOUT_MODELS, an explicit `workflow` wins). Used by the reference slots: it needs no PhotoCraft.
@@ -159,7 +177,9 @@ class BridgeToolsMixin:
         self._cancel.clear()
         wf = Path(workflow) if workflow else workflows.cutout_model(model)[3]
         tpl = workflows.load_template(wf)
-        name = self.comfy.upload_image(im.convert("RGB") if im.mode not in ("RGB", "RGBA") else im, f"pcc-{uuid.uuid4().hex[:8]}-cut.png")
+        name = self.comfy.upload_image(
+            im.convert("RGB") if im.mode not in ("RGB", "RGBA") else im, f"pcc-{uuid.uuid4().hex[:8]}-cut.png"
+        )
         graph, out_node = workflows.apply_template(tpl, workflows.GenParams(), name, None)
         if not workflow and model == "rmbg3":
             workflows.rmbg3_options(graph, note, hard)
@@ -168,7 +188,9 @@ class BridgeToolsMixin:
         out = self.comfy.output_images(hist, out_node)[0]
         progress(1.0, "Background removed")
         out = imaging.defringe(out.convert("RGBA"))
-        return imaging.crop_to_alpha(out) if crop else out      # the picture ends at the subject's outermost pixels (user 1.11.)
+        return (
+            imaging.crop_to_alpha(out) if crop else out
+        )  # the picture ends at the subject's outermost pixels (user 1.11.)
 
     # ---------- the Cut out window (SAM 3 clicks 25.11., one window with the background removers 30.11.) ----------
 
@@ -200,10 +222,20 @@ class BridgeToolsMixin:
         full = crop = src.convert("RGB").crop(region.pil())
         f = sampick.scale_for(crop.size)
         if f < 1.0:
-            crop = crop.resize((max(1, round(crop.width * f)), max(1, round(crop.height * f))), Image.LANCZOS)
+            crop = crop.resize(
+                (max(1, round(crop.width * f)), max(1, round(crop.height * f))), Image.Resampling.LANCZOS
+            )
         name = self.comfy.upload_image(crop, f"pcc-{tag}-pick.png")
-        self._pick = {"index": orig, "doc": sess["documents"][orig]["name"], "region": region, "size": crop.size,
-                      "upload": name, "ckpt": ckpt, "doc_size": (W, H), "full": full}
+        self._pick = {
+            "index": orig,
+            "doc": sess["documents"][orig]["name"],
+            "region": region,
+            "size": crop.size,
+            "upload": name,
+            "ckpt": ckpt,
+            "doc_size": (W, H),
+            "full": full,
+        }
         return {"image": crop, "region": region, "selection": bbox is not None}
 
     def pick_masks(self, items: list, progress: Progress | None = None) -> dict:
@@ -224,7 +256,9 @@ class BridgeToolsMixin:
             masks[it] = sampick.binary(ims[0], pick["size"])
         return masks
 
-    def pick_cutout(self, model: str, note: str = "", hard: bool = False, progress: Progress | None = None) -> Image.Image:
+    def pick_cutout(
+        self, model: str, note: str = "", hard: bool = False, progress: Progress | None = None
+    ) -> Image.Image:
         """The Cut out window's background removers (user 30.11.): the soft mask of `model` (a key of
         workflows.CUTOUT_MODELS) for the picked area, at its full size (not scaled like SAM 3's picture)."""
         pick = getattr(self, "_pick", None)
@@ -232,7 +266,9 @@ class BridgeToolsMixin:
             raise BridgeError(NO_PICK_PICTURE)
         cut = self.remove_background(pick["full"], progress, crop=False, model=model, note=note, hard=hard)
         if cut.size != pick["full"].size:
-            raise BridgeError(f"The cut-out has another size than the picture ({cut.size} against {pick['full'].size}).")
+            raise BridgeError(
+                f"The cut-out has another size than the picture ({cut.size} against {pick['full'].size})."
+            )
         return cut.getchannel("A") if cut.mode == "RGBA" else Image.new("L", cut.size, 255)
 
     def _pick_mask(self, mask: Image.Image, soft: bool) -> Image.Image:
@@ -241,7 +277,7 @@ class BridgeToolsMixin:
         if not soft:
             return sampick.binary(mask, (region.w, region.h))
         m = mask.convert("L")
-        return m if m.size == (region.w, region.h) else m.resize((region.w, region.h), Image.BILINEAR)
+        return m if m.size == (region.w, region.h) else m.resize((region.w, region.h), Image.Resampling.BILINEAR)
 
     def pick_use(self, mask: Image.Image, soft: bool = False) -> str:
         """The picked mask becomes the selection of the document it was picked in (choice 4A: it replaces the selection;
@@ -258,7 +294,7 @@ class BridgeToolsMixin:
         sess = pc.session()
         docs = sess.get("documents", [])
         if not (0 <= pick["index"] < len(docs) and docs[pick["index"]]["name"] == pick["doc"]):
-            raise BridgeError(f"The document \"{pick['doc']}\" is no longer open in PhotoCraft.")
+            raise BridgeError(f'The document "{pick["doc"]}" is no longer open in PhotoCraft.')
         if sess.get("active") != pick["index"]:
             pc.activate(pick["index"])
         tag = uuid.uuid4().hex[:8]
@@ -285,7 +321,7 @@ class BridgeToolsMixin:
         return "Object selected in PhotoCraft."
 
     def pick_layer(self, mask: Image.Image, soft: bool = False) -> str:
-        """"Create layer with mask" (user 30.11.): like the scissors, a copy of the visible picture as a new layer on top
+        """ "Create layer with mask" (user 30.11.): like the scissors, a copy of the visible picture as a new layer on top
         whose editable layer mask is the picked mask (hard, at the region's place, nothing outside it). The user's selection
         stays (_keep_selection); one snapshot makes Undo possible."""
         pick = getattr(self, "_pick", None)
@@ -299,7 +335,7 @@ class BridgeToolsMixin:
         sess = pc.session()
         docs = sess.get("documents", [])
         if not (0 <= pick["index"] < len(docs) and docs[pick["index"]]["name"] == pick["doc"]):
-            raise BridgeError(f"The document \"{pick['doc']}\" is no longer open in PhotoCraft.")
+            raise BridgeError(f'The document "{pick["doc"]}" is no longer open in PhotoCraft.')
         if sess.get("active") != pick["index"]:
             pc.activate(pick["index"])
         tag = uuid.uuid4().hex[:8]
@@ -311,7 +347,7 @@ class BridgeToolsMixin:
             full = Image.new("L", img.size, 0)
             full.paste(m, (region.x, region.y))
             self._snapshot(pick["doc"])
-            above = None        # a group on top would take the copy into itself (as with the scissors): out of it, above it
+            above = None  # a group on top would take the copy into itself (as with the scissors): out of it, above it
             try:
                 top = pc.document()["layers"][0]
                 self._try("layer.select", {"layer": top["id"]})
@@ -319,8 +355,18 @@ class BridgeToolsMixin:
             except (KeyError, IndexError, TypeError, PhotoCraftError):
                 pass
             with self._keep_selection(tag, on=True):
-                self._import(pick["index"], img, imaging.Box(0, 0, img.width, img.height), "soft", "Picked object",
-                             tag, 0, first=True, layer_mask=full, above=above)
+                self._import(
+                    pick["index"],
+                    img,
+                    imaging.Box(0, 0, img.width, img.height),
+                    "soft",
+                    "Picked object",
+                    tag,
+                    0,
+                    first=True,
+                    layer_mask=full,
+                    above=above,
+                )
         except PhotoCraftError as e:
             raise BridgeError(str(e)) from None
         finally:
@@ -341,8 +387,15 @@ class BridgeToolsMixin:
         except (PhotoCraftError, KeyError, TypeError, ValueError, OSError):
             return None
 
-    def describe_image(self, im: Image.Image, progress: Progress | None = None, question: str = "",
-                       workflow: str | Path | None = None, clip: str = "", seed: int | None = None) -> str:
+    def describe_image(
+        self,
+        im: Image.Image,
+        progress: Progress | None = None,
+        question: str = "",
+        workflow: str | Path | None = None,
+        clip: str = "",
+        seed: int | None = None,
+    ) -> str:
         """What the picture shows, in a sentence or two, written by the text model of describe-image.json (Qwen 3.5 9B reads
         the picture itself; checked live). `question` replaces the workflow's own request. Used by the reference slots.
         Without a seed the model takes its likeliest words (the same picture gives the same text); with one it samples,
@@ -350,13 +403,20 @@ class BridgeToolsMixin:
         self._cancel.clear()
         return self._describe(im, progress, question, workflow, clip, seed)
 
-    def _describe(self, im: Image.Image, progress: Progress | None = None, question: str = "",
-                  workflow: str | Path | None = None, clip: str = "", seed: int | None = None) -> str:
+    def _describe(
+        self,
+        im: Image.Image,
+        progress: Progress | None = None,
+        question: str = "",
+        workflow: str | Path | None = None,
+        clip: str = "",
+        seed: int | None = None,
+    ) -> str:
         """describe_image without resetting Cancel (also used inside a run: Remove names the object first)."""
         progress = progress or (lambda f, m, **kw: None)
         wf = Path(workflow) if workflow else workflows.DESCRIBE_WORKFLOW
         tpl = workflows.load_template(wf)
-        small = refslots.prepare_image(im, 32, 768)   # a description needs no more pixels (and ~1 s less)
+        small = refslots.prepare_image(im, 32, 768)  # a description needs no more pixels (and ~1 s less)
         name = self.comfy.upload_image(small, f"pcc-{uuid.uuid4().hex[:8]}-describe.png")
         graph, _ = workflows.apply_template(tpl, workflows.GenParams(prompt=question.strip(), clip=clip), name, None)
         if seed is not None:
@@ -408,5 +468,21 @@ class BridgeToolsMixin:
             self._cleanup()
 
 
-from .bridge import (BBOX_MARGIN, NO_DOCUMENT, NO_PICK_PICTURE, QUICK_MASK_NO_SELECTION, SCENE_QUESTION, SELECTION_EMPTY, BridgeError, Progress, Request,  # noqa: E402  (see the module text)
-                     effective_layer_mask, is_blend, is_editor, flat_layer_mask, soft_layer_mask)
+from .bridge import (
+    BBOX_MARGIN,
+    FEATHER_NO_SELECTION,
+    NO_DOCUMENT,
+    NO_PICK_PICTURE,
+    QUICK_MASK_NO_SELECTION,
+    SCENE_QUESTION,
+    SELECTION_EMPTY,
+    BridgeError,
+    Progress,
+    SelectFirst,
+    Request,  # noqa: E402  (see the module text)
+    effective_layer_mask,
+    is_blend,
+    is_editor,
+    flat_layer_mask,
+    soft_layer_mask,
+)

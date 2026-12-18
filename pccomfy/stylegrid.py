@@ -10,6 +10,7 @@ entries as text lines instead (the templates of Fill Selection, fill_templates.p
 Closing: Escape, a click outside (a grab sits on the popup, as with the menus of popmenu.py), or the window losing the focus.
 The pictures come from styles.thumb_path (pccomfy/assets/style-thumbs/<name>.png, one per name
 for every mode)."""
+
 from __future__ import annotations
 
 import re
@@ -17,21 +18,37 @@ import re
 import tkinter as tk
 
 from . import hostos
-from .gui_common import ACCENT, BG, FG, MUTED, ON_ACCENT, PANEL, cancel_later, focus_back, focus_owner, font, holds_focus, later, tip_window
+from .gui_common import (
+    ACCENT,
+    BG,
+    FG,
+    MUTED,
+    ON_ACCENT,
+    PANEL,
+    cancel_later,
+    focus_back,
+    focus_owner,
+    font,
+    holds_focus,
+    later,
+    tip_window,
+)
 
-COLS = 5             # five to a row, the box wider (user 25.11.; four since 21.11.)
-TILE = 88             # px of a thumbnail at 100 % (was 84 with GAP 8: the box keeps its width, user 21.11., choice 5A)
+COLS = 5  # five to a row, the box wider (user 25.11.; four since 21.11.)
+TILE = 88  # px of a thumbnail at 100 % (was 84 with GAP 8: the box keeps its width, user 21.11., choice 5A)
 GAP = 3
-LINES_WIDTH = 230     # px at 100 % of a box of text lines only (Fill's templates): narrow (user 16.12.: "so breit")
-NOTE_GAP = 6          # px above the grey line under the tiles (user 25.11.: "eine spur weiter runter"; was GAP)
-CUSTOM = -1           # the "group" number of Custom prompts
-CUSTOM_HOVER = "#cfcfcf"   # a saved prompt's line under the mouse (user 28.11.: "mach sie nur hellgrau", was ACCENT)
+LINES_WIDTH = 230  # px at 100 % of a box of text lines only (Fill's templates): narrow (user 16.12.: "so breit")
+NOTE_GAP = 6  # px above the grey line under the tiles (user 25.11.: "eine spur weiter runter"; was GAP)
+CUSTOM = -1  # the "group" number of Custom prompts
+CUSTOM_HOVER = "#cfcfcf"  # a saved prompt's line under the mouse (user 28.11.: "mach sie nur hellgrau", was ACCENT)
 PAD = 10
 BORDER = "#5c5c5c"
-EMPTY = "#3a3a3a"     # the square of a style without a picture
-CLOSE_ON_FOCUS_LOSS = True     # tests switch it off: other test windows steal the focus on a busy machine
-PREVIEW_NOTE = "All previews were made with Qwen Image 2.1; other models may give different results."   # under the tiles (user 21.11.)
-CLOSE_ON_OUTSIDE_CLICK = True  # tests switch it off: the grab is global, so a real click of the user during a test closed it
+EMPTY = "#3a3a3a"  # the square of a style without a picture
+CLOSE_ON_FOCUS_LOSS = True  # tests switch it off: other test windows steal the focus on a busy machine
+PREVIEW_NOTE = "All previews were made with Qwen Image 2.1; other models may give different results."  # under the tiles (user 21.11.)
+CLOSE_ON_OUTSIDE_CLICK = (
+    True  # tests switch it off: the grab is global, so a real click of the user during a test closed it
+)
 TIP_MS = 350
 
 
@@ -40,7 +57,7 @@ def initials(name: str) -> str:
     return "".join(w[0].upper() for w in words[:2]) or "?"
 
 
-TITLE = "Prompt Templates"         # the picker's heading and its name everywhere (user 8.12.; "Style prompts" before)
+TITLE = "Prompt Templates"  # the picker's heading and its name everywhere (user 8.12.; "Style prompts" before)
 
 
 def place(bx: int, by: int, bw: int, bh: int, w: int, h: int, area, gap: int) -> tuple[int, int]:
@@ -57,9 +74,25 @@ def place(bx: int, by: int, bw: int, bh: int, w: int, h: int, area, gap: int) ->
     return x, max(y0, min(by, y1 - h))
 
 
+LIST_TOP_GAP = 6  # extra room above the first line of a list, so it does not stick to the group chips
+
+
 class StyleGrid:
-    def __init__(self, master, groups: list[dict], on_pick, on_custom=None, thumb=None, scale: float = 1.0, group: int = 0,
-                 on_group=None, monitor=None, customs=None, on_menu=None, empty_label: str = "No saved prompts yet"):
+    def __init__(
+        self,
+        master,
+        groups: list[dict],
+        on_pick,
+        on_custom=None,
+        thumb=None,
+        scale: float = 1.0,
+        group: int = 0,
+        on_group=None,
+        monitor=None,
+        customs=None,
+        on_menu=None,
+        empty_label: str = "No saved prompts yet",
+    ):
         """groups: [{"name", "styles": [{"name", "text"}]}]; on_pick(style); on_custom(name): Use of a saved prompt; thumb(name)
         -> a path or None; on_group(i): remember the chosen group (CUSTOM for Custom prompts); monitor(x, y) -> (x0, y0, x1, y1)
         of the screen there; customs() -> the saved prompts [{"name", "text", "label"}]; on_menu(kind, item, x, y): a right-click
@@ -70,13 +103,13 @@ class StyleGrid:
         self.customs, self.on_menu, self.empty_label = customs, on_menu, empty_label
         self.group = group if 0 <= group < len(groups) else (CUSTOM if group == CUSTOM or not groups else 0)
         self.top = None
-        self.menu_open = False                # a right-click menu is open over the popup (it stays open, user 21.11.)
-        self.chips: list[tk.Label] = []       # [Custom prompts, group 1, group 2, ...]
-        self.tiles: list[tk.Frame] = []       # the tiles of the chosen group (each has .style and .canvas)
-        self.rows: list = []                  # [the frame of the saved prompts] while Custom prompts is chosen
-        self._imgs: list = []                 # the PhotoImages in use (Tk drops a picture nobody holds)
+        self.menu_open = False  # a right-click menu is open over the popup (it stays open, user 21.11.)
+        self.chips: list[tk.Label] = []  # [Custom prompts, group 1, group 2, ...]
+        self.tiles: list[tk.Frame] = []  # the tiles of the chosen group (each has .style and .canvas)
+        self.rows: list = []  # [the frame of the saved prompts] while Custom prompts is chosen
+        self._imgs: list = []  # the PhotoImages in use (Tk drops a picture nobody holds)
         self._tip = self._tip_job = None
-        self.tip_text = ""                    # the text of the box beside the popup ("" = none), for the tests
+        self.tip_text = ""  # the text of the box beside the popup ("" = none), for the tests
 
     def _px(self, v) -> int:
         return max(1, round(v * self.scale))
@@ -91,8 +124,10 @@ class StyleGrid:
         Settings' title (PxC: the middle of its header, user 9.12.: "der titel auf die Höhe wie bei Settings"); the
         title stands there and the room under it takes the rest."""
         self.close()
-        self._back = focus_owner(self.master, below_w.winfo_toplevel())      # gets the keys back when the grid closes
-        top = self.top = tk.Toplevel(self.master, bg=BORDER, **hostos.TOP_KW)   # macOS: in front of PxC (keep_small_above_root)
+        self._back = focus_owner(self.master, below_w.winfo_toplevel())  # gets the keys back when the grid closes
+        top = self.top = tk.Toplevel(
+            self.master, bg=BORDER, **hostos.TOP_KW
+        )  # macOS: in front of PxC (keep_small_above_root)
         top.withdraw()
         top.wm_overrideredirect(True)
         self.body = tk.Frame(top, bg=BG, padx=self._px(PAD), pady=self._px(PAD))
@@ -111,8 +146,18 @@ class StyleGrid:
         self.f_tiles = tk.Frame(self.body, bg=BG)
         self.f_tiles.pack(fill="x", pady=(self._px(GAP), 0))
         # one grey line under the tiles: the previews were made with one model (user 21.11.); not under Custom prompts
-        self.l_note = tk.Label(self.body, text=PREVIEW_NOTE, bg=BG, fg=MUTED, font=font(8), anchor="w", justify="left",
-                               wraplength=self._width(), padx=0, bd=0)
+        self.l_note = tk.Label(
+            self.body,
+            text=PREVIEW_NOTE,
+            bg=BG,
+            fg=MUTED,
+            font=font(8),
+            anchor="w",
+            justify="left",
+            wraplength=self._width(),
+            padx=0,
+            bd=0,
+        )
         self._make_chips()
         self._show_group(self.group)
         top.bind("<Escape>", lambda e: self.close())
@@ -160,7 +205,7 @@ class StyleGrid:
     def chips_offset(self) -> int:
         """Pixels from the window's top edge to the top of the group chips (as laid out now)."""
         y = int(self.f_chips.winfo_y())
-        if y <= 0:       # not laid out yet: the pads and the title's height
+        if y <= 0:  # not laid out yet: the pads and the title's height
             pad = self.l_title.pack_info().get("pady", 0)
             first = re.findall(r"\d+", str(pad))
             above = int(first[0]) if first else 0
@@ -247,13 +292,14 @@ class StyleGrid:
             return
 
         def check():
-            if self.menu_open:          # the right-click menu has the focus, the popup stays
+            if self.menu_open:  # the right-click menu has the focus, the popup stays
                 return
             try:
                 if self.top is not None and self.top.focus_get() is None:
                     self.close()
             except (tk.TclError, KeyError):
                 self.close()
+
         later(self.master, 120, check)
 
     # ---- the parts ----
@@ -269,8 +315,17 @@ class StyleGrid:
         return bool(self.groups) and all(g.get("rows") for g in self.groups)
 
     def _chip(self, text: str, on: bool, command) -> tk.Label:
-        c = tk.Label(self.f_chips, text=text, bg=ACCENT if on else PANEL, fg=ON_ACCENT if on else FG,
-                     font=font(9, bold=on), padx=self._px(8), pady=self._px(2), cursor="hand2", bd=0)
+        c = tk.Label(
+            self.f_chips,
+            text=text,
+            bg=ACCENT if on else PANEL,
+            fg=ON_ACCENT if on else FG,
+            font=font(9, bold=on),
+            padx=self._px(8),
+            pady=self._px(2),
+            cursor="hand2",
+            bd=0,
+        )
         c.bind("<Button-1>", lambda e: (command(), "break")[1])
         if not on:
             c.bind("<Enter>", lambda e: c.configure(fg=ACCENT), add="+")
@@ -306,7 +361,7 @@ class StyleGrid:
         for t in self.tiles + self.rows:
             t.destroy()
         self.tiles, self.rows, self._imgs = [], [], []
-        rows = i != CUSTOM and bool(self.groups[i].get("rows"))      # a group of text lines (Fill's templates, 16.12.)
+        rows = i != CUSTOM and bool(self.groups[i].get("rows"))  # a group of text lines (Fill's templates, 16.12.)
         self._show_note(i != CUSTOM and not rows)
         if i == CUSTOM:
             self._show_customs()
@@ -316,23 +371,46 @@ class StyleGrid:
             return
         s, gap = self._px(TILE), self._px(GAP)
         ring = 2 * self._px(2)
-        for c in range(2 * COLS - 1):   # equal tile columns (even), fixed gap columns between them: a long name no longer
-            self.f_tiles.columnconfigure(c, uniform="tile" if c % 2 == 0 else "", minsize=s + ring if c % 2 == 0 else gap)
-        for k, style in enumerate(self.groups[i]["styles"]):      # widens its column (user 21.11., choice 5A)
+        for c in range(
+            2 * COLS - 1
+        ):  # equal tile columns (even), fixed gap columns between them: a long name no longer
+            self.f_tiles.columnconfigure(
+                c, uniform="tile" if c % 2 == 0 else "", minsize=s + ring if c % 2 == 0 else gap
+            )
+        for k, style in enumerate(self.groups[i]["styles"]):  # widens its column (user 21.11., choice 5A)
             f = tk.Frame(self.f_tiles, bg=BG)
             f.grid(row=k // COLS, column=2 * (k % COLS), sticky="n", pady=(0 if k < COLS else gap, 0))
-            cv = tk.Canvas(f, width=s, height=s, bg=EMPTY, highlightthickness=self._px(2), highlightbackground=BG,
-                           highlightcolor=BG, bd=0, cursor="hand2")
+            cv = tk.Canvas(
+                f,
+                width=s,
+                height=s,
+                bg=EMPTY,
+                highlightthickness=self._px(2),
+                highlightbackground=BG,
+                highlightcolor=BG,
+                bd=0,
+                cursor="hand2",
+            )
             cv.pack()
             img = self._picture(style["name"], s)
-            mid = int(cv.cget("highlightthickness")) + s // 2        # canvas coordinates start outside the highlight ring
+            mid = int(cv.cget("highlightthickness")) + s // 2  # canvas coordinates start outside the highlight ring
             if img is not None:
                 self._imgs.append(img)
                 cv.create_image(mid, mid, image=img)
             else:
                 cv.create_text(mid, mid, text=initials(style["name"]), fill=MUTED, font=font(14, bold=True))
-            lbl = tk.Label(f, text=style["name"], bg=BG, fg=FG, font=font(8), wraplength=s + ring, justify="center", padx=0, bd=0,
-                           cursor="hand2")
+            lbl = tk.Label(
+                f,
+                text=style["name"],
+                bg=BG,
+                fg=FG,
+                font=font(8),
+                wraplength=s + ring,
+                justify="center",
+                padx=0,
+                bd=0,
+                cursor="hand2",
+            )
             lbl.pack(pady=(self._px(2), 0))
             f.style, f.canvas, f.has_picture = style, cv, img is not None
             for w in (f, cv, lbl):
@@ -362,8 +440,11 @@ class StyleGrid:
             return None
         try:
             from PIL import Image, ImageOps, ImageTk
+
             with Image.open(path) as im:
-                return ImageTk.PhotoImage(ImageOps.fit(im.convert("RGB"), (s, s), Image.LANCZOS), master=self.top)
+                return ImageTk.PhotoImage(
+                    ImageOps.fit(im.convert("RGB"), (s, s), Image.Resampling.LANCZOS), master=self.top
+                )
         except Exception:
             return None
 
@@ -371,8 +452,10 @@ class StyleGrid:
         """Custom prompts: one line per saved prompt (its label, cut at the box width), the whole text beside the popup while the
         mouse rests on it; no prompts: one grey line."""
         entries = self.customs() if self.customs else []
-        self._show_lines([(e.get("label", e["name"]), e, "custom", {"name": e["name"], "text": e["text"]}) for e in entries],
-                         empty=self.empty_label)
+        self._show_lines(
+            [(e.get("label", e["name"]), e, "custom", {"name": e["name"], "text": e["text"]}) for e in entries],
+            empty=self.empty_label,
+        )
 
     def _show_lines(self, lines: list, empty: str = ""):
         """A list in the box instead of tiles: lines of (label, item, kind "custom" | "style", style); a click uses a saved
@@ -385,12 +468,23 @@ class StyleGrid:
         holder.lines = []
         self.rows = [holder]
         if not lines:
-            tk.Label(holder, text=empty, bg=BG, fg=MUTED, font=font(9), anchor="w", padx=self._px(4),
-                     width=1).pack(fill="x")
-        for label, item, kind, style in lines:
-            lbl = tk.Label(holder, text=label, bg=BG, fg=FG, font=font(9), anchor="w", cursor="hand2",
-                           padx=self._px(4), pady=self._px(2), width=1)
-            lbl.pack(fill="x")
+            tk.Label(holder, text=empty, bg=BG, fg=MUTED, font=font(9), anchor="w", padx=self._px(4), width=1).pack(
+                fill="x"
+            )
+        for n, (label, item, kind, style) in enumerate(lines):
+            lbl = tk.Label(
+                holder,
+                text=label,
+                bg=BG,
+                fg=FG,
+                font=font(9),
+                anchor="w",
+                cursor="hand2",
+                padx=self._px(4),
+                pady=self._px(2),
+                width=1,
+            )
+            lbl.pack(fill="x", pady=(self._px(LIST_TOP_GAP) if n == 0 else 0, 0))
             lbl.entry, lbl.style, lbl.canvas = item, style, None
             if kind == "custom":
                 lbl.bind("<Button-1>", lambda ev, n=item["name"]: (self._use(n), "break")[1])
@@ -437,7 +531,7 @@ class StyleGrid:
     # ---- the style text beside the popup ----
 
     def _hover(self, tile):
-        if tile.canvas is None:          # a saved prompt's line: light grey, the blue was unreadable on the grey (user 28.11.)
+        if tile.canvas is None:  # a saved prompt's line: light grey, the blue was unreadable on the grey (user 28.11.)
             tile.configure(fg=CUSTOM_HOVER)
         else:
             tile.canvas.configure(highlightbackground=ACCENT, highlightcolor=ACCENT)
@@ -465,7 +559,9 @@ class StyleGrid:
             y = tile.winfo_rooty()
             tip = tip_window(self.master, tile.style["text"], gx + gw + self._px(4), y)
             tip.update_idletasks()
-            x0, y0, x1, y1 = self.monitor(gx, y) if self.monitor else (0, 0, tip.winfo_screenwidth(), tip.winfo_screenheight())
+            x0, y0, x1, y1 = (
+                self.monitor(gx, y) if self.monitor else (0, 0, tip.winfo_screenwidth(), tip.winfo_screenheight())
+            )
             x = gx + gw + self._px(4)
             if x + tip.winfo_reqwidth() > x1:
                 x = max(x0, gx - tip.winfo_reqwidth() - self._px(4))

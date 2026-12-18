@@ -4,13 +4,27 @@ sentences per button ("Add something new", "Edit what's there"), with and withou
 Every sentence names the picture as image 1 and a reference image as image 2 (user 15.12.: both images); the window writes
 the names in the model's form. A word in capitals is for the user to replace. Nothing here was run on the GPU yet.
 """
+
 from __future__ import annotations
 
 import re
 
 WITHOUT_REF, WITH_REF = "Without reference image", "With reference image"
-MARKS = ("NEW OBJECT", "NEW GARMENT", "OBJECT", "THING", "SURFACE", "PERSON", "ANIMAL", "ACCESSORY", "COLOUR", "MATERIAL",
-         "GARMENT", "HAIRSTYLE", "TEXT")
+MARKS = (
+    "NEW OBJECT",
+    "NEW GARMENT",
+    "OBJECT",
+    "THING",
+    "SURFACE",
+    "PERSON",
+    "ANIMAL",
+    "ACCESSORY",
+    "COLOUR",
+    "MATERIAL",
+    "GARMENT",
+    "HAIRSTYLE",
+    "TEXT",
+)
 _MARK = re.compile(r"\b(?:" + "|".join(MARKS) + r")\b")
 
 # way ("add" / "edit", gui_modes.FILL_WAY_ADD / _EDIT) -> group -> (name, sentence)
@@ -67,9 +81,16 @@ def groups(way: str, with_ref: bool, tag_style: str = "") -> list[dict]:
     """The picker's groups for one button: lines of text, not picture tiles ("rows"); the group with a reference image only
     for a model that takes one."""
     from . import refslots
-    return [{"name": name, "rows": True,
-             "styles": [{"name": n, "text": refslots.to_style(t, tag_style)} for n, t in entries]}
-            for name, entries in TEMPLATES[way].items() if with_ref or name != WITH_REF]
+
+    return [
+        {
+            "name": name,
+            "rows": True,
+            "styles": [{"name": n, "text": refslots.to_style(t, tag_style)} for n, t in entries],
+        }
+        for name, entries in TEMPLATES[way].items()
+        if with_ref or name != WITH_REF
+    ]
 
 
 def first_mark(text: str) -> tuple[int, int] | None:

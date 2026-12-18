@@ -1,5 +1,6 @@
 """Tip of the day: a small popup when the window starts (PLAN.md point 16), and the matching tick in the settings window.
 The tips are in tips.py. The shown ones and the tick are kept in settings.json (state.json is rewritten completely on every save)."""
+
 from __future__ import annotations
 
 import hashlib
@@ -14,14 +15,52 @@ from .tips import TIPS
 
 HIDE_KEY, SHOWN_KEY = "hide_tips", "shown_tips"
 HIDE_TEXT = "Don’t show tips at startup"
-POPUP_W, POPUP_WRAP = 380, 340           # popup width and text width in px at 100 %
-TIP_CHECKS_MS = (60, 250, 400, 1000, 2000, 4000, 8000, 15000)   # when the popup checks itself after it was built (tips.log)
+POPUP_W, POPUP_WRAP = 380, 340  # popup width and text width in px at 100 %
+TIP_CHECKS_MS = (
+    60,
+    250,
+    400,
+    1000,
+    2000,
+    4000,
+    8000,
+    15000,
+)  # when the popup checks itself after it was built (tips.log)
 # Until 3.11. the shown tips were kept as their numbers in tips.py; these are the ids of those 31 tips in that order, so an old
 # list still counts after tips were removed (user 3.11.)
-LEGACY_IDS = ("d8e18eec", "fd9fa9f1", "b2381b70", "4651d1b0", "7c7d08e0", "82093726", "8b0a92d5", "7d64edd8", "45558978",
-              "e8e70a86", "e01328eb", "17db5250", "a43280ab", "f231a72e", "8c759488", "4448235d", "1f1daa2c", "1a3e9165",
-              "c655512f", "8af57d8b", "4aa60104", "bbbecccb", "0f28f04f", "72447ec8", "3a23a8d5", "ed81616d", "435219da",
-              "c887a3c2", "fc1131d9", "5ecc44e8", "1f6275ae")
+LEGACY_IDS = (
+    "d8e18eec",
+    "fd9fa9f1",
+    "b2381b70",
+    "4651d1b0",
+    "7c7d08e0",
+    "82093726",
+    "8b0a92d5",
+    "7d64edd8",
+    "45558978",
+    "e8e70a86",
+    "e01328eb",
+    "17db5250",
+    "a43280ab",
+    "f231a72e",
+    "8c759488",
+    "4448235d",
+    "1f1daa2c",
+    "1a3e9165",
+    "c655512f",
+    "8af57d8b",
+    "4aa60104",
+    "bbbecccb",
+    "0f28f04f",
+    "72447ec8",
+    "3a23a8d5",
+    "ed81616d",
+    "435219da",
+    "c887a3c2",
+    "fc1131d9",
+    "5ecc44e8",
+    "1f6275ae",
+)
 
 
 def tip_log(text: str, fresh: bool = False) -> None:
@@ -30,6 +69,7 @@ def tip_log(text: str, fresh: bool = False) -> None:
     before anyone looked). Never raises."""
     try:
         import time
+
         path = cfgmod.EXCHANGE_DIR / "tips.log"
         path.parent.mkdir(parents=True, exist_ok=True)
         if fresh and path.exists():
@@ -83,9 +123,13 @@ def first_start() -> bool:
 
 def pick_tip(count: int, shown, rng=random) -> tuple[int, list[int]]:
     """A random tip index that was not shown yet; when all were shown, the round starts again. Returns it and the new shown list."""
-    done = [i for i in shown if isinstance(i, int) and not isinstance(i, bool) and 0 <= i < count] if isinstance(shown, list) else []
+    done = (
+        [i for i in shown if isinstance(i, int) and not isinstance(i, bool) and 0 <= i < count]
+        if isinstance(shown, list)
+        else []
+    )
     left = [i for i in range(count) if i not in done]
-    if not left:                                   # all shown: a new round (the tip just shown is not first again)
+    if not left:  # all shown: a new round (the tip just shown is not first again)
         last = done[-1] if done else -1
         done, left = [], [i for i in range(count) if i != last] or [0]
     i = rng.choice(left)
@@ -113,10 +157,12 @@ class TipsMixin:
             seen = False
         linked = not (self.v_top.get() and winlink.available()) or getattr(self, "_pc_seen", False)
         if self._tip_tries in (1, 5, 20, 40, 41):
-            tip_log(f"try {self._tip_tries}: seen={seen} linked={linked} top={self.v_top.get()} pc_seen={getattr(self, '_pc_seen', None)}")
+            tip_log(
+                f"try {self._tip_tries}: seen={seen} linked={linked} top={self.v_top.get()} pc_seen={getattr(self, '_pc_seen', None)}"
+            )
         if (seen and linked) or self._tip_tries > 40:
             if self._tip_tries <= 40 and linked:
-                self.root.after(800, self._show_tip_popup)       # the window has just been placed at PhotoCraft
+                self.root.after(800, self._show_tip_popup)  # the window has just been placed at PhotoCraft
             else:
                 self._show_tip_popup()
             return
@@ -152,7 +198,7 @@ class TipsMixin:
         win = self._tip_win
         try:
             win.update_idletasks()
-            win.geometry(f"{win.winfo_width()}x{win.winfo_reqheight()}")      # the text may be longer or shorter
+            win.geometry(f"{win.winfo_width()}x{win.winfo_reqheight()}")  # the text may be longer or shorter
         except tk.TclError:
             pass
 
@@ -160,7 +206,7 @@ class TipsMixin:
         """The window: the tip, the arrows, the tick and "OK". The tick is saved at once, so it also holds when the window is just closed."""
         win = tk.Toplevel(self.root, **hostos.TOP_KW)
         win.title("Tip of the day")
-        hostos.frameless(win)                  # (macOS: -stylemask, 8.12.) no title bar (user 31.10.); the thin frame keeps it visible
+        hostos.frameless(win)  # (macOS: -stylemask, 8.12.) no title bar (user 31.10.); the thin frame keeps it visible
         win.configure(bg=BG, highlightthickness=1, highlightbackground="#5c5c5c")
         self._tip_win = win
         v_hide = tk.BooleanVar(value=tips_hidden())
@@ -175,39 +221,54 @@ class TipsMixin:
                 pass
 
         def destroyed(e):
-            if e.widget is win and self._tip_win is win:      # not through close(): from outside (the plugin closing, Tk)
+            if e.widget is win and self._tip_win is win:  # not through close(): from outside (the plugin closing, Tk)
                 self._tip_win = None
                 tip_log("popup closed: destroyed from outside")
 
         box = ttk.Frame(win)
         box.pack(fill="both", expand=True, padx=self._keep(14), pady=self._keep(12))
-        ttk.Label(box, text="Tip of the day", font=font(10, bold=True), foreground="#ffffff").pack(anchor="w")      # H2, white (user 6.11.)
+        ttk.Label(box, text="Tip of the day", font=font(10, bold=True), foreground="#ffffff").pack(
+            anchor="w"
+        )  # H2, white (user 6.11.)
         self._tip_label = ttk.Label(box, text=text, wraplength=self._px(POPUP_WRAP), justify="left", font=font(9))
         self._tip_label.pack(anchor="w", pady=(self._keep(8), self._keep(12)))
         row = ttk.Frame(box)
         row.pack(fill="x")
         ok = ttk.Button(row, text="OK", command=close, style="TipOk.TButton")
         ok.pack(side="right")
-        nav = ttk.Frame(row)                           # the arrows browse the tips (user 2.11.)
+        nav = ttk.Frame(row)  # the arrows browse the tips (user 2.11.)
         nav.pack(side="left", padx=(0, self._keep(6)))
-        self._tip_back = ttk.Button(nav, image=self._icon("chevron-left", ACCENT_TEXT, px=SMALL_ICON_PX), style="Link.TButton", command=lambda: self._tip_step(-1))
+        self._tip_back = ttk.Button(
+            nav,
+            **self._icon_opts("chevron-left", ACCENT_TEXT, px=SMALL_ICON_PX),
+            command=lambda: self._tip_step(-1),
+        )
         self._tip_back.pack(side="left")
         self._tip_back.configure(state="disabled")
         Tooltip(self._tip_back, "The tip before.")
-        nxt = ttk.Button(nav, image=self._icon("chevron-right", ACCENT_TEXT, px=SMALL_ICON_PX), style="Link.TButton", command=lambda: self._tip_step(1))
+        nxt = ttk.Button(
+            nav,
+            **self._icon_opts("chevron-right", ACCENT_TEXT, px=SMALL_ICON_PX),
+            command=lambda: self._tip_step(1),
+        )
         nxt.pack(side="left", padx=(self._keep(4), 0))
         Tooltip(nxt, "The next tip.")
-        ttk.Checkbutton(row, text=HIDE_TEXT, variable=v_hide, style="SetText.TCheckbutton",
-                        command=lambda: cfgmod.set_setting(HIDE_KEY, True if v_hide.get() else None)).pack(side="left")
+        ttk.Checkbutton(
+            row,
+            text=HIDE_TEXT,
+            variable=v_hide,
+            style="SetText.TCheckbutton",
+            command=lambda: cfgmod.set_setting(HIDE_KEY, True if v_hide.get() else None),
+        ).pack(side="left")
         win.protocol("WM_DELETE_WINDOW", lambda: close("window closed"))
         win.bind("<Return>", lambda e: close("Return"))
         win.bind("<Escape>", lambda e: close("Escape"))
-        focus_on_click(win)           # Escape works after a click into another window and back (user 25.11.)
+        focus_on_click(win)  # Escape works after a click into another window and back (user 25.11.)
         win.bind("<Destroy>", destroyed, add="+")
         win.bind("<Left>", lambda e: self._tip_step(-1))
         win.bind("<Right>", lambda e: self._tip_step(1))
         try:
-            stay_above(win, self.root)      # owned, not transient: it can become the active window (1.12.)
+            stay_above(win, self.root)  # owned, not transient: it can become the active window (1.12.)
             win.update_idletasks()
             w, h = max(self._px(POPUP_W), win.winfo_reqwidth()), win.winfo_reqheight()
             x, y = self._tip_position(w, h)
@@ -217,13 +278,17 @@ class TipsMixin:
             # not seen, behind PhotoCraft.
             win.attributes("-topmost", bool(self.v_top.get()) and not winlink.available())
             self._tip_target = f"{w}x{h}+{x}+{y}"
-            win.geometry(self._tip_target)             # after topmost: topmost first made it come up at the screen corner (user 2.11.)
+            win.geometry(
+                self._tip_target
+            )  # after topmost: topmost first made it come up at the screen corner (user 2.11.)
             win.focus_force()
             ok.focus_set()
         except tk.TclError:
             pass
         self._own_tip(win)
-        tip_log(f"popup built: geometry={win.winfo_geometry()} plugin={self.root.winfo_geometry()} screen={self.root.winfo_vrootwidth()}x{self.root.winfo_vrootheight()}")
+        tip_log(
+            f"popup built: geometry={win.winfo_geometry()} plugin={self.root.winfo_geometry()} screen={self.root.winfo_vrootwidth()}x{self.root.winfo_vrootheight()}"
+        )
         for ms in TIP_CHECKS_MS:
             later(win, ms, self._tip_check, win, ms)
         return win
@@ -242,7 +307,9 @@ class TipsMixin:
             return
         others = [w for w in self._small_windows() if w is not win]
         ok = winlink.own(win, self.root, others=others)
-        tip_log(f"popup owned: {'yes' if ok else 'no'}" + ("" if ok or tries <= 1 else f", trying again ({tries - 1} left)"))
+        tip_log(
+            f"popup owned: {'yes' if ok else 'no'}" + ("" if ok or tries <= 1 else f", trying again ({tries - 1} left)")
+        )
         if not ok and tries > 1:
             later(win, 100, self._own_tip, win, tries - 1)
 
@@ -260,9 +327,11 @@ class TipsMixin:
                 tip_log(f"popup after {ms} ms at {at}, set again to {want}")
                 win.geometry(want)
             cx, cy = win.winfo_rootx() + win.winfo_width() // 2, win.winfo_rooty() + win.winfo_height() // 2
-            tip_log(f"popup after {ms} ms: mapped={win.winfo_ismapped()} viewable={win.winfo_viewable()} state={win.state()} "
-                    f"geometry={win.winfo_geometry()} on_monitor={winlink.on_screen(cx, cy)} plugin_state={self.root.state()} "
-                    f"{winlink.popup_stack(win, self.root)}".rstrip())
+            tip_log(
+                f"popup after {ms} ms: mapped={win.winfo_ismapped()} viewable={win.winfo_viewable()} state={win.state()} "
+                f"geometry={win.winfo_geometry()} on_monitor={winlink.on_screen(cx, cy)} plugin_state={self.root.state()} "
+                f"{winlink.popup_stack(win, self.root)}".rstrip()
+            )
         except tk.TclError as e:
             tip_log(f"popup after {ms} ms: {e}")
 
@@ -294,8 +363,13 @@ class TipsMixin:
     def _tips_setting_row(self, parent, pady=(12, 4)):
         """The same tick in the settings window (tab "Other settings")."""
         self._tips_setting_var = tk.BooleanVar(value=tips_hidden())
-        cb = ttk.Checkbutton(parent, text=HIDE_TEXT, variable=self._tips_setting_var, style="SetText.TCheckbutton",
-                             command=lambda: cfgmod.set_setting(HIDE_KEY, True if self._tips_setting_var.get() else None))
+        cb = ttk.Checkbutton(
+            parent,
+            text=HIDE_TEXT,
+            variable=self._tips_setting_var,
+            style="SetText.TCheckbutton",
+            command=lambda: cfgmod.set_setting(HIDE_KEY, True if self._tips_setting_var.get() else None),
+        )
         cb.pack(side="top", anchor="w", padx=14, pady=pady)
         Tooltip(cb, "Tick to stop the tip of the day when PxC starts; untick to see the tips again.")
         return cb

@@ -3,16 +3,17 @@ the one we use is the clunky windows one"): a square of saturation (left to righ
 under it, the new colour beside the old one, a Hex field and the colours used last. Enter or OK takes the colour, Escape or
 Cancel drops it. The colour maths has no Tk (tested in tests/test_colorpick.py); `ColorPicker` fills a frame the caller
 gives it (the Layout window puts it into one of its small windows)."""
+
 from __future__ import annotations
 
 import colorsys
 import re
 
-RECENT_SETTING = "recent_colors"     # the colours taken last, newest first (settings.json)
+RECENT_SETTING = "recent_colors"  # the colours taken last, newest first (settings.json)
 RECENT_MAX = 10
-RECENT_PER_ROW = 5          # the last colours in 2 rows of 5 (G12, user 2.12.)
-SV_SIZE = (220, 150)                 # the square (px before scaling)
-HUE_H = 14                           # the hue bar's height (px before scaling)
+RECENT_PER_ROW = 5  # the last colours in 2 rows of 5 (G12, user 2.12.)
+SV_SIZE = (220, 150)  # the square (px before scaling)
+HUE_H = 14  # the hue bar's height (px before scaling)
 _HEX = re.compile(r"^#?([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$")
 
 
@@ -58,16 +59,18 @@ def add_recent(recent: list, color: str) -> list:
 def sv_image(hue: float, w: int, h: int):
     """The square for `hue` as a Pillow picture: white to the full colour from left to right, black towards the bottom."""
     from PIL import Image
+
     base = Image.new("RGB", (w, h), hsv_to_hex(hue, 1.0, 1.0))
     white = Image.new("RGB", (w, h), "#ffffff")
     black = Image.new("RGB", (w, h), "#000000")
-    across = Image.linear_gradient("L").rotate(-90).resize((w, h))     # 255 on the left, 0 on the right
-    down = Image.linear_gradient("L").resize((w, h))                   # 0 at the top, 255 at the bottom
+    across = Image.linear_gradient("L").rotate(-90).resize((w, h))  # 255 on the left, 0 on the right
+    down = Image.linear_gradient("L").resize((w, h))  # 0 at the top, 255 at the bottom
     return Image.composite(black, Image.composite(white, base, across), down)
 
 
 def hue_image(w: int, h: int):
     from PIL import Image
+
     img = Image.new("RGB", (w, 1))
     px = img.load()
     for x in range(w):
@@ -85,6 +88,7 @@ class ColorPicker:
         from tkinter import ttk
         from PIL import ImageTk
         from .gui_common import BG, MUTED, Tooltip, font
+
         self._tk, self._ImageTk = tk, ImageTk
         self.parent, self.on_done, self.px = parent, on_done, px
         self.old = norm_hex(start) or "#ffffff"
@@ -96,13 +100,31 @@ class ColorPicker:
 
         self.l_note = None
         if note:
-            self.l_note = tk.Label(parent, text=note, bg=BG, fg=MUTED, font=font(9), justify="left", anchor="w", wraplength=self.W)
+            self.l_note = tk.Label(
+                parent, text=note, bg=BG, fg=MUTED, font=font(9), justify="left", anchor="w", wraplength=self.W
+            )
             self.l_note.pack(anchor="w", pady=(0, px(8)))
-        self.cv_sv = tk.Canvas(parent, width=self.W, height=self.H, highlightthickness=1, highlightbackground="#5c5c5c",
-                               bg=BG, cursor="crosshair", takefocus=0)
+        self.cv_sv = tk.Canvas(
+            parent,
+            width=self.W,
+            height=self.H,
+            highlightthickness=1,
+            highlightbackground="#5c5c5c",
+            bg=BG,
+            cursor="crosshair",
+            takefocus=0,
+        )
         self.cv_sv.pack(anchor="w")
-        self.cv_hue = tk.Canvas(parent, width=self.W, height=self.HH, highlightthickness=1, highlightbackground="#5c5c5c",
-                                bg=BG, cursor="sb_h_double_arrow", takefocus=0)
+        self.cv_hue = tk.Canvas(
+            parent,
+            width=self.W,
+            height=self.HH,
+            highlightthickness=1,
+            highlightbackground="#5c5c5c",
+            bg=BG,
+            cursor="sb_h_double_arrow",
+            takefocus=0,
+        )
         self.cv_hue.pack(anchor="w", pady=(px(8), 0))
         self._hue_img = ImageTk.PhotoImage(hue_image(self.W, self.HH), master=parent)
         self.cv_hue.create_image(0, 0, image=self._hue_img, anchor="nw")
@@ -137,20 +159,27 @@ class ColorPicker:
         self.f_recent = tk.Frame(low, bg=BG)
         if self.recent:
             self.f_recent.pack(side="left", anchor="s")
-            for n, c in enumerate(self.recent):      # 2 rows of 5 (G12, user 2.12.)
-                b = tk.Label(self.f_recent, bg=c, width=2, bd=0, cursor="hand2", highlightthickness=1,
-                             highlightbackground="#5c5c5c")
+            for n, c in enumerate(self.recent):  # 2 rows of 5 (G12, user 2.12.)
+                b = tk.Label(
+                    self.f_recent,
+                    bg=c,
+                    width=2,
+                    bd=0,
+                    cursor="hand2",
+                    highlightthickness=1,
+                    highlightbackground="#5c5c5c",
+                )
                 b.grid(row=n // RECENT_PER_ROW, column=n % RECENT_PER_ROW, padx=(0, px(4)), pady=(0, px(4)))
                 b.bind("<Button-1>", lambda e, c=c: self.set_color(c))
                 Tooltip(b, c)
 
         btns = tk.Frame(low, bg=BG)
-        btns.pack(side="right", anchor="s", pady=(0, px(4) if self.recent else 0))     # level with the swatches' bottom
-        self.f_buttons = btns          # for the tests
+        btns.pack(side="right", anchor="s", pady=(0, px(4) if self.recent else 0))  # level with the swatches' bottom
+        self.f_buttons = btns  # for the tests
         self.b_ok = ttk.Button(btns, text="OK", style="SetAccent.TButton", command=self.ok)
         self.b_ok.pack(side="right")
         self.b_cancel = ttk.Button(btns, text="Cancel", style="SetSmall.TButton", command=self.cancel)
-        self.b_cancel.pack(side="right", padx=(0, px(6)))
+        self.b_cancel.pack(side="right", fill="y", padx=(0, px(6)))  # as high as OK (G126)
         top = parent.winfo_toplevel()
         top.bind("<Return>", lambda e: (self.ok(), "break")[1])
         top.bind("<KP_Enter>", lambda e: (self.ok(), "break")[1])
@@ -178,10 +207,12 @@ class ColorPicker:
         self.cv_sv.create_oval(x - r, y - r, x + r, y + r, outline=ring, width=2, tags="mark")
         hx = self.h * (self.W - 1)
         self.cv_hue.delete("mark")
-        self.cv_hue.create_rectangle(hx - self.px(3), 1, hx + self.px(3), self.HH, outline="#ffffff", width=2, tags="mark")
+        self.cv_hue.create_rectangle(
+            hx - self.px(3), 1, hx + self.px(3), self.HH, outline="#ffffff", width=2, tags="mark"
+        )
         self.sw_new.configure(bg=c)
         if not self._typing and norm_hex(self.v_hex.get()) != c:
-            self._typing = True          # the trace must not read the field back
+            self._typing = True  # the trace must not read the field back
             self.v_hex.set(c)
             self._typing = False
 
@@ -204,7 +235,7 @@ class ColorPicker:
         if c is None or c == self.color():
             return
         h, self.s, self.v = hex_to_hsv(c)
-        if self.s > 0 and self.v > 0:       # grey and black have no hue: the bar stays where it was
+        if self.s > 0 and self.v > 0:  # grey and black have no hue: the bar stays where it was
             self.h = h
         self._typing = True
         try:

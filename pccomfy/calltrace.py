@@ -5,6 +5,7 @@ a ring of slots in a memory-mapped file: Windows writes its pages to disk even w
 On only while the switch file data/exchange/calltrace.on exists (costs time on every call). Read with
     python -m pccomfy.calltrace [file]       (the last calls, oldest first)
 """
+
 from __future__ import annotations
 
 import mmap
@@ -46,13 +47,15 @@ def start(folder: Path) -> Path | None:
             return
         try:
             code = frame.f_code
-            line = (f"{time.monotonic() - t0:9.3f} {threading.get_ident() % 100000:5d} {what} "
-                    f"{os.path.basename(code.co_filename)}:{frame.f_lineno} {code.co_name}")
+            line = (
+                f"{time.monotonic() - t0:9.3f} {threading.get_ident() % 100000:5d} {what} "
+                f"{os.path.basename(code.co_filename)}:{frame.f_lineno} {code.co_name}"
+            )
             with lock:
                 n = _state["n"] = _state["n"] + 1
                 off = (n % SLOTS) * SLOT
-                data = f"{n:010d} {line}".encode("utf-8", "replace")[:SLOT - 1]
-                mm[off:off + SLOT] = data + b"\n" + b" " * (SLOT - 1 - len(data))
+                data = f"{n:010d} {line}".encode("utf-8", "replace")[: SLOT - 1]
+                mm[off : off + SLOT] = data + b"\n" + b" " * (SLOT - 1 - len(data))
         except Exception:
             pass
 
@@ -82,7 +85,7 @@ def read(path: Path, last: int = 300) -> list[str]:
     raw = Path(path).read_bytes()
     rows = []
     for i in range(0, len(raw), SLOT):
-        s = raw[i:i + SLOT].rstrip(b"\0 \n").decode("utf-8", "replace")
+        s = raw[i : i + SLOT].rstrip(b"\0 \n").decode("utf-8", "replace")
         if s and s[:10].isdigit():
             rows.append(s)
     rows.sort()
@@ -91,5 +94,6 @@ def read(path: Path, last: int = 300) -> list[str]:
 
 if __name__ == "__main__":
     from pccomfy import config
+
     f = Path(sys.argv[1]) if len(sys.argv) > 1 else config.EXCHANGE_DIR / "calltrace.bin"
     print("\n".join(read(f, int(sys.argv[2]) if len(sys.argv) > 2 else 300)))

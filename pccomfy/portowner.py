@@ -5,6 +5,7 @@ PhotoCraft it talks to, and say so when another one is open (user 16.11., bug: C
 PhotoCraft). Standard library only: Windows asks iphlpapi (GetExtendedTcpTable), Linux reads /proc, macOS runs `lsof`
 (docs/plan/mac.md M1, untested on a real Mac). None = cannot tell.
 """
+
 from __future__ import annotations
 
 import os
@@ -12,7 +13,7 @@ import socket
 import subprocess
 import sys
 
-LISTEN_HEX = "0A"                      # /proc/net/tcp: state TCP_LISTEN
+LISTEN_HEX = "0A"  # /proc/net/tcp: state TCP_LISTEN
 TCP_TABLE_OWNER_PID_LISTENER = 3
 
 
@@ -60,7 +61,7 @@ def _linux_pid(port: int, proc: str = "/proc") -> int | None:
         try:
             fds = os.listdir(fd_dir)
         except OSError:
-            continue                    # another user's process, or gone
+            continue  # another user's process, or gone
         for fd in fds:
             try:
                 if os.readlink(os.path.join(fd_dir, fd)) in wanted:
@@ -72,19 +73,27 @@ def _linux_pid(port: int, proc: str = "/proc") -> int | None:
 
 # MIB_TCPROW_OWNER_PID (IPv4): state, local addr, local port, remote addr, remote port, pid = 6 DWORDs.
 # MIB_TCP6ROW_OWNER_PID (IPv6): local addr (16 bytes), scope, local port, remote addr (16), scope, remote port, state, pid = 14.
-_ROW_LAYOUT = {socket.AF_INET: (6, 2, 5), socket.AF_INET6: (14, 5, 13)}      # family: (DWORDs per row, port cell, pid cell)
+_ROW_LAYOUT = {socket.AF_INET: (6, 2, 5), socket.AF_INET6: (14, 5, 13)}  # family: (DWORDs per row, port cell, pid cell)
 
 
 def _windows_table(family: int = socket.AF_INET) -> list[tuple[int, int]] | None:
     """(local port, pid) of every listening socket of one address family, None when Windows could not give the table."""
     import ctypes
     from ctypes import wintypes
+
     fn = ctypes.windll.iphlpapi.GetExtendedTcpTable
-    fn.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD), wintypes.BOOL, wintypes.ULONG, ctypes.c_int, wintypes.ULONG]
+    fn.argtypes = [
+        ctypes.c_void_p,
+        ctypes.POINTER(wintypes.DWORD),
+        wintypes.BOOL,
+        wintypes.ULONG,
+        ctypes.c_int,
+        wintypes.ULONG,
+    ]
     fn.restype = wintypes.DWORD
     size = wintypes.DWORD(0)
     fn(None, ctypes.byref(size), False, family, TCP_TABLE_OWNER_PID_LISTENER, 0)
-    for _ in range(3):                  # the table can grow between the two calls
+    for _ in range(3):  # the table can grow between the two calls
         buf = ctypes.create_string_buffer(size.value + 1024)
         size = wintypes.DWORD(len(buf))
         if fn(buf, ctypes.byref(size), False, family, TCP_TABLE_OWNER_PID_LISTENER, 0) == 0:
@@ -96,7 +105,7 @@ def _windows_table(family: int = socket.AF_INET) -> list[tuple[int, int]] | None
     cells = ctypes.cast(ctypes.addressof(buf) + 4, ctypes.POINTER(wintypes.DWORD))
     rows = []
     for i in range(n):
-        row = cells[i * stride:(i + 1) * stride]
+        row = cells[i * stride : (i + 1) * stride]
         rows.append((socket.ntohs(row[port_cell] & 0xFFFF), row[pid_cell]))
     return rows
 
@@ -153,7 +162,9 @@ def lsof_pids(text: str) -> list[int]:
 def _mac_pid(port: int, run=subprocess.run) -> int | None:
     """macOS: the pid that listens on `port` (`lsof -nP -iTCP:<port> -sTCP:LISTEN -t`), None when there is none."""
     try:
-        done = run(["lsof", "-nP", f"-iTCP:{int(port)}", "-sTCP:LISTEN", "-t"], capture_output=True, text=True, timeout=5)
+        done = run(
+            ["lsof", "-nP", f"-iTCP:{int(port)}", "-sTCP:LISTEN", "-t"], capture_output=True, text=True, timeout=5
+        )
     except (OSError, subprocess.SubprocessError):
         return None
     pids = lsof_pids(done.stdout)

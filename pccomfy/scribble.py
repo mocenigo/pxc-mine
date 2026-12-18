@@ -11,6 +11,7 @@ The settings are the ones the blind test rounds 5 to 7 rated best (docs/tests/sk
 - the result is shifted to the photo's colours in the ring around the scribble (mean and spread per channel, spread
   held to 0.7 .. 1.4) and comes back opaque over the box, fading to 0 at the crop's sides (as Fill with Qwen and Fibo).
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -20,28 +21,28 @@ from PIL import Image, ImageFilter
 
 from . import fillmask, imaging
 
-RED = (252, 2, 2)          # as measured on the user's scribbles
-GREEN = (0, 255, 0)        # bright pure green (user 9.11.: for photos with much red)
-PAD = 0.08                 # the box around the strokes, a little larger
-MIN_SHARE = 0.0005         # 0.05 % of the picture (about 1000 pixels at 2 MP)
-FRAME_SHARE = 0.5          # a thin frame needs only half of MIN_SHARE ...
-FRAME_BOX = 0.01           # ... when the box of its strokes covers at least 1 % of the picture (a speck's box is tiny)
-CONTEXT = 0.4              # the crop around the box, as Remove with Flux and Qwen
-RING_PAD = 0.20            # the colour match leaves out the box + 20 % (where the new object may reach)
-FEATHER_PCT = 10.0         # soft edge in % of the box's shorter side
-LAYER_MAX_SHARE = 0.5      # a scribble layer covers at most half of the canvas
-LAYER_ONE_COLOUR = 0.9     # ... and at least 90 % of its solid pixels are near its main colour
-LAYER_THIN_PX = 0.004      # ... and it is thin: shrunk by 0.4 % of the shorter canvas side (at least 4 px) ...
-LAYER_THIN_LEFT = 0.5      # ... at most half of it is left
-GRID_PX = 8                # strokes closer than about 3 grid cells are one area: the grid is at least 8 px ...
-GRID_SIDE = 133            # ... and 1/133 of the shorter side (8 px at 1067 px, 17 px at 2309 px; T1 retest p08, 5.12.)
+RED = (252, 2, 2)  # as measured on the user's scribbles
+GREEN = (0, 255, 0)  # bright pure green (user 9.11.: for photos with much red)
+PAD = 0.08  # the box around the strokes, a little larger
+MIN_SHARE = 0.0005  # 0.05 % of the picture (about 1000 pixels at 2 MP)
+FRAME_SHARE = 0.5  # a thin frame needs only half of MIN_SHARE ...
+FRAME_BOX = 0.01  # ... when the box of its strokes covers at least 1 % of the picture (a speck's box is tiny)
+CONTEXT = 0.4  # the crop around the box, as Remove with Flux and Qwen
+RING_PAD = 0.20  # the colour match leaves out the box + 20 % (where the new object may reach)
+FEATHER_PCT = 10.0  # soft edge in % of the box's shorter side
+LAYER_MAX_SHARE = 0.5  # a scribble layer covers at most half of the canvas
+LAYER_ONE_COLOUR = 0.9  # ... and at least 90 % of its solid pixels are near its main colour
+LAYER_THIN_PX = 0.004  # ... and it is thin: shrunk by 0.4 % of the shorter canvas side (at least 4 px) ...
+LAYER_THIN_LEFT = 0.5  # ... at most half of it is left
+GRID_PX = 8  # strokes closer than about 3 grid cells are one area: the grid is at least 8 px ...
+GRID_SIDE = 133  # ... and 1/133 of the shorter side (8 px at 1067 px, 17 px at 2309 px; T1 retest p08, 5.12.)
 
 
 @dataclass
 class Found:
-    box: imaging.Box       # the strokes' box, PAD larger, in canvas pixels
-    box20: imaging.Box     # the same with RING_PAD (the part the colour match leaves out)
-    how: str               # "layer", "green" or "red"
+    box: imaging.Box  # the strokes' box, PAD larger, in canvas pixels
+    box20: imaging.Box  # the same with RING_PAD (the part the colour match leaves out)
+    how: str  # "layer", "green" or "red"
 
 
 def colour_pixels(a: np.ndarray, colour) -> np.ndarray:
@@ -69,7 +70,7 @@ def _areas(hit: np.ndarray) -> list[tuple[int, tuple]]:
         return []
     H, W = hit.shape
     k = max(GRID_PX, round(min(W, H) / GRID_SIDE))
-    small = Image.fromarray((hit * 255).astype("uint8")).resize((max(1, W // k), max(1, H // k)), Image.BOX)
+    small = Image.fromarray((hit * 255).astype("uint8")).resize((max(1, W // k), max(1, H // k)), Image.Resampling.BOX)
     grid = np.asarray(small.point(lambda v: 255 if v > 0 else 0).filter(ImageFilter.MaxFilter(7))) > 0
     seen = np.zeros_like(grid, dtype=bool)
     out = []
@@ -183,11 +184,15 @@ def box_mask(size: tuple[int, int], box: imaging.Box, feather_pct: float = FEATH
     blurred); canvas size. Used for the ring the colour match leaves out."""
     r = imaging.feather_radius(box.w, box.h, feather_pct)
     m = Image.new("L", size, 0)
-    m.paste(255, (max(0, box.x - r), max(0, box.y - r), min(size[0], box.x + box.w + r), min(size[1], box.y + box.h + r)))
+    m.paste(
+        255, (max(0, box.x - r), max(0, box.y - r), min(size[0], box.x + box.w + r), min(size[1], box.y + box.h + r))
+    )
     return m.filter(ImageFilter.GaussianBlur(r / 2.0)) if r > 0 else m
 
 
-def fade_mask(size: tuple[int, int], box: imaging.Box, reg: imaging.Box, feather_pct: float = FEATHER_PCT) -> Image.Image:
+def fade_mask(
+    size: tuple[int, int], box: imaging.Box, reg: imaging.Box, feather_pct: float = FEATHER_PCT
+) -> Image.Image:
     """The layer mask: opaque over the box, then a smooth fade that reaches 0 exactly at the crop's sides inside the
     picture (fillmask.crop_fade, as Fill with Qwen and Fibo); canvas size, 0 outside the crop."""
     W, H = size
@@ -219,22 +224,22 @@ def context_ring(size: tuple[int, int], reg: imaging.Box, leave_out: Image.Image
     """True inside the crop `reg` where `leave_out` is 0: the photo around the scribble the model should have kept."""
     W, H = size
     ring = np.zeros((H, W), bool)
-    ring[reg.y:reg.y + reg.h, reg.x:reg.x + reg.w] = True
+    ring[reg.y : reg.y + reg.h, reg.x : reg.x + reg.w] = True
     return ring & (np.asarray(leave_out) == 0)
 
 
-CHANGE_LEVEL = 30          # Reference at scribble: a change of the smoothed picture by this much (0..255) counts as the object
-CHANGE_BLUR = 0.003        # ... smoothed by 0.3 % of the crop's shorter side (the regenerated ground's grain drops out)
-CHANGE_GROW = 0.02         # ... the object's area grown by 2 % and
-CHANGE_SOFT = 0.004        # ... the fade from it at most 0.4 % wide plus the room to the crop's sides
-CHANGE_MAX = 0.85          # more than this share of the crop changed: the whole crop was redrawn, the fade alone stays
+CHANGE_LEVEL = 30  # Reference at scribble: a change of the smoothed picture by this much (0..255) counts as the object
+CHANGE_BLUR = 0.003  # ... smoothed by 0.3 % of the crop's shorter side (the regenerated ground's grain drops out)
+CHANGE_GROW = 0.02  # ... the object's area grown by 2 % and
+CHANGE_SOFT = 0.004  # ... the fade from it at most 0.4 % wide plus the room to the crop's sides
+CHANGE_MAX = 0.85  # more than this share of the crop changed: the whole crop was redrawn, the fade alone stays
 
 
 def _areas_touching(hit: np.ndarray, box: tuple[int, int, int, int], k: int = 4) -> np.ndarray:
     """The connected areas of `hit` (on a grid k times smaller) that reach into `box` (x0, y0, x1, y1), full size."""
     H, W = hit.shape
     gw, gh = max(1, W // k), max(1, H // k)
-    grid = np.asarray(Image.fromarray((hit * 255).astype("uint8")).resize((gw, gh), Image.BOX)) > 0
+    grid = np.asarray(Image.fromarray((hit * 255).astype("uint8")).resize((gw, gh), Image.Resampling.BOX)) > 0
     keep = np.zeros_like(grid)
     bx0, by0 = max(0, box[0] // k), max(0, box[1] // k)
     bx1, by1 = min(gw, -(-box[2] // k)), min(gh, -(-box[3] // k))
@@ -248,10 +253,10 @@ def _areas_touching(hit: np.ndarray, box: tuple[int, int, int, int], k: int = 4)
             if 0 <= yy < gh and 0 <= xx < gw and grid[yy, xx] and not keep[yy, xx]:
                 keep[yy, xx] = True
                 stack.append((yy, xx))
-    return np.asarray(Image.fromarray((keep * 255).astype("uint8")).resize((W, H), Image.NEAREST)) > 0
+    return np.asarray(Image.fromarray((keep * 255).astype("uint8")).resize((W, H), Image.Resampling.NEAREST)) > 0
 
 
-_grow_square = imaging.grow_square      # moved to imaging (user 8.12.: tone_offset and outside_drift use it too)
+_grow_square = imaging.grow_square  # moved to imaging (user 8.12.: tone_offset and outside_drift use it too)
 
 
 def whole_canvas_fade(hard: Image.Image, radius: int) -> Image.Image:
@@ -261,8 +266,9 @@ def whole_canvas_fade(hard: Image.Image, radius: int) -> Image.Image:
     return Image.fromarray(np.maximum(a, np.clip(blur * 2.0, 0, 255)).round().astype(np.uint8))
 
 
-def object_mask(photo: Image.Image, layer: Image.Image, found: Found, reg: imaging.Box,
-                feather_pct: float = FEATHER_PCT) -> Image.Image:
+def object_mask(
+    photo: Image.Image, layer: Image.Image, found: Found, reg: imaging.Box, feather_pct: float = FEATHER_PCT
+) -> Image.Image:
     """Reference at scribble (user 15.11., window test: Flux 3 and Fibo drew the object larger than the scribble, and what
     reached past the box lay in the fade and came out soft): like fade_mask, but opaque over the box AND wherever the result
     changed the photo clearly in an area that reaches into the box (the object and its shadow); the fade starts from that
@@ -282,19 +288,25 @@ def object_mask(photo: Image.Image, layer: Image.Image, found: Found, reg: imagi
     bx, by = found.box.x - reg.x, found.box.y - reg.y
     obj = _areas_touching(hit, (bx, by, bx + found.box.w, by + found.box.h))
     grow = min(max(3, round(side * CHANGE_GROW)) | 1, 31)
-    hard = Image.fromarray((_grow_square(obj, grow) * 255).astype("uint8"))      # as MaxFilter(grow), but fast
+    hard = Image.fromarray((_grow_square(obj, grow) * 255).astype("uint8"))  # as MaxFilter(grow), but fast
     hard.paste(255, (bx, by, bx + found.box.w, by + found.box.h))
     if any(inner):
         soft = fillmask.crop_fade(hard, max(1, round(side * CHANGE_SOFT)), inner)
-    else:      # the whole canvas (Fibo, user 15.11.): crop_fade would cover all of it; a soft edge around the object instead
+    else:  # the whole canvas (Fibo, user 15.11.): crop_fade would cover all of it; a soft edge around the object instead
         soft = whole_canvas_fade(hard, max(2, imaging.feather_radius(found.box.w, found.box.h, feather_pct) // 2))
     full = Image.new("L", photo.size, 0)
     full.paste(soft, (reg.x, reg.y))
     return full
 
 
-def change_mask(photo: Image.Image, result: Image.Image, sel: imaging.Box, reg: imaging.Box, canvas: tuple[int, int],
-                base: Image.Image) -> Image.Image:
+def change_mask(
+    photo: Image.Image,
+    result: Image.Image,
+    sel: imaging.Box,
+    reg: imaging.Box,
+    canvas: tuple[int, int],
+    base: Image.Image,
+) -> Image.Image:
     """Fill with Qwen (user 21.11.: it often drew the object larger than the selection and the layer mask cut it off): the
     layer mask `base` (crop size) plus, opaque, wherever `result` changed `photo` clearly in an area that reaches into the
     selection box `sel` (canvas coordinates), fading out to the crop's sides like base (fillmask.crop_fade). `photo` and
@@ -323,11 +335,13 @@ def change_mask(photo: Image.Image, result: Image.Image, sel: imaging.Box, reg: 
     return Image.fromarray(out.astype(np.uint8))
 
 
-def put_back(photo: Image.Image, result: Image.Image, found: Found, reg: imaging.Box) -> tuple[Image.Image, Image.Image]:
+def put_back(
+    photo: Image.Image, result: Image.Image, found: Found, reg: imaging.Box
+) -> tuple[Image.Image, Image.Image]:
     """The new layer (canvas size: the photo with the model's crop pasted at `reg`, colour matched) and its layer mask
     (fade_mask). Where the mask is 0 the layer shows the photo unchanged."""
     size = photo.size
     layer = photo.convert("RGB").copy()
-    layer.paste(result.convert("RGB").resize((reg.w, reg.h), Image.LANCZOS), (reg.x, reg.y))
+    layer.paste(result.convert("RGB").resize((reg.w, reg.h), Image.Resampling.LANCZOS), (reg.x, reg.y))
     ring = context_ring(size, reg, box_mask(size, found.box20))
     return colour_match(layer, photo, ring), fade_mask(size, found.box, reg)

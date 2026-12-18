@@ -1,4 +1,5 @@
 """The extra LoRA rows and the LoRA switch. (moved out of gui.py unchanged; see PLAN.md, phase 0)."""
+
 from __future__ import annotations
 
 import re
@@ -7,19 +8,21 @@ from .gui_common import *  # noqa: F401,F403
 from .gui_common import __all__ as _ALL  # noqa: F401
 from .gui_theme import ICON_PX
 
-LORA_SEARCH_TIP = "Type to search, click a LoRA to take it."      # the name box's tooltip while it is empty
+LORA_SEARCH_TIP = "Type to search, click a LoRA to take it."  # the name box's tooltip while it is empty
 # LoRA Manager (docs/plan/lora-manager.md): the trigger words of a LoRA in a drop-down behind a tag icon in its row (user
 # 3.12.: "Dropdown je LoRA"; until then small buttons under the row, LM2). A trigger can be a word, several, a whole sentence
 # or none: the icon shows only when there are words, the list shows each one whole and wrapped.
 LORA_WORD_TIP = "Trigger word from LoRA Manager. Click to add it to the prompt."
 LORA_TAG_TIP = "Trigger words of this LoRA (from LoRA Manager): click to pick one for the prompt."
-LORA_WORDS_MAX = 40           # words in the list at most
-LORA_WORDS_DELAY_MS = 400     # wait after the last key in the name box before asking
-LORAS_OFF = "custom_loras_off"         # setting: "Disable custom LoRAs in PxC" (user 12.12.): no fold-out, nothing sent
-LORA_WORDS_AUTO = "lora_words_auto"     # setting: add a picked LoRA's words to the prompt by itself (user 3.12., off at start)
+LORA_WORDS_MAX = 40  # words in the list at most
+LORA_WORDS_DELAY_MS = 400  # wait after the last key in the name box before asking
+LORAS_OFF = "custom_loras_off"  # setting: "Disable custom LoRAs in PxC" (user 12.12.): no fold-out, nothing sent
+LORA_WORDS_AUTO = (
+    "lora_words_auto"  # setting: add a picked LoRA's words to the prompt by itself (user 3.12., off at start)
+)
 LORA_FILE_ENDINGS = (".safetensors", ".ckpt", ".pt", ".bin")
-LORA_ICON_SCALE = 0.85        # the icons of a LoRA row: list, trigger words, x (G42, user 8.12.: rows closer together)
-LORA_REFOCUS_MS = 150         # after a pick the name field takes the focus once more after this (G42, window test 8.12.)
+LORA_ICON_SCALE = 0.85  # the icons of a LoRA row: list, trigger words, x (G42, user 8.12.: rows closer together)
+LORA_REFOCUS_MS = 150  # after a pick the name field takes the focus once more after this (G42, window test 8.12.)
 
 
 def lora_word_present(text: str, word: str, siblings=()) -> bool:
@@ -32,12 +35,55 @@ def lora_word_present(text: str, word: str, siblings=()) -> bool:
 
     def whole(x: str) -> str:
         return r"(?<!\w)" + re.escape(x) + r"(?!\w)"
+
     key = w.casefold()
-    longer = sorted({s.strip() for s in siblings if isinstance(s, str) and len(s.strip()) > len(w)
-                     and s.strip().casefold() != key}, key=len, reverse=True)
+    longer = sorted(
+        {s.strip() for s in siblings if isinstance(s, str) and len(s.strip()) > len(w) and s.strip().casefold() != key},
+        key=len,
+        reverse=True,
+    )
     for s in longer:
         text = re.sub(whole(s), ",", text, flags=re.IGNORECASE)
     return re.search(whole(w), text, re.IGNORECASE) is not None
+
+
+_LEAD = re.compile(r":(\s|$)")  # a colon that ends a word; "(cyborg:1.2)" is a weight, not an instruction
+_SENTENCE_END = (",", ".", ";", ":", "!", "?")  # after these the next word follows a space, not ", "
+
+
+def lora_word_leads(word: str) -> bool:
+    """Whether a trigger goes in front of the prompt: an instruction with a colon ("Next Scene:",
+    "Relight <ref_image_0>: ..."), which the LoRA learned at the start of its prompts."""
+    return _LEAD.search(word.strip()) is not None
+
+
+def lora_word_insert(text: str, word: str, siblings=()) -> str:
+    """The prompt with one trigger word added: an instruction in front, any other word at the end, after ", " or,
+    when the text already ends a sentence or clause, after a space. Unchanged when the word is already there."""
+    w = word.strip()
+    if lora_word_present(text, w, siblings):
+        return text
+    if lora_word_leads(w):
+        body = text.lstrip()
+        return w + (" " + body if body else "")
+    body = text.rstrip()
+    if not body:
+        return w
+    return body + (" " if body.endswith(_SENTENCE_END) else ", ") + w
+
+
+def lora_words_insert(text: str, words, siblings=()) -> str:
+    """The prompt with several trigger words added in their order: the leading ones are put in front last to first."""
+    words = [w for w in words if isinstance(w, str)]
+    for w in [w for w in words if not lora_word_leads(w)] + [w for w in reversed(words) if lora_word_leads(w)]:
+        text = lora_word_insert(text, w, siblings)
+    return text
+
+
+def lora_sorted(names, typed: str = "") -> list:
+    """The LoRA list for a drop-down, filtered by what was typed (all words, any case), in alphabetical order."""
+    words = typed.lower().split()
+    return sorted((n for n in names if all(w in n.lower() for w in words)), key=lambda n: n.casefold())
 
 
 class LoraMixin:
@@ -45,25 +91,31 @@ class LoraMixin:
 
     # no upper limit for the rows (user 12.12.: "der user kann soviele ergänzen wie er möchte"; was 6 since 29.11.)
 
-    LORA_HINTS = {"qwen": ("qwen",), "flux2": ("flux 2", "flux2", "flux_2"), "flux3": ("flux 3", "flux3", "flux_3"),
-                  "moss": ("moss",), "fibo": ("fibo", "bria")}
-
     def _lora_choices(self, typed: str = "") -> list[str]:
-        """The LoRA list for a drop-down: this model's folder first, filtered by what was typed (all words, any case)."""
-        hints = self.LORA_HINTS.get(self.v_model.get(), ())
-        names = sorted(self.all_loras, key=lambda n: (not any(h in n.lower() for h in hints), n.lower()))
-        words = typed.lower().split()
-        return [n for n in names if all(w in n.lower() for w in words)]
+        """The LoRA list for a drop-down: alphabetical, narrowed to what was typed."""
+        return lora_sorted(self.all_loras, typed)
 
     def _add_lora_row(self, name: str = "", strength: float = 1.0, on: bool = True):
         row = ttk.Frame(self.f_xl_rows)
-        row.pack(fill="x", pady=1)         # G42 (user 8.12.): the rows closer together through LORA_ICON_SCALE and LoraIcon
+        row.pack(fill="x", pady=1)  # G42 (user 8.12.): the rows closer together through LORA_ICON_SCALE and LoraIcon
         row.columnconfigure(1, weight=1)
-        v_name, v_str = tk.StringVar(value=name), tk.StringVar(value=f"{float(strength):g}")   # text: "0,2" can be typed
+        v_name, v_str = tk.StringVar(value=name), tk.StringVar(value=f"{float(strength):g}")  # text: "0,2" can be typed
         v_on = tk.BooleanVar(value=bool(on))
-        rec = {"frame": row, "name": v_name, "strength": v_str, "on": v_on, "list": None, "box": None,
-               "words": None, "word_list": [], "word_btns": [], "words_for": None, "words_job": None,
-               "words_asking": None, "auto_add": False}
+        rec = {
+            "frame": row,
+            "name": v_name,
+            "strength": v_str,
+            "on": v_on,
+            "list": None,
+            "box": None,
+            "words": None,
+            "word_list": [],
+            "word_btns": [],
+            "words_for": None,
+            "words_job": None,
+            "words_asking": None,
+            "auto_add": False,
+        }
         # the tick in front (user 20.11.): unticked, the row stays (grey) but its LoRA is not sent; the state is saved
         cb = ttk.Checkbutton(row, variable=v_on, command=lambda: self._lora_on_changed(rec))
         cb.grid(row=0, column=0, padx=(0, 2))
@@ -74,27 +126,39 @@ class LoraMixin:
         ent.grid(row=0, column=1, sticky="ew")
         rec["entry"] = ent
         # the arrow only white, without a background of its own (user 28.11.: "braucht keinen hintergrund")
-        btn = ttk.Button(row, image=self._icon("chevron-down", MUTED, px=round(ICON_PX * LORA_ICON_SCALE)), style="LoraIcon.TButton",
-                         command=lambda: self._lora_toggle(rec))     # 85 % like the tag and the × (G42: the full size made the row high)
+        btn = ttk.Button(
+            row,
+            **self._icon_opts("chevron-down", MUTED, px=round(ICON_PX * LORA_ICON_SCALE), style="LoraIcon.TButton"),
+            command=lambda: self._lora_toggle(rec),
+        )  # 85 % like the tag and the × (G42: the full size made the row high)
         btn.grid(row=0, column=2, padx=(2, 0))
         rec["btn"] = btn
         # the tag icon: the trigger words' drop-down; in the grid only while the LoRA Manager has words for this LoRA
-        tag = ttk.Button(row, image=self._icon("tag", MUTED, px=round(ICON_PX * LORA_ICON_SCALE)), style="LoraIcon.TButton",
-                         command=lambda: self._lora_words_toggle(rec))
+        tag = ttk.Button(
+            row,
+            **self._icon_opts("tag", MUTED, px=round(ICON_PX * LORA_ICON_SCALE), style="LoraIcon.TButton"),
+            command=lambda: self._lora_words_toggle(rec),
+        )
         tag.grid(row=0, column=3, padx=(4, 0))
         tag.grid_remove()
         rec["tag"] = tag
         rec["tag_tip"] = Tooltip(tag, LORA_TAG_TIP)
-        sp = ttk.Spinbox(row, textvariable=v_str, from_=0.0, to=1.5, increment=0.05, width=4)     # 5 -> 3 (user 28.11.: "ca. 1/3"), then 15 % wider again: 4 (45 -> 51 px)
+        sp = ttk.Spinbox(
+            row, textvariable=v_str, from_=0.0, to=1.5, increment=0.05, width=4
+        )  # 5 -> 3 (user 28.11.: "ca. 1/3"), then 15 % wider again: 4 (45 -> 51 px)
         sp.grid(row=0, column=4, padx=4)
         rec["spin"] = sp
-        try:      # numbers only, comma or point (user 28.10.); the arrows and Up/Down step from the typed value
+        try:  # numbers only, comma or point (user 28.10.); the arrows and Up/Down step from the typed value
             sp.configure(validate="key", validatecommand=(sp.register(number_typed_ok), "%d", "%S", "%P"))
         except (AttributeError, tk.TclError):
             pass
         for ev in ("<FocusOut>", "<Return>", "<Up>", "<Down>", "<ButtonPress-1>"):
             sp.bind(ev, lambda e, r=rec: self._lora_strength_text(r), add="+")
-        rm = ttk.Button(row, image=self._icon("remove", MUTED, px=round(ICON_PX * LORA_ICON_SCALE)), style="LoraIcon.TButton", command=lambda: self._remove_lora_row(rec))   # 85 % of the usual icon (user 29.11.)
+        rm = ttk.Button(
+            row,
+            **self._icon_opts("remove", MUTED, px=round(ICON_PX * LORA_ICON_SCALE), style="LoraIcon.TButton"),
+            command=lambda: self._remove_lora_row(rec),
+        )  # 85 % of the usual icon (user 29.11.)
         rm.grid(row=0, column=5)
         # Shift+click on a × removes every row (user 12.12.)
         rm.bind("<Shift-Button-1>", lambda e: (self._remove_all_loras(), "break")[1])
@@ -108,8 +172,10 @@ class LoraMixin:
         Tooltip(btn, "Show all LoRAs")
         # hovering shows the LoRA's full name, which the narrow box cuts off (user 27.11.); an empty box keeps the hint
         tip = rec["tip"] = Tooltip(ent, "")
+
         def name_tip(*_a, t=tip, v=v_name):
             t.text = v.get().strip() or LORA_SEARCH_TIP
+
         v_name.trace_add("write", name_tip)
         v_name.trace_add("write", lambda *_a, r=rec: self._lora_words_later(r))
         v_name.trace_add("write", lambda *_a: self._lora_count())
@@ -118,7 +184,7 @@ class LoraMixin:
         self._lora_words_later(rec, 0)
         self._lora_on_changed(rec)
         if len(self.lora_rows) == 1:
-            self._show_loras()           # the first row: the head is no longer dimmed (user 3.12.)
+            self._show_loras()  # the first row: the head is no longer dimmed (user 3.12.)
 
     def _lora_on_changed(self, rec: dict):
         """The row's tick: unticked, its name, list button and strength are grey (the tick and the × stay usable)."""
@@ -134,12 +200,24 @@ class LoraMixin:
             self._lora_words_hide(rec)
         self._lora_count()
         if hasattr(self, "_adv_dots"):
-            self._adv_dots(later=True)      # the blue "changed" dot of Custom LoRAs
+            self._adv_dots(later=True)  # the blue "changed" dot of Custom LoRAs
 
     def _lora_key(self, rec: dict, e):
-        if getattr(e, "keysym", "") in ("Return", "Escape", "Tab", "Up", "Down", "Left", "Right", "Shift_L", "Shift_R", "Control_L", "Control_R"):
+        if getattr(e, "keysym", "") in (
+            "Return",
+            "Escape",
+            "Tab",
+            "Up",
+            "Down",
+            "Left",
+            "Right",
+            "Shift_L",
+            "Shift_R",
+            "Control_L",
+            "Control_R",
+        ):
             return
-        rec["typed"] = True             # typed by hand: only a LoRA of the list may stay (_lora_settle, user 9.12.)
+        rec["typed"] = True  # typed by hand: only a LoRA of the list may stay (_lora_settle, user 9.12.)
         self._lora_show(rec, rec["name"].get())
 
     def _lora_take_first(self, rec: dict):
@@ -167,6 +245,7 @@ class LoraMixin:
     def _lora_left(self, rec: dict):
         """The name field lost the focus: once Tk is idle, unless the focus went into its own list, the list closes and a
         typed name is checked (_lora_settle)."""
+
         def check():
             if not self._alive(rec.get("frame")):
                 return
@@ -178,6 +257,7 @@ class LoraMixin:
             if f is not None and (f is rec["entry"] or (box is not None and str(f).startswith(str(box)))):
                 return
             self._lora_hide(rec)
+
         try:
             self.root.after_idle(check)
         except tk.TclError:
@@ -194,14 +274,25 @@ class LoraMixin:
         try:
             names = self._lora_choices(typed)[:400]
             if not names:
-                self._lora_hide(rec, settle=False)     # still typing: the text stays until the field is left
+                self._lora_hide(rec, settle=False)  # still typing: the text stays until the field is left
                 return
             box = rec.get("box")
             if box is None:
                 box = ttk.Frame(self.f_xl_rows)
-                lb = tk.Listbox(box, height=8, exportselection=False, activestyle="none", bg=FIELD_BG, fg=FG,
-                                selectbackground=ACCENT, selectforeground="#1b1b1b", relief="flat", highlightthickness=1,
-                                highlightbackground="#454545", font=font(9))
+                lb = tk.Listbox(
+                    box,
+                    height=8,
+                    exportselection=False,
+                    activestyle="none",
+                    bg=FIELD_BG,
+                    fg=FG,
+                    selectbackground=ACCENT,
+                    selectforeground="#1b1b1b",
+                    relief="flat",
+                    highlightthickness=1,
+                    highlightbackground="#454545",
+                    font=font(9),
+                )
                 sb = ttk.Scrollbar(box, orient="vertical", command=lb.yview)
                 lb.configure(yscrollcommand=sb.set)
                 sb.pack(side="right", fill="y")
@@ -212,13 +303,14 @@ class LoraMixin:
                 lb.bind("<Escape>", lambda e: (self._lora_hide(rec), rec["entry"].focus_set(), "break")[2])
                 rec["box"], rec["list"] = box, lb
             lb = rec["list"]
+            rec["list_names"] = list(names)
             lb.configure(height=max(1, min(8, len(names))))
             lb.delete(0, "end")
             for n in names:
                 lb.insert("end", n)
             if self._sized:
                 self._fit_height()
-        except Exception as e:      # shown instead of silently doing nothing
+        except Exception as e:  # shown instead of silently doing nothing
             self._status(f"LoRA list: {e}", error=True)
 
     def _lora_focus_list(self, rec: dict):
@@ -236,9 +328,13 @@ class LoraMixin:
         if lb is None:
             return
         sel = lb.curselection()
+        shown = rec.get("list_names") or []
+        if sel and sel[0] < len(shown) and shown[sel[0]] is None:
+            lb.selection_clear(0, "end")  # the line between the groups is no LoRA
+            return
         if sel:
             rec["typed"] = False
-            rec["auto_add"] = True          # picked by hand: its words may go into the prompt by themselves (setting)
+            rec["auto_add"] = True  # picked by hand: its words may go into the prompt by themselves (setting)
             rec["name"].set(lb.get(sel[0]))
         # the focus into the name field BEFORE the list goes (G42, window test 8.12.: "funktioniert noch nicht"): destroying
         # the list while it held the focus gave the focus to the window, after the field had taken it
@@ -249,6 +345,7 @@ class LoraMixin:
         """After a LoRA is taken (G42, user 7.12.): the name field has the focus at once and its text is selected, so the next
         key press starts a new search. Once now and once when Tk is idle: the list was destroyed just before, which can
         take the focus away again."""
+
         def ready():
             if not self._alive(rec.get("frame")):
                 return
@@ -259,8 +356,9 @@ class LoraMixin:
                 e.icursor("end")
             except (tk.TclError, KeyError):
                 pass
+
         ready()
-        try:        # again once Tk is idle and a moment later: Windows can still hand the focus to the window meanwhile
+        try:  # again once Tk is idle and a moment later: Windows can still hand the focus to the window meanwhile
             self.root.after_idle(ready)
             self.root.after(LORA_REFOCUS_MS, ready)
         except tk.TclError:
@@ -323,15 +421,15 @@ class LoraMixin:
             self._lora_words_show(rec, [])
             return
         if name in (rec.get("words_for"), rec.get("words_asking")):
-            return          # known, or its answer is on the way (a Refresh while asking)
+            return  # known, or its answer is on the way (a Refresh while asking)
         rec["words_asking"] = name
         box: dict = {}
         comfy = self.comfy
 
-        def work():        # in the background: a ComfyUI that does not answer would hold the window up to 30 s
+        def work():  # in the background: a ComfyUI that does not answer would hold the window up to 30 s
             try:
                 box["words"] = comfy.lora_trigger_words(name)
-            except Exception:       # lora_trigger_words never raises; a stand-in in a test might
+            except Exception:  # lora_trigger_words never raises; a stand-in in a test might
                 box["words"] = []
 
         threading.Thread(target=work, daemon=True, name="pcc-lora-words").start()
@@ -343,7 +441,7 @@ class LoraMixin:
             if rec.get("words_asking") == name:
                 rec["words_asking"] = None
             if rec not in self.lora_rows or rec["name"].get().strip() != name:
-                return          # the row is gone or holds another LoRA now: its own request answers for it
+                return  # the row is gone or holds another LoRA now: its own request answers for it
             rec["words_for"] = name
             self._lora_words_show(rec, box["words"])
 
@@ -361,7 +459,11 @@ class LoraMixin:
                 if words:
                     tag.grid()
                     n = len(words)
-                    rec["tag_tip"].text = LORA_TAG_TIP if n > 1 else "Trigger word of this LoRA (from LoRA Manager): click to add it to the prompt."
+                    rec["tag_tip"].text = (
+                        LORA_TAG_TIP
+                        if n > 1
+                        else "Trigger word of this LoRA (from LoRA Manager): click to add it to the prompt."
+                    )
                     tag.configure(state="normal" if rec["on"].get() else "disabled")
                 else:
                     tag.grid_remove()
@@ -370,8 +472,7 @@ class LoraMixin:
         if rec.get("auto_add"):
             rec["auto_add"] = False
             if words and rec["on"].get() and cfgmod.get_setting(LORA_WORDS_AUTO):
-                for w in words:
-                    self._lora_word_add(w, words)
+                self._lora_words_put(words, words)
         if getattr(self, "_sized", False):
             self._fit_height()
 
@@ -387,7 +488,7 @@ class LoraMixin:
         words = rec.get("word_list") or []
         if not words:
             return
-        for r in self.lora_rows:          # one list open at a time
+        for r in self.lora_rows:  # one list open at a time
             self._lora_hide(r)
             if r is not rec:
                 self._lora_words_hide(r)
@@ -397,8 +498,19 @@ class LoraMixin:
         wrap = max(self._px(120), int(rec["frame"].winfo_width() or self._px(300)) - self._px(16))
 
         def item(text, cmd, fg=FG, tip=""):
-            lb = tk.Label(box, text=text, anchor="w", justify="left", wraplength=wrap, bg=FIELD_BG, fg=fg, font=font(9),
-                          padx=self._px(6), pady=self._px(2), cursor="hand2")
+            lb = tk.Label(
+                box,
+                text=text,
+                anchor="w",
+                justify="left",
+                wraplength=wrap,
+                bg=FIELD_BG,
+                fg=fg,
+                font=font(9),
+                padx=self._px(6),
+                pady=self._px(2),
+                cursor="hand2",
+            )
             lb.pack(fill="x")
             lb.bind("<Enter>", lambda e: lb.configure(bg=ACCENT, fg=ON_ACCENT), add="+")
             lb.bind("<Leave>", lambda e: lb.configure(bg=FIELD_BG, fg=fg), add="+")
@@ -407,17 +519,33 @@ class LoraMixin:
                 Tooltip(lb, tip)
             rec["word_btns"].append(lb)
             return lb
+
         if len(words) > 1:
-            item("Add all", lambda: (self._lora_words_add_all(rec), self._lora_words_hide(rec)), fg=MUTED,
-                 tip="Adds every trigger word of this LoRA to the prompt.")
+            item(
+                "Add all",
+                lambda: (self._lora_words_add_all(rec), self._lora_words_hide(rec)),
+                fg=MUTED,
+                tip="Adds every trigger word of this LoRA to the prompt.",
+            )
         for w in words:
             item(w, lambda x=w: (self._lora_word_add(x, words), self._lora_words_hide(rec)), tip=LORA_WORD_TIP)
         foot = tk.Frame(box, bg=FIELD_BG)
         foot.pack(fill="x", pady=(2, 0))
-        for text, cmd, tip in (("Edit in LoRA Manager", self._lora_manager_open,
-                                "Opens the LoRA Manager page in your browser, where you can change the trigger words."),
-                               ("Reload", self._lora_words_reload, "Reads the trigger words again (after you changed them in LoRA Manager).")):
-            lb = tk.Label(foot, text=text, bg=FIELD_BG, fg=MUTED, font=font(8), padx=self._px(6), pady=self._px(2), cursor="hand2")
+        for text, cmd, tip in (
+            (
+                "Edit in LoRA Manager",
+                self._lora_manager_open,
+                "Opens the LoRA Manager page in your browser, where you can change the trigger words.",
+            ),
+            (
+                "Reload",
+                self._lora_words_reload,
+                "Reads the trigger words again (after you changed them in LoRA Manager).",
+            ),
+        ):
+            lb = tk.Label(
+                foot, text=text, bg=FIELD_BG, fg=MUTED, font=font(8), padx=self._px(6), pady=self._px(2), cursor="hand2"
+            )
             lb.pack(side="left")
             lb.bind("<Enter>", lambda e, w=lb: w.configure(fg=FG), add="+")
             lb.bind("<Leave>", lambda e, w=lb: w.configure(fg=MUTED), add="+")
@@ -439,11 +567,10 @@ class LoraMixin:
 
     def _lora_words_add_all(self, rec: dict):
         words = list(rec.get("word_list") or [])
-        for w in words:
-            self._lora_word_add(w, words)
+        self._lora_words_put(words, words)
 
     def _lora_words_reload(self):
-        """Forget the kept words and ask again for every row (after an edit in the LoRA Manager)."""
+        """Forget the kept words and ask again for every row (after an edit in the LoRA Manager);"""
         try:
             self.comfy.forget_lora_words()
         except AttributeError:
@@ -456,28 +583,31 @@ class LoraMixin:
     def _lora_manager_open(self):
         """The LoRA Manager's page in the browser (it runs inside ComfyUI)."""
         import webbrowser
+
         try:
             webbrowser.open(self.comfy.lora_manager_url())
-        except Exception as e:      # shown instead of silently doing nothing
+        except Exception as e:  # shown instead of silently doing nothing
             self._status(f"LoRA Manager: {e}", error=True)
 
     # ---------- the fold-out "Custom LoRAs" (user 3.12.) ----------
 
     def _loras_off(self) -> bool:
-        """"Disable custom LoRAs in PxC" is ticked in the settings (user 12.12.), or the model takes none (Kandinsky)."""
+        """ "Disable custom LoRAs in PxC" is ticked in the settings (user 12.12.), or the model takes none (Kandinsky)."""
         return bool(cfgmod.get_setting(LORAS_OFF)) or self._picture_only()
 
     def _show_loras(self):
         parts = (self.sep_loras, self.f_lora_head, self.f_xl)
-        if self._loras_off():        # the whole fold-out goes; f_lora stays packed as the anchor of the rows above it
+        if self._loras_off():  # the whole fold-out goes; f_lora stays packed as the anchor of the rows above it
             for w in parts:
                 w.pack_forget()
             if self.f_lora.winfo_manager():
                 self.f_lora.pack_configure(pady=0)
-            self.f_lora.configure(height=1)      # an emptied frame keeps its old height: an empty line under Creativity (user 15.12.)
+            self.f_lora.configure(
+                height=1
+            )  # an emptied frame keeps its old height: an empty line under Creativity (user 15.12.)
             self._lora_count()
             return
-        if not self.f_lora_head.winfo_manager():     # back after the setting was switched off: line and head in order
+        if not self.f_lora_head.winfo_manager():  # back after the setting was switched off: line and head in order
             self.f_xl.pack_forget()
             self.sep_loras.pack(fill="x", pady=(0, 2))
             self.f_lora_head.pack(fill="x")
@@ -485,10 +615,17 @@ class LoraMixin:
                 self.f_lora.pack_configure(pady=(2, 0))
         empty = not self.lora_rows
         if empty:
-            self.v_lora_open.set(False)      # no LoRA, nothing to show: the fold stays closed (user 3.12.)
+            self.v_lora_open.set(False)  # no LoRA, nothing to show: the fold stays closed (user 3.12.)
         opened = bool(self.v_lora_open.get())
-        self.btn_lora.configure(text="Custom LoRAs", compound="left",
-                                image=self._icon("chevron-down" if opened else "chevron-right", DISABLED if empty else MUTED))
+        # with the icon fonts the arrow takes the text colour: an empty fold greys both
+        self.btn_lora.configure(
+            **self._icon_opts(
+                "chevron-down" if opened else "chevron-right",
+                DISABLED if empty else MUTED,
+                style="Dim.Adv.Link.TButton" if empty else "Adv.Link.TButton",
+                text="Custom LoRAs",
+            )
+        )
         tt = getattr(self, "tt_lora", None)
         if tt is not None:
             tt.text = LORA_FOLD_EMPTY_TIP if empty else LORA_FOLD_TIP
@@ -499,7 +636,7 @@ class LoraMixin:
         self._lora_count()
 
     def _toggle_loras(self):
-        if not self.lora_rows:       # nothing to open: only "Add" opens it (user 3.12.)
+        if not self.lora_rows:  # nothing to open: only "Add" opens it (user 3.12.)
             return
         self.v_lora_open.set(not self.v_lora_open.get())
         self._show_loras()
@@ -508,7 +645,7 @@ class LoraMixin:
             self._scroll_into_view(self.f_lora)
 
     def _add_lora_clicked(self):
-        """"Add" in the head row: opens the fold when it is closed, then adds a row whose name field has the focus and whose
+        """ "Add" in the head row: opens the fold when it is closed, then adds a row whose name field has the focus and whose
         list is open at once: typing narrows it (user 9.12.)."""
         n = len(self.lora_rows)
         self._add_lora_row()
@@ -533,21 +670,21 @@ class LoraMixin:
             pass
 
     def _lora_word_add(self, word: str, siblings=()):
-        """Adds the word at the end of the prompt (visible and editable, "Prompt always visible"), after ", " when the prompt
-        has text; nothing when the prompt field is locked or the word is already in it (`lora_word_present`; `siblings`
-        are the other trigger words of the same LoRA)."""
+        """Adds one trigger word to the prompt (`lora_word_insert`; `siblings` are the other words of the same LoRA)."""
+        self._lora_words_put([word], siblings)
+
+    def _lora_words_put(self, words, siblings=()):
+        """Puts trigger words into the prompt (visible and editable, "Prompt always visible"): instructions in front,
+        the rest at the end; nothing when the prompt field is locked or a word is already in it."""
         t = self.t_prompt
         if str(t.cget("state")) == "disabled":
             return
         text = t.get("1.0", "end-1c")
-        if lora_word_present(text, word, siblings):
+        new = lora_words_insert(text, words, siblings)
+        if new == text:
             return
-        body = text.rstrip()
-        sep = "" if not body else (" " if body.endswith(",") else ", ")
-        if body != text:
-            t.delete("1.0", "end")
-            t.insert("1.0", body)
-        t.insert("end-1c", sep + word)
+        t.delete("1.0", "end")
+        t.insert("1.0", new)
         t.see("end")
 
     def _remove_lora_row(self, rec: dict):
@@ -565,7 +702,7 @@ class LoraMixin:
                 # Tk keeps the height of a frame whose last packed child is gone: the empty line stayed. A new
                 # height makes it shrink (1 px, nothing visible).
                 self.f_xl_rows.configure(height=1)
-                self._show_loras()       # the last row is gone: the fold closes, the head is dimmed (user 3.12.)
+                self._show_loras()  # the last row is gone: the fold closes, the head is dimmed (user 3.12.)
         self.b_addlora.configure(state="normal")
         self._lora_count()
         self._fit_height()
@@ -615,7 +752,7 @@ class LoraMixin:
         self._lora_model = None
         self.v_model.trace_add("write", lambda *_: self._lora_follow_model())
         self._lora_follow_model()
-        if self.lora_rows and self.state.get("lora_open"):      # the saved "open" counts only with rows (user 3.12.)
+        if self.lora_rows and self.state.get("lora_open"):  # the saved "open" counts only with rows (user 3.12.)
             self.v_lora_open.set(True)
             self._show_loras()
 
@@ -651,9 +788,9 @@ class LoraMixin:
         for item in items or []:
             n, st = item[0], item[1]
             self._add_lora_row(str(n), float(st), on=bool(item[2]) if len(item) > 2 else True)
-        if self.lora_rows and was_open:      # emptying closed the fold on its way: a model with LoRAs keeps it as it was
+        if self.lora_rows and was_open:  # emptying closed the fold on its way: a model with LoRAs keeps it as it was
             self.v_lora_open.set(True)
-        self._show_loras()                   # no rows: closed and dimmed (user 3.12.)
+        self._show_loras()  # no rows: closed and dimmed (user 3.12.)
 
     def _on_lora_str(self, _value=None):
         self.lbl_lora_str.configure(text=f"{float(self.v_lora_str.get()):.2f}")
@@ -663,8 +800,13 @@ class LoraMixin:
         (user 6.11.); the other workflows keep it under the prompt. Qwen's Turbo LoRA is back in the main window, after
         "Enhance my Prompt" (user 8.12.; it was in the Advanced settings from 6.11.)."""
         m = self._model()
-        return bool(m is not None and ((m.key == "flux3" and self.v_mode.get() == "upscale")
-                                       or (m.key == "flux2" and self.v_mode.get() in ("upscale", "refine"))))
+        return bool(
+            m is not None
+            and (
+                (m.key == "flux3" and self.v_mode.get() == "upscale")
+                or (m.key == "flux2" and self.v_mode.get() in ("upscale", "refine"))
+            )
+        )
 
     def _update_options_box(self, has_lora: bool, stages: list):
         """The box with the workflow's LoRA / stage switches is shown only when there is something in it: under the prompt,
@@ -691,8 +833,12 @@ class LoraMixin:
                     self.root.after_idle(self._fit_height)
         want = bool(has_lora or stages)
         # Qwen (user 17.11.): at the top of the Advanced settings, under "Sampling" since 20.11. (f_samp)
-        place = (("post" if m is not None and m.key == "qwen" else "adv") if self._opts_in_advanced() else "main") if want else ""
-        now = {"pack": "main", "grid": "adv"}.get(self.f_opts.winfo_manager(), "")      # read from Tk
+        place = (
+            (("post" if m is not None and m.key == "qwen" else "adv") if self._opts_in_advanced() else "main")
+            if want
+            else ""
+        )
+        now = {"pack": "main", "grid": "adv"}.get(self.f_opts.winfo_manager(), "")  # read from Tk
         if now == "main" and getattr(self, "_opts_place", "") == "post":
             now = "post"
         if place != now:
@@ -700,20 +846,25 @@ class LoraMixin:
             self.f_opts.grid_forget()
             self._opts_place = ""
             if place == "main":
-                self.f_opts.pack(fill="x", padx=10, pady=4, after=self.f_scale if self.f_scale.winfo_manager() else self._below_prompt())
+                self.f_opts.pack(
+                    fill="x",
+                    padx=10,
+                    pady=4,
+                    after=self.f_scale if self.f_scale.winfo_manager() else self._below_prompt(),
+                )
             elif place == "post":
-                self.f_opts.pack(in_=self.f_samp, fill="x", pady=(2, 0))     # under "Sampling" (user 20.11., B)
+                self.f_opts.pack(in_=self.f_samp, fill="x", pady=(2, 0))  # under "Sampling" (user 20.11., B)
                 self._opts_place = "post"
-                self.f_opts.lift()     # a child of the window body: without this it hides behind the Advanced settings
+                self.f_opts.lift()  # a child of the window body: without this it hides behind the Advanced settings
             elif place == "adv":
                 self.f_opts.grid(in_=self.adv_body, row=7, column=0, columnspan=2, sticky="ew", pady=(6, 0))
-                self.f_opts.lift()     # it is a child of the window body, not of adv_body: without this it hides behind the Advanced settings (blank line)
+                self.f_opts.lift()  # it is a child of the window body, not of adv_body: without this it hides behind the Advanced settings (blank line)
         if place == "main":
             # directly under the LLM row only the rows' own 2 px (like between two LoRAs, user 12.11.); elsewhere 4 px more
             under_llm = not self.f_scale.winfo_manager() and self._below_prompt() is self.f_enh
             self.f_opts.pack_configure(pady=(0 if under_llm else 4, 4))
         if turbo is not None and hasattr(turbo, "winfo_manager") and turbo.winfo_manager():
-            turbo.lift()           # always above the switch box it sits in (that box is lifted above the Advanced settings)
+            turbo.lift()  # always above the switch box it sits in (that box is lifted above the Advanced settings)
         if place != now:
             self._sync_post_box()
         if place != now and getattr(self, "_sized", False):

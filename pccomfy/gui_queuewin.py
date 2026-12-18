@@ -2,6 +2,7 @@
 24.11.): one flat list of our batch jobs, our direct runs and the runs of others at ComfyUI, with the symbols of each row
 (pause / resume, ↻, ✕), the buttons below it, its columns (widths, drag, double click, saved per user) and the light lines
 between them, and "At ComfyUI" read again while the window is open. The runner and the batch dialogs are gui_batch.py."""
+
 from __future__ import annotations
 
 import tkinter.font as tkfont
@@ -13,36 +14,66 @@ from .gui_batch import BATCH_WINDOW_MODES, PLACED_TEXT
 from .popmenu import PopMenu
 from .ui_settings import SET_STYLES
 
-Q_PICTURE_MIN = 90      # the Picture column of the queue never gets narrower (px before scaling)
-Q_COL_MIN = 40          # a text column of the queue never gets narrower ("#": 30; px before scaling)
-Q_FILLER = "pic"        # the column that takes what the others leave (user 13.11.: no gap, the symbols stay in sight)
+Q_PICTURE_MIN = 90  # the Picture column of the queue never gets narrower (px before scaling)
+Q_COL_MIN = 40  # a text column of the queue never gets narrower ("#": 30; px before scaling)
+Q_FILLER = "pic"  # the column that takes what the others leave (user 13.11.: no gap, the symbols stay in sight)
 # Status and the symbols ⏸ ↻ ✕ are one block of a fixed width (user 24.11. evening: "füge die letzten zwei spalten zu einer
 # zusammen ... gebe der sammelspalte eine fixe breite die ausreicht für alles"): Status is not dragged, saved or squeezed
 Q_FIXED = "status"
 Q_STATUS_TEXTS = ("▰▰▰▰▰ 100 %", "Cancelled", "Waiting", "Running", "Skipped", "Paused", "Error", "Done", "Status")
-Q_COL_DEFAULT = {"idx": 34, "who": 100, "pic": 200, "status": 110, "fn": 130, "time": 110}   # px before scaling; Status holds the bar
-Q_TREE_INSET = 4         # the list's frame in the clam theme: 2 px on each side (measured 19.11.; with 2 Tk squeezed Picture)
-Q_GRID_HEAD, Q_GRID_BODY = "#6e6e6e", "#3d3d3d"   # the light lines between the columns (user 19.11.): heading, rows
+Q_COL_DEFAULT = {
+    "idx": 34,
+    "who": 100,
+    "pic": 200,
+    "status": 110,
+    "fn": 130,
+    "time": 110,
+}  # px before scaling; Status holds the bar
+Q_TREE_INSET = 4  # the list's frame in the clam theme: 2 px on each side (measured 19.11.; with 2 Tk squeezed Picture)
+# the light grey lines between the columns, one line from the heading down through the rows (G113): a line split at the
+# measured heading height came out too long on Windows and too short on macOS
+Q_GRID = "#6e6e6e"
 Q_NOT_CONNECTED_LOCAL = "ComfyUI not connected. Is ComfyUI running?"
 Q_NOT_CONNECTED_NET = "ComfyUI not connected. Set its host address in: Settings › Other settings."
-TYPING = ("Entry", "TEntry", "Text", "Spinbox", "TSpinbox", "TCombobox", "Listbox")     # widgets where Q is a letter, not the queue
+TYPING = (
+    "Entry",
+    "TEntry",
+    "Text",
+    "Spinbox",
+    "TSpinbox",
+    "TCombobox",
+    "Listbox",
+)  # widgets where Q is a letter, not the queue
 QUEUE_MIN_TIP = "Minimise: only this header stays. Click again to show the queue."
 QUEUE_UNMIN_TIP = "Show the queue again."
 # the order of the list (user 3.12., choice A; a user's wish 2.12.: "newest jobs at the top"); "#" stays the run order
 Q_ORDER_TEXT = {False: "Oldest first", True: "Newest first"}
-Q_ORDER_TIP = ("The order of the list; click to turn it round. Oldest first: the running picture on top, finished rows "
-               "stay where they were. Newest first: the last queued on top, finished rows below. # stays the order in "
-               "which the pictures run.")
-QUEUE_COMFY_MS = 2000        # the queue window: "At ComfyUI" is read again this often, only while the window is open
-Q_OWN_RETRY_MAX = 8         # the newest direct runs that keep their picture for ↻ in the queue window (23.11. late)
-Q_FOREIGN_DONE_MAX = 200    # finished runs of others kept in the queue window until "Clear finished" (Paket 3, 19.11.)
-BAR_CELLS = 5                # the text bar of the Progress column: "▰▰▰▱▱ 60 %"
-STATUS_TEXT = {jobqueue.WAITING: "Waiting", jobqueue.RUNNING: "Running", jobqueue.PAUSED: "Paused", jobqueue.DONE: "Done",
-               jobqueue.ERROR: "Error", jobqueue.CANCELLED: "Cancelled"}
+Q_ORDER_TIP = (
+    "The order of the list; click to turn it round. Oldest first: the running picture on top, finished rows "
+    "stay where they were. Newest first: the last queued on top, finished rows below. # stays the order in "
+    "which the pictures run."
+)
+QUEUE_COMFY_MS = 2000  # the queue window: "At ComfyUI" is read again this often, only while the window is open
+Q_OWN_RETRY_MAX = 8  # the newest direct runs that keep their picture for ↻ in the queue window (23.11. late)
+Q_FOREIGN_DONE_MAX = 200  # finished runs of others kept in the queue window until "Clear finished" (Paket 3, 19.11.)
+BAR_CELLS = 5  # the text bar of the Progress column: "▰▰▰▱▱ 60 %"
+STATUS_TEXT = {
+    jobqueue.WAITING: "Waiting",
+    jobqueue.RUNNING: "Running",
+    jobqueue.PAUSED: "Paused",
+    jobqueue.DONE: "Done",
+    jobqueue.ERROR: "Error",
+    jobqueue.CANCELLED: "Cancelled",
+}
 # the Status word in colour (user 23.11. evening, choice "Nur Status-Text"): done green, cancelled and failed red
 Q_STATUS_COLORS = {"Done": DONE_GREEN, "Cancelled": ERROR, "Error": ERROR}
-BATCH_STATE_TEXT = {jobqueue.B_PREPARING: "Collecting", jobqueue.B_RUNNING: "Running", jobqueue.B_CONFIRM: "Dry run",
-                    jobqueue.B_DONE: "Done", jobqueue.B_CANCELLED: "Cancelled"}
+BATCH_STATE_TEXT = {
+    jobqueue.B_PREPARING: "Collecting",
+    jobqueue.B_RUNNING: "Running",
+    jobqueue.B_CONFIRM: "Dry run",
+    jobqueue.B_DONE: "Done",
+    jobqueue.B_CANCELLED: "Cancelled",
+}
 
 
 def batch_state_text(b: dict) -> str:
@@ -55,7 +86,12 @@ def batch_state_text(b: dict) -> str:
         return "Waiting"
     if state == jobqueue.B_RUNNING:
         counts = (b.get("progress") or {}).get("counts")
-        if counts is not None and not counts.get(jobqueue.RUNNING) and not counts.get(jobqueue.DONE)                 and counts.get(jobqueue.WAITING):
+        if (
+            counts is not None
+            and not counts.get(jobqueue.RUNNING)
+            and not counts.get(jobqueue.DONE)
+            and counts.get(jobqueue.WAITING)
+        ):
             return "Waiting"
     return BATCH_STATE_TEXT.get(state, state)
 
@@ -97,28 +133,37 @@ class QueueWinMixin:
     # Progress, and Status last, next to the symbols it decides (replaces "Sent by" second, 19.11.)
     # Progress and Status are one column (user 23.11.: "während running steht dort der progress, danach done bzw. cancelled")
     Q_TEXT_COLS = ("idx", "fn", "pic", "who", "time", "status")
-    Q_GLYPH = {"pause": "⏸", "resume": "▶", "retry": "↻", "cancel": "✕", "pause_batch": "⏸", "resume_batch": "▶",
-               "cancel_batch": "✕"}
+    Q_GLYPH = {
+        "pause": "⏸",
+        "resume": "▶",
+        "retry": "↻",
+        "cancel": "✕",
+        "pause_batch": "⏸",
+        "resume_batch": "▶",
+        "cancel_batch": "✕",
+    }
 
     def open_queue(self):
         """⋯ menu (and the start of a batch): the queue window. It can stay open; opening it again brings it to the front."""
         win = getattr(self, "_queue_win", None)
         if self._alive(win):
-            if getattr(self, "_q_minimised", False):      # minimised: opening it again shows the list
+            if getattr(self, "_q_minimised", False):  # minimised: opening it again shows the list
                 self._queue_toggle_min()
             self._raise_small(win)
             self._queue_fill()
             return
         self._queue_style()
-        win, body = self._small_window("Queue", self._queue_close, at="settings")     # where the settings open (user 12.11.)
+        win, body = self._small_window(
+            "Queue", self._queue_close, at="settings"
+        )  # where the settings open (user 12.11.)
         self._queue_win = win
         self._queue_apply_size(win)
         self._q_fill_job = self._q_tick = None
         self._q_fetching = False
-        self._q_entries = None         # ComfyUI's queue as last read (comes within the first tick)
+        self._q_entries = None  # ComfyUI's queue as last read (comes within the first tick)
         self._q_drag = None
         self._q_anchor = self._root_xy()
-        if not getattr(self, "_q_follow_bound", False):          # the queue moves with the plugin (user 13.11.)
+        if not getattr(self, "_q_follow_bound", False):  # the queue moves with the plugin (user 13.11.)
             self.root.bind("<Configure>", self._queue_follow, add="+")
             self._q_follow_bound = True
         # the list takes the whole height; the "Participants" list under it is gone (user 24.11.: "Sent by" names who sent
@@ -128,39 +173,49 @@ class QueueWinMixin:
         # the order button above the list (user 3.12., choice A: "Newest first" / "Oldest first", kept in state.json)
         head = ttk.Frame(top)
         head.pack(fill="x", pady=(0, 4))
-        self.b_q_order = ttk.Button(head, text=Q_ORDER_TEXT[self._q_newest_first()], style="SetSmall.TButton",
-                                    command=self._queue_toggle_order)
+        self.b_q_order = ttk.Button(
+            head, text=Q_ORDER_TEXT[self._q_newest_first()], style="SetSmall.TButton", command=self._queue_toggle_order
+        )
         self.b_q_order.pack(side="right")
         Tooltip(self.b_q_order, Q_ORDER_TIP)
         # every run on the ComfyUI of the network in one flat list, own and others', batch and Generate; "#" is the order
         # in which they run, "Sent by" the participant (user 18.11.); "#" first, no folding (user 19.11.)
         cols = self.Q_TEXT_COLS + self.Q_ACT_COLS
-        lst = ttk.Frame(top)               # the list and its thin scroll bar (user 3.12.: a user found no scroll bar)
+        lst = ttk.Frame(top)  # the list and its thin scroll bar (user 3.12.: a user found no scroll bar)
         lst.pack(fill="both", expand=True)
-        tree = self.tv_queue = ttk.Treeview(lst, columns=cols, show="headings", style="Queue.Treeview",
-                                            height=10, selectmode="browse")
+        tree = self.tv_queue = ttk.Treeview(
+            lst, columns=cols, show="headings", style="Queue.Treeview", height=10, selectmode="browse"
+        )
         saved = self._q_saved_cols()
         # "Document": the document the run was started in (user 23.11.; was "Picture")
-        for c, text in (("idx", "#"), ("fn", "Function"), ("pic", "Document"), ("who", "Sent by"), ("time", "Time"),
-                        ("status", "Status")):
+        for c, text in (
+            ("idx", "#"),
+            ("fn", "Function"),
+            ("pic", "Document"),
+            ("who", "Sent by"),
+            ("time", "Time"),
+            ("status", "Status"),
+        ):
             tree.heading(c, text=text, anchor="w")
             w = self._q_status_w() if c == Q_FIXED else saved.get(c, self._px(Q_COL_DEFAULT[c]))
             tree.column(c, width=w, minwidth=self._q_min(c), stretch=c == Q_FILLER, anchor="w")
-        tree.tag_configure("other", foreground=DISABLED)       # runs of other participants: only to look at
+        tree.tag_configure("other", foreground=DISABLED)  # runs of other participants: only to look at
         for c in self.Q_ACT_COLS:
             tree.heading(c, text="")
             tree.column(c, width=self._px(24), minwidth=self._px(24), stretch=False, anchor="center")
-        self._q_want = {c: int(tree.column(c, "width")) for c in self._q_free_cols()}   # set at the headings
+        self._q_want = {c: int(tree.column(c, "width")) for c in self._q_free_cols()}  # set at the headings
         self._q_coldrag = None
         self._q_lines = []
-        self._q_seen = {}                      # prompt id of another's run -> when PxC first saw it running
+        self._q_seen = {}  # prompt id of another's run -> when PxC first saw it running
         tree.bind("<Configure>", lambda e: self._queue_fit_cols(), add="+")
         tree.pack(fill="both", expand=True)
-        self.sb_queue = ThinScrollbar(lst, tree, self._px(6), BG, auto=True)     # shown only while rows are hidden
-        bar_set = self.sb_queue.set          # the coloured Status words follow the rows when the bar scrolls them too
-        tree.configure(yscrollcommand=lambda first, last: (bar_set(first, last), self.root.after_idle(self._queue_marks)))
+        self.sb_queue = ThinScrollbar(lst, tree, self._px(6), BG, auto=True)  # shown only while rows are hidden
+        bar_set = self.sb_queue.set  # the coloured Status words follow the rows when the bar scrolls them too
+        tree.configure(
+            yscrollcommand=lambda first, last: (bar_set(first, last), self.root.after_idle(self._queue_marks))
+        )
         tree.bind("<<TreeviewSelect>>", lambda e: (self._queue_buttons(), self._queue_marks()))
-        for wheel in ("<MouseWheel>", "<Button-4>", "<Button-5>"):     # the coloured Status words follow the rows
+        for wheel in ("<MouseWheel>", "<Button-4>", "<Button-5>"):  # the coloured Status words follow the rows
             tree.bind(wheel, lambda e: self.root.after_idle(self._queue_marks), add="+")
         self._q_marks = []
         tree.bind("<ButtonPress-1>", self._queue_press, add="+")
@@ -191,19 +246,19 @@ class QueueWinMixin:
         b = ttk.Button(row, text="Clear finished", style="SetSmall.TButton", command=lambda: self._queue_do("clear"))
         b.pack(side="right", padx=(0, 4))
         self.q_buttons["clear"] = b
-        self.lbl_q_conn = ttk.Label(top, text="", style=SET_STYLES["muted"])      # packed only while ComfyUI is away
+        self.lbl_q_conn = ttk.Label(top, text="", style=SET_STYLES["muted"])  # packed only while ComfyUI is away
         self._queue_grip(win)
         # minimise like the Layout and Cut out windows (G11, user 2.12.: "das queue fenster bekommt einen
         # minimierenbutton"): the button left of ✕, a double-click on the header; the width stays
         self._q_minimised = False
         self.b_q_min, self.tt_q_min = self._small_min_button(win, self._queue_toggle_min, QUEUE_MIN_TIP)
-        self._small_lock_button(win, "queue")      # left of the minimise button (user 9.12.)
+        self._small_lock_button(win, "queue")  # left of the minimise button (user 9.12.)
         self._queue_fill()
         self._queue_comfy_tick()
 
     def _queue_grip(self, win):
         """A grip in the lower right corner: the queue window has no frame of Windows, so this is how it is resized (user 13.11.)."""
-        grip = self.lbl_q_grip = corner_grip(win, DISABLED, 9, self._px(8), bd=0)       # macOS: drawn (G54)
+        grip = self.lbl_q_grip = corner_grip(win, DISABLED, 9, self._px(8), bd=0)  # macOS: drawn (G54)
         grip.place(relx=1.0, rely=1.0, anchor="se", x=-2, y=-1)
         drag = {}
 
@@ -221,7 +276,8 @@ class QueueWinMixin:
             except tk.TclError:
                 return
             sc = self._q_scale()
-            self.state["queue_size"] = [round(w / sc), round(h / sc)]        # kept for the next start (user 19.11.)
+            self.state["queue_size"] = [round(w / sc), round(h / sc)]  # kept for the next start (user 19.11.)
+
         grip.bind("<ButtonPress-1>", start)
         grip.bind("<B1-Motion>", move)
         grip.bind("<ButtonRelease-1>", lambda e: drag.clear())
@@ -234,10 +290,12 @@ class QueueWinMixin:
         if not self._alive(win):
             return
         now, was = self._root_xy(), getattr(self, "_q_anchor", None)
-        if now is None or was is None or now == was or min(now) < -10000:      # a minimised window reports -32000
+        if now is None or was is None or now == was or min(now) < -10000:  # a minimised window reports -32000
             return
         self._q_anchor = now
-        if not self._small_locked(win) or self._os_moves_small():     # unlocked: it stays (user 9.12.); macOS moves it (G53)
+        if (
+            not self._small_locked(win) or self._os_moves_small()
+        ):  # unlocked: it stays (user 9.12.); macOS moves it (G53)
             return
         try:
             win.geometry(f"+{win.winfo_x() + now[0] - was[0]}+{win.winfo_y() + now[1] - was[1]}")
@@ -248,10 +306,19 @@ class QueueWinMixin:
         if getattr(self, "_queue_styled", False):
             return
         s = ttk.Style(self.root)
-        s.configure("Queue.Treeview", background=PANEL, fieldbackground=PANEL, foreground=FG, font=font(9),
-                    rowheight=self._px(20), borderwidth=0)
+        s.configure(
+            "Queue.Treeview",
+            background=PANEL,
+            fieldbackground=PANEL,
+            foreground=FG,
+            font=font(9),
+            rowheight=self._px(20),
+            borderwidth=0,
+        )
         s.map("Queue.Treeview", background=[("selected", ACCENT)], foreground=[("selected", ON_ACCENT)])
-        s.configure("Queue.Treeview.Heading", background=BG, foreground="#ffffff", font=font(9, bold=True), relief="flat")
+        s.configure(
+            "Queue.Treeview.Heading", background=BG, foreground="#ffffff", font=font(9, bold=True), relief="flat"
+        )
         s.map("Queue.Treeview.Heading", background=[("active", BG)])
         self._queue_styled = True
 
@@ -261,15 +328,21 @@ class QueueWinMixin:
         if not self._alive(win) or getattr(win, "_pcc_body", None) is None:
             return
         self._q_minimised = not getattr(self, "_q_minimised", False)
-        self._small_set_min(win, self._q_minimised, getattr(self, "b_q_min", None), getattr(self, "tt_q_min", None),
-                            (QUEUE_MIN_TIP, QUEUE_UNMIN_TIP), getattr(self, "lbl_q_grip", None))
+        self._small_set_min(
+            win,
+            self._q_minimised,
+            getattr(self, "b_q_min", None),
+            getattr(self, "tt_q_min", None),
+            (QUEUE_MIN_TIP, QUEUE_UNMIN_TIP),
+            getattr(self, "lbl_q_grip", None),
+        )
         if not self._q_minimised:
             self._queue_apply_size(win)
 
     def _queue_close(self):
         win, self._queue_win = getattr(self, "_queue_win", None), None
         self._q_drag = None
-        try:        # had the queue the keyboard focus (it takes it when it opens)?
+        try:  # had the queue the keyboard focus (it takes it when it opens)?
             f = self.root.focus_get()
             had_focus = self._alive(win) and f is not None and f.winfo_toplevel() is win
         except (tk.TclError, KeyError):
@@ -348,7 +421,9 @@ class QueueWinMixin:
             return jobqueue.format_eta(eta) or (duration_text(time.time() - j["started"]) if j.get("started") else "")
         if st in (jobqueue.WAITING, jobqueue.PAUSED):
             return jobqueue.format_eta(j.get("eta"))
-        if st in jobqueue.FINISHED and j.get("started") and j.get("finished"):   # the whole run (user 23.11.), cancelled too
+        if (
+            st in jobqueue.FINISHED and j.get("started") and j.get("finished")
+        ):  # the whole run (user 23.11.), cancelled too
             return duration_text(j["finished"] - j["started"])
         return ""
 
@@ -362,7 +437,7 @@ class QueueWinMixin:
         elif st == jobqueue.PAUSED:
             acts["pr"] = "resume"
         if st in (jobqueue.ERROR, jobqueue.CANCELLED) and not str(j.get("error", "")).startswith(jobqueue.SKIPPED):
-            acts["x"] = "retry"          # in the column of ✕ (user 25.11.); ✕ is only for what is still on
+            acts["x"] = "retry"  # in the column of ✕ (user 25.11.); ✕ is only for what is still on
         if st in jobqueue.ACTIVE:
             acts["x"] = "cancel"
         return acts
@@ -371,8 +446,12 @@ class QueueWinMixin:
     def _batch_actions(b: dict, bjobs: list) -> dict:
         """What the row of a batch offers: pause or resume all its pictures, ✕ cancels the batch."""
         acts = {}
-        if b.get("state") == jobqueue.B_CONFIRM and any(x["status"] in (jobqueue.WAITING, jobqueue.PAUSED) for x in bjobs):
-            acts["pr"] = "resume_batch"        # the dry run waits for an answer (its window was closed): ▶ starts the rest (user 13.11.)
+        if b.get("state") == jobqueue.B_CONFIRM and any(
+            x["status"] in (jobqueue.WAITING, jobqueue.PAUSED) for x in bjobs
+        ):
+            acts["pr"] = (
+                "resume_batch"  # the dry run waits for an answer (its window was closed): ▶ starts the rest (user 13.11.)
+            )
         elif any(x["status"] == jobqueue.WAITING for x in bjobs):
             acts["pr"] = "pause_batch"
         elif any(x["status"] == jobqueue.PAUSED for x in bjobs):
@@ -414,7 +493,7 @@ class QueueWinMixin:
     @staticmethod
     def _seq_actions(r: dict | None) -> dict:
         """✕ on a variant that waits (skips it) or runs (stops it, like "Stop run"); nothing on one that is over."""
-        return {"x": "cancel"} if r and r.get("status") in ("waiting", "running") else {}
+        return {"x": "cancel"} if r and r.get("status") in (jobqueue.WAITING, jobqueue.RUNNING) else {}
 
     def _row_actions(self, iid: str) -> dict:
         if iid.startswith("s:"):
@@ -425,7 +504,7 @@ class QueueWinMixin:
             j = self._q_jobs.get(iid[2:])
             acts = self._job_actions(j) if j else {}
             if acts.get("x") == "retry" and not self._job_retry_alive(j):
-                acts.pop("x")           # ↻ only until this window's next run (user 28.11.)
+                acts.pop("x")  # ↻ only until this window's next run (user 28.11.)
             return acts
         if iid.startswith("o:"):
             d = self._own_row(iid)
@@ -443,7 +522,7 @@ class QueueWinMixin:
         tree = getattr(self, "tv_queue", None)
         if tree is None or not self._alive(getattr(self, "_queue_win", None)):
             return
-        if getattr(self, "_q_drag", None):          # never redraw under a row that is being dragged: later
+        if getattr(self, "_q_drag", None):  # never redraw under a row that is being dragged: later
             self._q_fill_job = self.root.after(150, self._queue_fill)
             return
         jobs, batches = self.runner.jobs(), self.runner.batches()
@@ -455,32 +534,52 @@ class QueueWinMixin:
         me = getattr(self.bridge.comfy, "client_id", None)
         you = (getattr(self.runner, "owner", "") or "") + " (you)"
         index, own_pids = self._queue_index(jobs, entries)
-        rows = []        # [sort key, iid, values (# … Time), symbols, tags, (kind, job or entry)]; flat (user 19.11.)
+        rows = []  # [sort key, iid, values (# … Time), symbols, tags, (kind, job or entry)]; flat (user 19.11.)
         far = float("inf")
 
         def glyphs(acts):
             return tuple(self.Q_GLYPH.get(acts.get(c, ""), "") for c in self.Q_ACT_COLS)
+
         for b in batches:
             mine = [j for j in jobs if j["batch_id"] == b["id"]]
             for n, j in enumerate(mine, 1):
                 k, idx_text = index.get(j["id"], (far, ""))
                 if j["status"] in jobqueue.FINISHED:
-                    k = -far                       # finished: placed by when it was queued (_queue_order)
-                if b.get("kind") == jobqueue.K_GENERATE:     # a queued Generate: function and model, its ×n
+                    k = -far  # finished: placed by when it was queued (_queue_order)
+                if b.get("kind") == jobqueue.K_GENERATE:  # a queued Generate: function and model, its ×n
                     # the rest of a direct ×n: the direct run is 1/n, these count on from 2 (window test 23.11. late)
                     of = (getattr(self, "_rest_of", None) or {}).get(b["id"])
                     no, total = (n + 1, of) if of else (n, len(mine))
-                    fn = str(b.get("label") or BATCH_WINDOW_MODES.get(j["mode"], j["mode"])) + (f" · {no}/{total}" if total > 1 else "")
+                    fn = str(b.get("label") or BATCH_WINDOW_MODES.get(j["mode"], j["mode"])) + (
+                        f" · {no}/{total}" if total > 1 else ""
+                    )
                 else:
-                    fn = f"{BATCH_WINDOW_MODES.get(j['mode'], j['mode'])} · batch {n}/{len(mine)}"    # user 19.11.
-                rows.append([k, "j:" + j["id"], q_values(idx_text, you, str(j["source"].get("name") or "?"),
-                                                         self._job_status_text(j, entries), fn, ""),
-                             glyphs(self._row_actions("j:" + j["id"])), (), ("job", j)])   # ↻ only while alive (F3, 28.11.)
+                    fn = f"{BATCH_WINDOW_MODES.get(j['mode'], j['mode'])} · batch {n}/{len(mine)}"  # user 19.11.
+                rows.append(
+                    [
+                        k,
+                        "j:" + j["id"],
+                        q_values(
+                            idx_text,
+                            you,
+                            str(j["source"].get("name") or "?"),
+                            self._job_status_text(j, entries),
+                            fn,
+                            "",
+                        ),
+                        glyphs(self._row_actions("j:" + j["id"])),
+                        (),
+                        ("job", j),
+                    ]
+                )  # ↻ only while alive (F3, 28.11.)
         gone = {pid for d in getattr(self, "_q_own_done", None) or () for pid in d.get("pids") or ()}
         seq = self._seq_rows()
-        own_live = [k for k, e in enumerate(entries, 1) if me and e.get("client_id") == me
-                    and e["prompt_id"] not in own_pids and e["prompt_id"] not in gone]
-        if seq:         # every variant has its row from the start; the one at ComfyUI too (its entry is left out below)
+        own_live = [
+            k
+            for k, e in enumerate(entries, 1)
+            if me and e.get("client_id") == me and e["prompt_id"] not in own_pids and e["prompt_id"] not in gone
+        ]
+        if seq:  # every variant has its row from the start; the one at ComfyUI too (its entry is left out below)
             run_fn, run_doc = str(getattr(self, "_run_fn", "") or ""), str(getattr(self, "_run_doc", "") or "")
             # the rows stay one block in the order 1/n ... n/n at the place of the variant at ComfyUI (window test 24.11. late
             # evening: "ein teillauf wandert bei klick auf x plötzlich nach oben"): a finished variant is not sorted by time
@@ -490,18 +589,30 @@ class QueueWinMixin:
             for v, r in enumerate(seq, 1):
                 st = r["status"]
                 key = base + v * 1e-3
-                idx_text = str(own_live[0]) if st == "running" and own_live else ""
-                status = {"waiting": STATUS_TEXT[jobqueue.WAITING], "running": STATUS_TEXT[jobqueue.RUNNING],
-                          "done": STATUS_TEXT[jobqueue.DONE], "cancelled": STATUS_TEXT[jobqueue.CANCELLED],
-                          "error": STATUS_TEXT[jobqueue.ERROR]}.get(st, st)
+                idx_text = str(own_live[0]) if st == jobqueue.RUNNING and own_live else ""
+                status = {
+                    jobqueue.WAITING: STATUS_TEXT[jobqueue.WAITING],
+                    jobqueue.RUNNING: STATUS_TEXT[jobqueue.RUNNING],
+                    jobqueue.DONE: STATUS_TEXT[jobqueue.DONE],
+                    jobqueue.CANCELLED: STATUS_TEXT[jobqueue.CANCELLED],
+                    jobqueue.ERROR: STATUS_TEXT[jobqueue.ERROR],
+                }.get(st, st)
                 took = duration_text(r["t1"] - r["t0"]) if r.get("t0") and r.get("t1") else ""
-                rows.append([key, f"s:{v}", q_values(idx_text, you, run_doc, status, f"{run_fn} · {v}/{len(seq)}", took),
-                             glyphs(self._seq_actions(r)), (), ("seq", dict(r, no=v))])
+                rows.append(
+                    [
+                        key,
+                        f"s:{v}",
+                        q_values(idx_text, you, run_doc, status, f"{run_fn} · {v}/{len(seq)}", took),
+                        glyphs(self._seq_actions(r)),
+                        (),
+                        ("seq", dict(r, no=v)),
+                    ]
+                )
         for k, e in enumerate(entries, 1):
-            if e["prompt_id"] in own_pids or e["prompt_id"] in gone:    # gone: the window's own run that has ended
+            if e["prompt_id"] in own_pids or e["prompt_id"] in gone:  # gone: the window's own run that has ended
                 continue
             ours = bool(me) and e.get("client_id") == me
-            if ours and seq:            # the variant rows above stand for it
+            if ours and seq:  # the variant rows above stand for it
                 continue
             who = you if ours else (e.get("owner") or "unknown")
             what = generate_label(e) if ours else self._foreign_what(e)
@@ -510,15 +621,39 @@ class QueueWinMixin:
             if ours and getattr(self, "_running", False):
                 fn = str(getattr(self, "_run_fn", "") or "")
                 what = str(getattr(self, "_run_doc", "") or "") or what
-            rows.append([k, "c:" + e["prompt_id"], q_values(str(k), who, what, "Running" if e.get("running") else "Waiting", fn, ""),
-                         glyphs(self._entry_actions(e)), () if ours else ("other",), ("entry", e)])
-        for d in getattr(self, "_q_own_done", None) or ():         # the window's own runs that ended (user 23.11.)
-            rows.append([-far, "o:" + str(d["id"]), q_values("", you, d["doc"], d["status"], d["fn"], d["took"]),
-                         glyphs(self._row_actions("o:" + str(d["id"]))), (), ("own", d)])   # ↻ only while alive, as a click (F3, 28.11.)
-        for d in getattr(self, "_q_foreign_done", None) or ():     # Paket 3 (user 19.11., choice A): others' runs PxC saw
+            rows.append(
+                [
+                    k,
+                    "c:" + e["prompt_id"],
+                    q_values(str(k), who, what, "Running" if e.get("running") else "Waiting", fn, ""),
+                    glyphs(self._entry_actions(e)),
+                    () if ours else ("other",),
+                    ("entry", e),
+                ]
+            )
+        for d in getattr(self, "_q_own_done", None) or ():  # the window's own runs that ended (user 23.11.)
+            rows.append(
+                [
+                    -far,
+                    "o:" + str(d["id"]),
+                    q_values("", you, d["doc"], d["status"], d["fn"], d["took"]),
+                    glyphs(self._row_actions("o:" + str(d["id"]))),
+                    (),
+                    ("own", d),
+                ]
+            )  # ↻ only while alive, as a click (F3, 28.11.)
+        for d in getattr(self, "_q_foreign_done", None) or ():  # Paket 3 (user 19.11., choice A): others' runs PxC saw
             took = duration_text(d["finished"] - d["started"]) if d.get("started") else ""
-            rows.append([-far, "d:" + d["prompt_id"], q_values("", d.get("owner") or "unknown", self._foreign_what(d), "Done", "", took),
-                         glyphs({}), ("other",), ("done", d)])
+            rows.append(
+                [
+                    -far,
+                    "d:" + d["prompt_id"],
+                    q_values("", d.get("owner") or "unknown", self._foreign_what(d), "Done", "", took),
+                    glyphs({}),
+                    ("other",),
+                    ("done", d),
+                ]
+            )
         rows = self._queue_order(rows, jobs, me)
         self._queue_times(rows, jobs)
         for _key, iid, values, acts, tags, _what in rows:
@@ -533,7 +668,7 @@ class QueueWinMixin:
         """When a row came into the queue: a job when it was queued, the window's own run when it started, another's
         run when PxC first saw it (or ended)."""
         kind, what = row[5]
-        if kind == "job":       # its batch's time (the jobs are made later, when the batch is prepared), then its order
+        if kind == "job":  # its batch's time (the jobs are made later, when the batch is prepared), then its order
             b = (getattr(self, "_q_batches", None) or {}).get(what.get("batch_id")) or {}
             base = float(b.get("created") or what.get("created") or 0.0)
             return base + float(what.get("order") or 0) * 1e-6
@@ -572,11 +707,11 @@ class QueueWinMixin:
         variants 1/n ... n/n of the window's run stay one block; the finished rows below them, the newest first."""
         far = float("inf")
         jobs_by_id = {j["id"]: j for j in jobs}
-        live = sorted((r for r in rows if r[0] != -far), key=lambda r: r[0])     # stable: no place keeps its order
+        live = sorted((r for r in rows if r[0] != -far), key=lambda r: r[0])  # stable: no place keeps its order
         done = sorted((r for r in rows if r[0] == -far), key=lambda r: self._row_time(r, jobs_by_id, me))
         if self._q_newest_first():
             blocks: list = []
-            for r in live:                       # the "s:" rows of one run are one block, the others one row each
+            for r in live:  # the "s:" rows of one run are one block, the others one row each
                 if blocks and r[1].startswith("s:") and blocks[-1][-1][1].startswith("s:"):
                     blocks[-1].append(r)
                 else:
@@ -629,12 +764,22 @@ class QueueWinMixin:
         tree = self.tv_queue
 
         def ev(e):
-            return type("E", (), {"x": lab.winfo_x() + e.x, "y": lab.winfo_y() + e.y, "x_root": e.x_root,
-                                  "y_root": e.y_root, "delta": getattr(e, "delta", 0), "num": getattr(e, "num", 0)})()
+            return type(
+                "E",
+                (),
+                {
+                    "x": lab.winfo_x() + e.x,
+                    "y": lab.winfo_y() + e.y,
+                    "x_root": e.x_root,
+                    "y_root": e.y_root,
+                    "delta": getattr(e, "delta", 0),
+                    "num": getattr(e, "num", 0),
+                },
+            )()
 
         def press(e):
             r = self._queue_press(ev(e))
-            if r is None:                                   # the row under the word is selected as on the list
+            if r is None:  # the row under the word is selected as on the list
                 iid = tree.identify_row(ev(e).y)
                 if iid:
                     tree.selection_set(iid)
@@ -646,8 +791,9 @@ class QueueWinMixin:
             tree.yview_scroll(step, "units")
             self.root.after_idle(self._queue_marks)
             return "break"
+
         lab.bind("<ButtonPress-1>", press)
-        lab._q_press = press                                # for the test (a hidden window gets no generated clicks)
+        lab._q_press = press  # for the test (a hidden window gets no generated clicks)
         lab.bind("<B1-Motion>", lambda e: self._queue_motion(ev(e)))
         lab.bind("<ButtonRelease-1>", lambda e: self._queue_release(ev(e)))
         lab.bind("<Double-Button-1>", lambda e: self._queue_double(ev(e)))
@@ -672,10 +818,16 @@ class QueueWinMixin:
             return
         self._run_t0 = None
         from .bridge import SAME_RUN
-        if text == SAME_RUN:            # G30: nothing ran, no row for it
+
+        if text == SAME_RUN:  # G30: nothing ran, no row for it
             return
-        st = (jobqueue.DONE if not text.startswith(("Error", "Cancel", "Unexpected"))
-              else jobqueue.CANCELLED if text.startswith("Cancel") else jobqueue.ERROR)
+        st = (
+            jobqueue.DONE
+            if not text.startswith(("Error", "Cancel", "Unexpected"))
+            else jobqueue.CANCELLED
+            if text.startswith("Cancel")
+            else jobqueue.ERROR
+        )
         done = getattr(self, "_q_own_done", None)
         if done is None:
             done = self._q_own_done = []
@@ -687,8 +839,11 @@ class QueueWinMixin:
             queued = {j.get("prompt_id") for j in self.runner.jobs()}
         except Exception:
             queued = set()
-        pids = [e["prompt_id"] for e in getattr(self, "_q_entries", None) or ()
-                if me and e.get("client_id") == me and e.get("prompt_id") not in queued]
+        pids = [
+            e["prompt_id"]
+            for e in getattr(self, "_q_entries", None) or ()
+            if me and e.get("client_id") == me and e.get("prompt_id") not in queued
+        ]
         keep, self._run_retry = getattr(self, "_run_retry", None), None
         if keep is not None:
             keep.pop("capture", None)
@@ -699,28 +854,49 @@ class QueueWinMixin:
         base = str(getattr(self, "_run_fn_base", "") or getattr(self, "_run_fn", "") or "")
         model = base.split(" · ", 1)[1] if " · " in base else ""
 
-        def plan_keep(k):          # ↻ of variant k: a job of its own from the run's plan (user 28.11.)
+        def plan_keep(k):  # ↻ of variant k: a job of its own from the run's plan (user 28.11.)
             return {"plan": plan, "k": k, "label": base, "model": model} if plan is not None else None
-        if seq:         # ×n one after the other: each variant keeps its own row (user 24.11. evening, choice C) and its own ↻ (28.11.)
+
+        if seq:  # ×n one after the other: each variant keeps its own row (user 24.11. evening, choice C) and its own ↻ (28.11.)
             fn = str(getattr(self, "_run_fn", "") or "")
             for v, r in enumerate(seq, 1):
-                vst = {"done": jobqueue.DONE, "error": jobqueue.ERROR}.get(r["status"], jobqueue.CANCELLED)
+                vst = {jobqueue.DONE: jobqueue.DONE, jobqueue.ERROR: jobqueue.ERROR}.get(
+                    r["status"], jobqueue.CANCELLED
+                )
                 if v > 1:
                     self._q_own_n += 1
-                done.append({"id": self._q_own_n, "doc": str(getattr(self, "_run_doc", "") or ""), "fn": f"{fn} · {v}/{len(seq)}",
-                             "status": STATUS_TEXT.get(vst, vst), "pids": pids if v == 1 else [],
-                             "took": duration_text(r["t1"] - r["t0"]) if r.get("t0") and r.get("t1") else "",
-                             "t0": t0 + v * 1e-6, "epoch": epoch,      # in the order 1/n ... n/n (a skipped one has no start)
-                             "retry": plan_keep(v - 1) if vst != jobqueue.DONE else None})
+                done.append(
+                    {
+                        "id": self._q_own_n,
+                        "doc": str(getattr(self, "_run_doc", "") or ""),
+                        "fn": f"{fn} · {v}/{len(seq)}",
+                        "status": STATUS_TEXT.get(vst, vst),
+                        "pids": pids if v == 1 else [],
+                        "took": duration_text(r["t1"] - r["t0"]) if r.get("t0") and r.get("t1") else "",
+                        "t0": t0 + v * 1e-6,
+                        "epoch": epoch,  # in the order 1/n ... n/n (a skipped one has no start)
+                        "retry": plan_keep(v - 1) if vst != jobqueue.DONE else None,
+                    }
+                )
         else:
             # ↻ like a queued picture (window test 23.11. late); a function that can't wait in the queue (Fill, Remove,
             # Expand, Sketch, Scribble, Multi Edit, Insert reference) from the run's plan (user 28.11.)
             again = keep if keep is not None else plan_keep(0)
-            done.append({"id": self._q_own_n, "doc": str(getattr(self, "_run_doc", "") or ""), "fn": str(getattr(self, "_run_fn", "") or ""),
-                         "status": STATUS_TEXT.get(st, st), "took": duration_text(time.time() - t0), "pids": pids, "t0": t0,
-                         "epoch": epoch, "retry": again if st != jobqueue.DONE else None})
+            done.append(
+                {
+                    "id": self._q_own_n,
+                    "doc": str(getattr(self, "_run_doc", "") or ""),
+                    "fn": str(getattr(self, "_run_fn", "") or ""),
+                    "status": STATUS_TEXT.get(st, st),
+                    "took": duration_text(time.time() - t0),
+                    "pids": pids,
+                    "t0": t0,
+                    "epoch": epoch,
+                    "retry": again if st != jobqueue.DONE else None,
+                }
+            )
         del done[:-Q_FOREIGN_DONE_MAX]
-        for old in done[:-Q_OWN_RETRY_MAX]:         # a picture per row: only the newest rows keep their ↻
+        for old in done[:-Q_OWN_RETRY_MAX]:  # a picture per row: only the newest rows keep their ↻
             old["retry"] = None
         self._queue_dirty()
 
@@ -739,14 +915,16 @@ class QueueWinMixin:
         queue stays in the list as "Done", with the time since PxC saw it start, until "Clear finished" (which removes
         them too, user 19.11.). No extra request to ComfyUI: what ran while the queue window was closed is missing, and a
         run the other one cancelled while it ran also reads "Done" (ComfyUI's /queue does not tell)."""
-        if old is None or new is None:              # not read (ComfyUI away): nothing can be said about what ended
+        if old is None or new is None:  # not read (ComfyUI away): nothing can be said about what ended
             return
         me = getattr(getattr(getattr(self, "bridge", None), "comfy", None), "client_id", None)
         still = {e["prompt_id"] for e in new}
         done = getattr(self, "_q_foreign_done", None)
         if done is None:
             done = self._q_foreign_done = []
-        done[:] = [d for d in done if d["prompt_id"] not in still]      # back at ComfyUI (never seen live): not done after all
+        done[:] = [
+            d for d in done if d["prompt_id"] not in still
+        ]  # back at ComfyUI (never seen live): not done after all
         known = {d["prompt_id"] for d in done}
         seen = getattr(self, "_q_seen", {})
         now = time.time()
@@ -765,14 +943,18 @@ class QueueWinMixin:
         The Status cell of a run that runs (user 23.11.: one column with Progress): our own run, the bar of the window as a
         text bar ("▰▰▰▱▱ 60 %"; the progress PxC gets for its own runs, batch and Generate); another's run keeps "Running"
         (ComfyUI sends the progress only to the one who queued it; its time since the start is in Time)."""
-        done = [j["finished"] - j["started"] for j in jobs if j["status"] == jobqueue.DONE and j.get("started") and j.get("finished")]
+        done = [
+            j["finished"] - j["started"]
+            for j in jobs
+            if j["status"] == jobqueue.DONE and j.get("started") and j.get("finished")
+        ]
         avg = sum(done) / len(done) if done else None
         now = time.time()
         seen = getattr(self, "_q_seen", {})
         running = {e["prompt_id"] for _k, _i, _v, _a, _t, (kind, e) in rows if kind == "entry" and e.get("running")}
         for pid in [p for p in seen if p not in running]:
             del seen[pid]
-        ahead = 0.0                 # seconds until the next row starts; None = unknown
+        ahead = 0.0  # seconds until the next row starts; None = unknown
         me = getattr(getattr(getattr(self, "bridge", None), "comfy", None), "client_id", None)
         bar = progress_text(getattr(self, "_bar_value", 0.0))
         generating = bool(getattr(self, "_running", False))
@@ -780,17 +962,19 @@ class QueueWinMixin:
         for row in rows:
             kind, x = row[5]
             values = row[2]
-            if kind in ("done", "own"):             # a run that is through: its time is set already
+            if kind in ("done", "own"):  # a run that is through: its time is set already
                 continue
-            if kind == "seq":                       # a variant of the window's own run (choice C, 24.11.)
+            if kind == "seq":  # a variant of the window's own run (choice C, 24.11.)
                 st = x["status"]
-                if st == "running":
+                if st == jobqueue.RUNNING:
                     values[T] = duration_text(now - x["t0"]) if x.get("t0") else ""
-                    n_seq = max(1, int(getattr(self, "_run_seq", 0) or 1))      # the bar runs over all n: this variant's part
+                    n_seq = max(
+                        1, int(getattr(self, "_run_seq", 0) or 1)
+                    )  # the bar runs over all n: this variant's part
                     part = float(getattr(self, "_bar_value", 0.0) or 0.0) * n_seq - (x.get("no", 1) - 1)
                     values[S] = progress_text(min(1.0, max(0.0, part)))
                     need = None if avg is None or not x.get("t0") else max(0.0, avg - (now - x["t0"]))
-                elif st == "waiting":
+                elif st == jobqueue.WAITING:
                     values[T] = f"starts in {jobqueue.format_eta(ahead)}" if ahead is not None else ""
                     need = avg
                 else:
@@ -818,7 +1002,7 @@ class QueueWinMixin:
                     t0 = seen.setdefault(pid, now)
                     values[T] = duration_text(now - t0)
                     ours = bool(me) and x.get("client_id") == me
-                    if ours and generating:         # another's run keeps "Running"; its time since the start is in Time
+                    if ours and generating:  # another's run keeps "Running"; its time since the start is in Time
                         values[S] = bar
                     need = None if avg is None else max(0.0, avg - (now - t0))
                 else:
@@ -848,10 +1032,11 @@ class QueueWinMixin:
             "pause_all": any(x["status"] == jobqueue.WAITING for x in self._q_jobs.values()),
             "resume_all": any(x["status"] == jobqueue.PAUSED for x in self._q_jobs.values()),
             "clear": any(x["status"] == jobqueue.DONE for x in self._q_jobs.values())
-                     or bool(getattr(self, "_q_foreign_done", None))
-                     or any(d.get("status") == STATUS_TEXT[jobqueue.DONE] for d in getattr(self, "_q_own_done", None) or ()),
+            or bool(getattr(self, "_q_foreign_done", None))
+            or any(d.get("status") == STATUS_TEXT[jobqueue.DONE] for d in getattr(self, "_q_own_done", None) or ()),
             "clear_all": any(x["status"] in jobqueue.FINISHED for x in self._q_jobs.values())
-                         or bool(getattr(self, "_q_foreign_done", None)) or bool(getattr(self, "_q_own_done", None)),
+            or bool(getattr(self, "_q_foreign_done", None))
+            or bool(getattr(self, "_q_own_done", None)),
         }
         for key, b_ in self.q_buttons.items():
             b_.configure(state="normal" if can.get(key) else "disabled")
@@ -869,42 +1054,54 @@ class QueueWinMixin:
 
     def _queue_do(self, action: str, iid: str | None = None):
         """A button under the list (for the selected row's batch) or a click on a row's own symbol (`iid`)."""
-        if iid is not None and iid.startswith("o:"):         # the row of a direct run: only ↻
+        if iid is not None and iid.startswith("o:"):  # the row of a direct run: only ↻
             d = self._own_row(iid)
             if action == "retry" and d is not None:
                 self._own_retry(d)
             self._queue_fill()
             return
-        if iid is not None and iid.startswith("s:"):         # ✕ on a variant: skip it, or Stop run when it runs
+        if iid is not None and iid.startswith("s:"):  # ✕ on a variant: skip it, or Stop run when it runs
             rows = self._seq_rows()
             k = int(iid[2:])
             r = rows[k - 1] if 1 <= k <= len(rows) else None
             if action == "cancel" and r is not None:
-                if r["status"] == "running":
+                if r["status"] == jobqueue.RUNNING:
                     self.stop()
                 else:
                     self.bridge.skip_variant(k)
             self._queue_fill()
             return
-        if iid is not None and iid.startswith("c:"):         # ✕ on the window's own direct run: Stop run
+        if iid is not None and iid.startswith("c:"):  # ✕ on the window's own direct run: Stop run
             if action == "cancel" and self._row_actions(iid).get("x") == "cancel":
                 self.stop()
             self._queue_fill()
             return
         if iid is not None:
             j = self._q_jobs.get(iid[2:]) if iid.startswith("j:") else None
-            b = self._q_batches.get(iid[2:]) if iid.startswith("b:") else (self._q_batches.get(j["batch_id"]) if j else None)
+            b = (
+                self._q_batches.get(iid[2:])
+                if iid.startswith("b:")
+                else (self._q_batches.get(j["batch_id"]) if j else None)
+            )
         else:
             j, b = self._queue_selected()
         r = self.runner
         ok = True
-        if action in ("clear", "clear_all"):    # "Clear finished": Done only; "Clear all": Cancelled and Error too (24.11.)
+        if action in (
+            "clear",
+            "clear_all",
+        ):  # "Clear finished": Done only; "Clear all": Cancelled and Error too (24.11.)
             every = action == "clear_all"
             r.clear_finished(jobqueue.FINISHED if every else (jobqueue.DONE,))
-            self._q_foreign_done = []           # the finished runs of others go too (user 19.11.; they read "Done")
-            self._q_own_done = [] if every else [   # and the window's own (user 23.11.)
-                d for d in getattr(self, "_q_own_done", None) or () if d.get("status") != STATUS_TEXT[jobqueue.DONE]]
-        elif action in ("pause_all", "resume_all"):     # every batch with a waiting / paused picture (user 25.11.)
+            self._q_foreign_done = []  # the finished runs of others go too (user 19.11.; they read "Done")
+            self._q_own_done = (
+                []
+                if every
+                else [  # and the window's own (user 23.11.)
+                    d for d in getattr(self, "_q_own_done", None) or () if d.get("status") != STATUS_TEXT[jobqueue.DONE]
+                ]
+            )
+        elif action in ("pause_all", "resume_all"):  # every batch with a waiting / paused picture (user 25.11.)
             want = jobqueue.WAITING if action == "pause_all" else jobqueue.PAUSED
             for bid in dict.fromkeys(x["batch_id"] for x in self._q_jobs.values() if x["status"] == want):
                 getattr(r, action.replace("_all", "_batch"))(bid)
@@ -912,13 +1109,17 @@ class QueueWinMixin:
             if b is None:
                 return
             getattr(r, action)(b["id"])
-        elif j is not None and action == "retry" and (getattr(self, "_batch_epoch", None) or {}).get(j["batch_id"]) is not None:
+        elif (
+            j is not None
+            and action == "retry"
+            and (getattr(self, "_batch_epoch", None) or {}).get(j["batch_id"]) is not None
+        ):
             # ↻ of a queued Generate of this window: only while it is still alive and its document is as it was (user 28.11.)
             src = j.get("source") or {}
             if not self._job_retry_alive(j):
                 ok = True
             elif not self._doc_still_there(src.get("name", ""), src.get("size")):
-                self._batch_epoch[j["batch_id"]] = -1        # its ↻ goes
+                self._batch_epoch[j["batch_id"]] = -1  # its ↻ goes
                 self._status(jobqueue.PLAN_CHANGED, error=True)
             else:
                 ok = r.retry(j["id"])
@@ -935,7 +1136,7 @@ class QueueWinMixin:
         """(row iid, action column name or "") under the mouse."""
         tree = self.tv_queue
         iid = tree.identify_row(e.y)
-        col = tree.identify_column(e.x)              # "#0", "#1" …
+        col = tree.identify_column(e.x)  # "#0", "#1" …
         name = ""
         try:
             k = int(col.lstrip("#")) - 1
@@ -994,15 +1195,15 @@ class QueueWinMixin:
         self._q_drag = None
         self._q_coldrag = None
         try:
-            self.tv_queue.focus_set()        # Escape closes the window: the list keeps the keyboard focus, also on a symbol
+            self.tv_queue.focus_set()  # Escape closes the window: the list keeps the keyboard focus, also on a symbol
         except tk.TclError:
             pass
         tree = self.tv_queue
         if tree.identify_region(e.x, e.y) == "separator":
             col = self._queue_sep_col(e.x)
-            if col is not None:              # PxC drags the line itself, not Tk (user 19.11.: the columns jumped)
+            if col is not None:  # PxC drags the line itself, not Tk (user 19.11.: the columns jumped)
                 self._q_coldrag = {"col": col, "x": e.x, "w": self._queue_widths()}
-            return "break"                   # the symbol columns keep their width
+            return "break"  # the symbol columns keep their width
         iid, col = self._queue_cell(e)
         if not iid:
             return None
@@ -1010,7 +1211,7 @@ class QueueWinMixin:
             action = self._row_actions(iid).get(col)
             if action:
                 self._queue_do(action, iid)
-                return "break"                       # the symbol does not also select the row
+                return "break"  # the symbol does not also select the row
             return None
         j = self._q_jobs.get(iid[2:]) if iid.startswith("j:") else None
         if self._q_movable(j):
@@ -1025,7 +1226,7 @@ class QueueWinMixin:
     def _queue_motion(self, e):
         if getattr(self, "_q_coldrag", None):
             self._queue_drag_col(e.x)
-            return "break"                   # Tk's own column drag stays out
+            return "break"  # Tk's own column drag stays out
         d = getattr(self, "_q_drag", None)
         if not d:
             return
@@ -1094,7 +1295,7 @@ class QueueWinMixin:
 
     def _queue_sep_col(self, x: int):
         """The text column whose right edge is nearest to x; None for the edge of a symbol column."""
-        edge, best, dist = 0, None, 10 ** 6
+        edge, best, dist = 0, None, 10**6
         for c, w in self._queue_widths().items():
             edge += w
             if abs(edge - x) < dist:
@@ -1118,12 +1319,12 @@ class QueueWinMixin:
         w = dict(d["w"])
         col, dx = d["col"], x - d["x"]
         order = tuple(c for c in self.Q_TEXT_COLS if c != Q_FIXED)
-        right = list(order[order.index(col) + 1:])
-        if not right:                                   # "Time", left of the fixed Status: Picture gives and takes
+        right = list(order[order.index(col) + 1 :])
+        if not right:  # "Time", left of the fixed Status: Picture gives and takes
             dx = max(self._q_min(col) - w[col], min(dx, w[Q_FILLER] - self._q_min(Q_FILLER)))
             w[col] += dx
             w[Q_FILLER] -= dx
-        elif dx >= 0:                                   # wider: the columns to the right give way, nearest first
+        elif dx >= 0:  # wider: the columns to the right give way, nearest first
             dx = min(dx, sum(w[c] - self._q_min(c) for c in right))
             w[col] += dx
             need = dx
@@ -1131,7 +1332,7 @@ class QueueWinMixin:
                 give = max(0, min(need, w[c] - self._q_min(c)))
                 w[c] -= give
                 need -= give
-        else:                                           # narrower: the neighbour on the right takes the room
+        else:  # narrower: the neighbour on the right takes the room
             dx = max(dx, self._q_min(col) - w[col])
             w[col] += dx
             w[right[0]] -= dx
@@ -1162,7 +1363,7 @@ class QueueWinMixin:
         if pic < low:
             short = low - pic
             pic = low
-            for c in ("time", "fn", "who", "idx"):     # the column next to Status gives way first (Status keeps its width)
+            for c in ("time", "fn", "who", "idx"):  # the column next to Status gives way first (Status keeps its width)
                 give = max(0, min(short, w[c] - self._q_min(c)))
                 w[c] -= give
                 short -= give
@@ -1187,13 +1388,15 @@ class QueueWinMixin:
         return self._px(22)
 
     def _queue_grid(self):
-        """Light lines between the columns, in the heading and in the rows (user 19.11.: the separators were hardly visible).
-        They are 1 px frames on the list; a click or drag on one goes on to the list as if it were on the list itself."""
+        """Light lines between the columns, one line each from the heading down through the rows (G113).
+        Each line is two 1 px frames on the list, one over the heading and one over the rows; a click or drag on one
+        goes on to the list as if it were on the list itself. Only the heading frame carries the cursor for dragging
+        the column edge: one frame with a cursor switched on motion showed the arrows for a moment below the heading."""
         tree = getattr(self, "tv_queue", None)
         if tree is None:
             return
         try:
-            head = self._queue_head_h()
+            self._q_head = self._queue_head_h()
             xs, edge = [], 0
             for c in tuple(tree.cget("columns"))[:-1]:
                 edge += int(tree.column(c, "width"))
@@ -1205,27 +1408,32 @@ class QueueWinMixin:
             return
         lines = self._q_lines
         while len(lines) < len(xs):
-            pair = (tk.Frame(tree, bg=Q_GRID_HEAD, width=1, bd=0, highlightthickness=0, cursor="sb_h_double_arrow"),
-                    tk.Frame(tree, bg=Q_GRID_BODY, width=1, bd=0, highlightthickness=0))
+            pair = tuple(
+                tk.Frame(tree, bg=Q_GRID, width=1, bd=0, highlightthickness=0, cursor=cur)
+                for cur in ("sb_h_double_arrow", "")
+            )
             for line in pair:
                 self._queue_line_events(line)
             lines.append(pair)
-        for k, (hl, bl) in enumerate(lines):
+        head = max(int(self._q_head), 0)
+        for k, (top, body) in enumerate(lines):
             if k < len(xs):
-                hl.place(x=xs[k] - 1, y=0, width=1, height=head)
-                bl.place(x=xs[k] - 1, y=head, width=1, relheight=1.0, height=-head)
+                top.place(x=xs[k] - 1, y=0, width=1, height=head)
+                body.place(x=xs[k] - 1, y=head, width=1, relheight=1.0, height=-head)
             else:
-                hl.place_forget()
-                bl.place_forget()
-        self._queue_marks()              # the coloured Status words follow a column that changed its width
+                top.place_forget()
+                body.place_forget()
+        self._queue_marks()  # the coloured Status words follow a column that changed its width
 
     def _queue_line_events(self, line):
         def ev(e):
-            return type("E", (), {"x": line.winfo_x() + 1, "y": line.winfo_y() + e.y, "x_root": e.x_root, "y_root": e.y_root})()
+            return type(
+                "E", (), {"x": line.winfo_x() + 1, "y": line.winfo_y() + e.y, "x_root": e.x_root, "y_root": e.y_root}
+            )()
 
         def motion(e):
             d = getattr(self, "_q_coldrag", None)
-            if d:                                           # the line follows the mouse, not the frame's own place
+            if d:  # the line follows the mouse, not the frame's own place
                 self._queue_drag_col(e.x_root - d["x_root"] + d["x"])
             else:
                 self._queue_motion(ev(e))
@@ -1234,11 +1442,12 @@ class QueueWinMixin:
             r = self._queue_press(ev(e))
             if getattr(self, "_q_coldrag", None):
                 self._q_coldrag["x_root"] = e.x_root
-            elif r is None:                                 # a row under the line: it is selected as on the list
+            elif r is None:  # a row under the line: it is selected as on the list
                 iid = self.tv_queue.identify_row(ev(e).y)
                 if iid:
                     self.tv_queue.selection_set(iid)
             return r
+
         line.bind("<ButtonPress-1>", press)
         line.bind("<B1-Motion>", motion)
         line.bind("<ButtonRelease-1>", lambda e: self._queue_release(ev(e)))
@@ -1266,10 +1475,10 @@ class QueueWinMixin:
         want = max([body.measure(t) for t in texts] + [head.measure(str(tree.heading(col, "text")))]) + self._px(14)
         want = max(want, self._q_min(col))
         self._q_coldrag = {"col": col, "x": 0, "w": self._queue_widths()}
-        self._queue_drag_col(want - int(tree.column(col, "width")))       # the columns to the right give way first
+        self._queue_drag_col(want - int(tree.column(col, "width")))  # the columns to the right give way first
         self._q_coldrag = None
         short = want - int(tree.column(col, "width"))
-        if short > 0 and col != Q_FILLER:                                  # then Picture, down to its minimum
+        if short > 0 and col != Q_FILLER:  # then Picture, down to its minimum
             give = max(0, min(short, int(tree.column(Q_FILLER, "width")) - self._q_min(Q_FILLER)))
             self._q_want[col] = int(tree.column(col, "width")) + give
         self._queue_fit_cols()
@@ -1310,10 +1519,15 @@ class QueueWinMixin:
         tree = self.tv_queue
         tree.configure(cursor="")
         jid = d["iid"][2:]
-        shown = [i[2:] for i in tree.get_children("") if i.startswith("j:") and self._q_movable(self._q_jobs.get(i[2:]))
-                 and (self._q_jobs.get(i[2:]) or {}).get("batch_id") == d["batch"]]
-        line = [x["id"] for x in self._q_jobs.values() if self._q_movable(x)]         # queue order, all batches
-        mine = [x for x in line if x in shown]                                           # this batch, before the drag
+        shown = [
+            i[2:]
+            for i in tree.get_children("")
+            if i.startswith("j:")
+            and self._q_movable(self._q_jobs.get(i[2:]))
+            and (self._q_jobs.get(i[2:]) or {}).get("batch_id") == d["batch"]
+        ]
+        line = [x["id"] for x in self._q_jobs.values() if self._q_movable(x)]  # queue order, all batches
+        mine = [x for x in line if x in shown]  # this batch, before the drag
         try:
             target = mine[shown.index(jid)]
             delta = line.index(target) - line.index(jid)
@@ -1339,6 +1553,7 @@ class QueueWinMixin:
                 except Exception:
                     entries = None
                 self.events.put(("batch-ui", lambda: self._queue_comfy_show(entries)))
+
             threading.Thread(target=work, daemon=True, name="pcc-queue-read").start()
         self._q_tick = self.root.after(QUEUE_COMFY_MS, self._queue_comfy_tick)
 
@@ -1354,7 +1569,9 @@ class QueueWinMixin:
         try:
             if entries is None:
                 url = getattr(self.bridge.comfy, "url", None)
-                local = comfyaddr.is_local(url if isinstance(url, str) else comfyaddr.DEFAULT_URL)    # alone: no address talk
+                local = comfyaddr.is_local(
+                    url if isinstance(url, str) else comfyaddr.DEFAULT_URL
+                )  # alone: no address talk
                 lab.configure(text=Q_NOT_CONNECTED_LOCAL if local else Q_NOT_CONNECTED_NET)
                 if not lab.winfo_manager():
                     lab.pack(anchor="w", fill="x", pady=(0, 4))

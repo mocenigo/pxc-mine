@@ -2,6 +2,8 @@
 
 <h1><img src="readme-images/logo.png" alt="PxC" width="418"></h1>
 
+**Version 1.3.8**
+
 [![License: MIT or Apache-2.0](https://img.shields.io/badge/license-MIT%20%7C%20Apache--2.0-blue)](#license)
 [![Platform: Windows, Linux Mint and macOS (beta)](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20Mint%20%7C%20macOS%20%28beta%29-lightgrey)](docs/install-windows.md)
 [![Python 3.10 or newer](https://img.shields.io/badge/python-3.10%2B-blue)](docs/install-windows.md)
@@ -33,6 +35,12 @@ Many test rounds went into PxC, written with the help of Claude Code. Coming fro
 - **Prompt Templates in Fill Selection:** ready sentences for typical edits, with and without a reference image.
 - **MiniMax H3 Image:** "Enhance my Prompt with LLM" is back in Text to Image and Edit image.
 - **1.3.7, an update for macOS:** Fill and Remove with ×2 or ×3 now open the window to choose a variant. Update with **Update now** in gear ▸ Other settings, or download the new macOS ZIP.
+- **1.3.8:**
+  - **Kandinsky ImageSR 2.0 (upscaling model) uses your FLUX.1 VAE** (`ae.safetensors`): PxC makes Kandinsky's VAE from it, no second download.
+  - **Models in all your ComfyUI folders:** PxC now also finds models in the folders of an `extra_model_paths.yaml` outside the ComfyUI folder, and you can choose one in gear ▸ Other settings ▸ **Extra model folders (yaml)**.
+  - **Choose a variant:** click the shown variant again to see your picture as it was before the run.
+  - **Draw layout:** drag the corner to make the window any size; a tidier box list.
+  - **Sharper icons** on a Mac with a Retina screen and at every display scaling.
 
 Bug fixes and all older versions: [Changelog](CHANGELOG.md).
 
@@ -47,6 +55,14 @@ Bug fixes and all older versions: [Changelog](CHANGELOG.md).
 **[Which model offers which function](docs/usage-tips.md#which-model-offers-which-function)**
 
 <table>
+<tr>
+<td width="50%" valign="top"><b>Layout to Image, then Edit image</b><br><a href="readme-images/examples/ideogram46-sleeping-giant.webp"><img src="readme-images/examples/ideogram46-sleeping-giant.webp" width="100%"></a><br><small>Ideogram 4.6 · Layout: “Tilt-shift miniature photograph of a tiny town built on the back of a sleeping giant, golden hour.” · Edit: “Turn it into a thunderstorm at night: dark sky, lightning, all the windows of the town glowing orange.”</small></td>
+<td width="50%" valign="top"><b>Layout to Image, then Edit image</b><br><a href="readme-images/examples/ideogram46-underwater-library.webp"><img src="readme-images/examples/ideogram46-underwater-library.webp" width="100%"></a><br><small>Ideogram 4.6 · Layout: “Sunken Victorian library fully underwater, god rays from above, teal and amber, photorealistic.” · Edit: “Redraw it as a hand-drawn pencil sketch on graph paper, same composition.”</small></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><b>Layout to Image, then Edit image</b><br><a href="readme-images/examples/ideogram46-desert-gas-station.webp"><img src="readme-images/examples/ideogram46-desert-gas-station.webp" width="100%"></a><br><small>Ideogram 4.6 · Layout: “Vintage Kodachrome photo of a lonely desert gas station at dusk, 1960s America, warm grain.” · Edit: “Cover everything in thick moss, vines and flowers as if abandoned for a hundred years.”</small></td>
+<td width="50%" valign="top"><b>Layout to Image, then Edit image</b><br><a href="readme-images/examples/ideogram46-bauhaus-poster.webp"><img src="readme-images/examples/ideogram46-bauhaus-poster.webp" width="100%"></a><br><small>Ideogram 4.6 · Layout: “Bauhaus exhibition poster, flat geometric shapes, limited palette of red, black, cream, strong grid.” · Edit: “Replace every circle with a realistic human eyeball and keep the text.”</small></td>
+</tr>
 <tr>
 <td colspan="2" valign="top"><b>Fill Selection: one picture, three ways</b><br><a href="readme-images/examples/fill-three-ways.jpg"><img src="readme-images/examples/fill-three-ways.jpg" width="100%"></a><br><small>Add something new, with a reference image: Ideogram 4.6 · “Place the vase with the red poppies from image 2 on the table in image 1.”<br>Edit what's there: Ideogram 4.6 · “Make the tabletop white marble.”<br>Add something new without a prompt: Qwen Image 2.1 · the prompt left empty</small></td>
 </tr>

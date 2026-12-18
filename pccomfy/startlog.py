@@ -9,9 +9,9 @@ import time
 from pathlib import Path
 
 LOG_NAME = "window-start.log"
-SECONDS = 30.0          # how long after the start the window's state is written
-TICK_MS = 250           # how often the state is looked at in that time
-KEEP = 400              # lines kept in the file (several starts)
+SECONDS = 30.0  # how long after the start the window's state is written
+TICK_MS = 250  # how often the state is looked at in that time
+KEEP = 400  # lines kept in the file (several starts)
 
 
 class StartLog:
@@ -40,4 +40,4 @@ class StartLog:
             old = self.path.read_text(encoding="utf-8").splitlines() if self.path.exists() else []
             self.path.write_text("\n".join((old + [line])[-KEEP:]) + "\n", encoding="utf-8")
         except OSError:
-            pass            # a log must never stop the window
+            pass  # a log must never stop the window

@@ -3,6 +3,7 @@
 Only the header is read: 8 bytes (its length) and the JSON with the tensor list (name, dtype, shape, byte range). The weights are never
 loaded. Pickle files (.ckpt, .pt) are never opened. A file that is no valid safetensors file gives ``None``.
 """
+
 from __future__ import annotations
 
 import json
@@ -10,7 +11,9 @@ import os
 import struct
 from pathlib import Path
 
-MAX_HEADER = 64 * 1024 * 1024        # the real headers are some 100 kB; anything bigger is not a safetensors file we want to parse
+MAX_HEADER = (
+    64 * 1024 * 1024
+)  # the real headers are some 100 kB; anything bigger is not a safetensors file we want to parse
 
 
 def read_header(path: str | Path) -> dict | None:

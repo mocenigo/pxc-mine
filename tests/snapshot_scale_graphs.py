@@ -12,6 +12,7 @@ files must be equal (the order of the keys does not matter).
 
 Not a test of the runner (no test_ prefix); tests/test_snapshot_scale.py runs the selftest on a small slice.
 """
+
 import itertools
 import json
 import re
@@ -29,7 +30,7 @@ from pccomfy.bridge import Request  # noqa: E402
 OUT = ROOT / "data" / "snapshot-scale"
 MODES = ("upscale", "refine")
 FACTORS = (1.5, 2.0, 3.0, 4.0)
-RANDOM = re.compile(r"pcc-[0-9a-f]{8}[0-9]*-")        # the random part of an uploaded file name
+RANDOM = re.compile(r"pcc-[0-9a-f]{8}[0-9]*-")  # the random part of an uploaded file name
 REQUEST_FIELDS = set(Request.__dataclass_fields__)
 
 
@@ -51,15 +52,35 @@ def cases(slice_only: bool = False):
             wf = ROOT / "workflows" / mode.workflow
             stages = [nid for nid, _ in workflows.stage_switches(workflows.load_template(wf))]
             factors = FACTORS if key == "upscale" else (1.0,)
-            if mode.scales:          # a model with factors of its own (Kandinsky): the others are refused
+            if mode.scales:  # a model with factors of its own (Kandinsky): the others are refused
                 factors = tuple(f for f in FACTORS if f in mode.scales)
             for factor, turbo, stage_bits, variants, (plabel, prompt), steps in itertools.product(
-                    factors, (True, False), itertools.product((True, False), repeat=len(stages)), (1, 3),
-                    prompts_of(mode), (None, 12)):
-                if slice_only and (factor not in (1.5, 1.0) + mode.scales[:1] or steps or not turbo or plabel != "default"):
+                factors,
+                (True, False),
+                itertools.product((True, False), repeat=len(stages)),
+                (1, 3),
+                prompts_of(mode),
+                (None, 12),
+            ):
+                if slice_only and (
+                    factor not in (1.5, 1.0) + mode.scales[:1] or steps or not turbo or plabel != "default"
+                ):
                     continue
-                yield dict(model=model.key, mode=key, run_mode=run_mode, factor=factor, turbo=turbo, stages=dict(zip(stages, stage_bits)),
-                           variants=variants, prompt=plabel, steps=steps), mode, prompt
+                yield (
+                    dict(
+                        model=model.key,
+                        mode=key,
+                        run_mode=run_mode,
+                        factor=factor,
+                        turbo=turbo,
+                        stages=dict(zip(stages, stage_bits)),
+                        variants=variants,
+                        prompt=plabel,
+                        steps=steps,
+                    ),
+                    mode,
+                    prompt,
+                )
 
 
 def graph_key(g: dict) -> str:
@@ -69,9 +90,17 @@ def graph_key(g: dict) -> str:
 def run_case(spec: dict, mode: models.Mode, prompt: str) -> dict:
     pc, _, b = T.make(tempfile.mkdtemp(), with_sel=False, layers=2)
     b.comfy = T.FakeComfy()
-    kw = {k: v for k, v in mode.settings.items() if k in REQUEST_FIELDS}       # the mode's start values, as the window sends them
-    kw.update(mode=spec["run_mode"], workflow=str(ROOT / "workflows" / mode.workflow), scale=spec["factor"], turbo=spec["turbo"],
-              variants=spec["variants"], stage_on=True)
+    kw = {
+        k: v for k, v in mode.settings.items() if k in REQUEST_FIELDS
+    }  # the mode's start values, as the window sends them
+    kw.update(
+        mode=spec["run_mode"],
+        workflow=str(ROOT / "workflows" / mode.workflow),
+        scale=spec["factor"],
+        turbo=spec["turbo"],
+        variants=spec["variants"],
+        stage_on=True,
+    )
     ids = list(spec["stages"])
     if ids:
         kw["stage_on"] = spec["stages"][ids[0]]
@@ -81,10 +110,15 @@ def run_case(spec: dict, mode: models.Mode, prompt: str) -> dict:
     req = Request(**kw)
     req.params = workflows.GenParams(prompt=prompt, seed=7)
     res = b.run(req)
-    return {"graphs": [json.loads(RANDOM.sub("pcc-X-", graph_key(g))) for g in b.comfy.graphs],
-            "uploads": sorted(b.comfy.uploads),
-            "layers": len(res.get("layers", [])), "documents": res.get("documents", 0), "seed": res.get("seed"),
-            "group": bool(res.get("group")), "doc_names": [d.name for d in pc.docs]}
+    return {
+        "graphs": [json.loads(RANDOM.sub("pcc-X-", graph_key(g))) for g in b.comfy.graphs],
+        "uploads": sorted(b.comfy.uploads),
+        "layers": len(res.get("layers", [])),
+        "documents": res.get("documents", 0),
+        "seed": res.get("seed"),
+        "group": bool(res.get("group")),
+        "doc_names": [d.name for d in pc.docs],
+    }
 
 
 def snapshot(slice_only: bool = False) -> dict:
@@ -93,7 +127,7 @@ def snapshot(slice_only: bool = False) -> dict:
         key = json.dumps(spec, sort_keys=True)
         try:
             out[key] = run_case(spec, mode, prompt)
-        except Exception as e:      # an error is part of the snapshot too (a combination the bridge refuses)
+        except Exception as e:  # an error is part of the snapshot too (a combination the bridge refuses)
             out[key] = {"error": f"{type(e).__name__}: {e}"}
     return out
 

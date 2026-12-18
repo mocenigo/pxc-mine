@@ -1,18 +1,18 @@
 """Model tabs, modes, workflow choice, stages and the controls that depend on them. (moved out of gui.py unchanged; see PLAN.md, phase 0)."""
+
 from __future__ import annotations
 
 from .gui_common import *  # noqa: F401,F403
 from .gui_common import __all__ as _ALL  # noqa: F401
-from .gui_theme import ICON_PX, SMALL_ICON_PX  # noqa: E402  (the head chips' list, 20.11.)
+from .gui_theme import FN_GAP, ICON_PX, SMALL_ICON_PX  # noqa: E402  (the head chips' list, 20.11.)
 from .workflows import lora_subgraph as workflows_lora_subgraph, stage_subgraph as workflows_stage_subgraph
 from .workflows import writer_samples as workflows_writer_samples
 from .workflows import cfg_fixed as workflows_cfg_fixed
 from .workflows import IDEOGRAM_PRESETS
-from . import kandinsky, variants
+from . import icons, kandinsky, variants
 
 
-TURBO_BASE_KEYS = ("steps", "cfg", "sampler", "scheduler")      # what the Turbo switch sets (_turbo_baseline)
-
+TURBO_BASE_KEYS = ("steps", "cfg", "sampler", "scheduler")  # what the Turbo switch sets (_turbo_baseline)
 
 
 # Fill Selection with a text: two ways side by side over the prompt (user 12.12.: "das heißt es läuft auf einen schalter
@@ -22,7 +22,7 @@ FILL_WAY_ADD, FILL_WAY_EDIT = "add", "edit"
 # every opening of Fill starts with "Add something new" (user 15.12.; replaces way E of 13.12., "no button chosen"): with an empty
 # field it is the Fill without a prompt. "Edit what's there" is chosen on purpose and needs a text
 FILL_WAY_LABELS = {FILL_WAY_ADD: "Add something new", FILL_WAY_EDIT: "Edit what's there"}
-FILL_WAY_EDIT_GAP = 3        # px between the Edit icon and its text (G81, user 14.12.: "+3 px abstand")
+FILL_WAY_EDIT_GAP = 3  # px between the Edit icon and its text (G81, user 14.12.: "+3 px abstand")
 # left to right (user 15.12.: "add soll wieder links sein"): key, icon, gap between icon and text
 FILL_WAY_ORDER = ((FILL_WAY_ADD, "plus", 0), (FILL_WAY_EDIT, "fn-edit", FILL_WAY_EDIT_GAP))
 # G81 (user 14.12.: "immer einen beispielprompt mit bezug auf das basisbild machen!", "tooltips passen"): the example names the
@@ -31,7 +31,7 @@ FILL_WAY_ORDER = ((FILL_WAY_ADD, "plus", 0), (FILL_WAY_EDIT, "fn-edit", FILL_WAY
 FILL_WAY_TIPS = {
     FILL_WAY_ADD: "Adds something new to the selection, e.g. “add a floor lamp next to the sofa in image 1”.",
     FILL_WAY_EDIT: "Changes or replaces what is in the selection, e.g. “make the table in image 1 marble” or “replace the "
-                   "bicycle in image 1 with a motorcycle”.",
+    "bicycle in image 1 with a motorcycle”.",
 }
 FILL_WAY_REF_TIPS = {
     FILL_WAY_ADD: " With a reference image: “add the chair from image 2 to image 1”.",
@@ -42,6 +42,7 @@ FILL_WAY_REF_TIPS = {
 def fill_way_tip(key: str, model) -> str:
     """The tooltip of a Fill button for `model` (models.Model or None)."""
     from . import refslots
+
     spec = model.modes.get("inpaint") if model is not None else None
     text = FILL_WAY_TIPS[key] + (FILL_WAY_REF_TIPS[key] if spec is not None and spec.fill_edit_ref else "")
     return refslots.to_style(text, (model.tag_style if model is not None else "") or "")
@@ -65,35 +66,41 @@ class ModeMixin:
             self._scale_mode = mode
         self.v_fn.set(self._fn_key())
         self._sync_fac()
-        if mode == "upscale":        # Upscale: the factor row; Refine Image has one prompt per model and no row (user 24.11.)
+        if mode == "upscale":  # Upscale: the factor row; Refine Image has one prompt per model and no row (user 24.11.)
             up = True
             for w in (self.lbl_fac, self.f_fac):
                 w.grid() if up else w.grid_remove()
             for w in (self.lbl_refine, self.f_refine):
                 w.grid_remove() if up else w.grid()
-            self.f_scale.pack(fill="x", padx=10, pady=4, after=self._below_prompt())   # under the LLM row, above the LoRA
+            self.f_scale.pack(
+                fill="x", padx=10, pady=4, after=self._below_prompt()
+            )  # under the LLM row, above the LoRA
         else:
             self.f_scale.pack_forget()
-        if self._gen_wanted():       # MiniMax: the size row and "Downsize to canvas" instead of "Use canvas size up to"
+        if self._gen_wanted():  # MiniMax: the size row and "Downsize to canvas" instead of "Use canvas size up to"
             self.f_gen.pack(fill="x", padx=10, pady=4, after=self._below_prompt())
         else:
             self.f_gen.pack_forget()
         self._show_creativity()
-        if mode in SCALE_MODES and not self._picture_only():              # also Fibo Refine, which runs as Edit (user 28.10.)
+        if mode in SCALE_MODES and not self._picture_only():  # also Fibo Refine, which runs as Edit (user 28.10.)
             self._pack_post(self.f_detail)
         else:
             self.f_detail.pack_forget()
-        self._show_prompt_box()      # before the rows that take their margins from the field
+        self._show_prompt_box()  # before the rows that take their margins from the field
         self._update_native_row()
-        self.w_denoise.configure(state="disabled" if mode in T2I_MODES or self._ignores_mask() else "normal")   # an editor always runs at 1.0
+        self.w_denoise.configure(
+            state="disabled" if mode in T2I_MODES or self._ignores_mask() else "normal"
+        )  # an editor always runs at 1.0
         self._sync_start_denoise()
         self._update_fill_way_row()
         self._update_layout_row()
-        expand = mode == "outpaint"        # Expand image: the plugin's own defaults, none of the finishing options
-        if self._run_mode() in ("txt2img", "edit") + SCALE_MODES or expand:    # nothing to blend into / a new document / the whole picture: no layer mask
+        expand = mode == "outpaint"  # Expand image: the plugin's own defaults, none of the finishing options
+        if (
+            self._run_mode() in ("txt2img", "edit") + SCALE_MODES or expand
+        ):  # nothing to blend into / a new document / the whole picture: no layer mask
             self.f_lm.pack_forget()
         else:
-            self._pack_post(self.f_lm)                 # the last row of the finishing options
+            self._pack_post(self.f_lm)  # the last row of the finishing options
         self._show_enhance_box(self._llm_row_wanted())
         self._update_prompt_hint()
         self._sync_prompt_field(mode)
@@ -106,9 +113,13 @@ class ModeMixin:
         """The factors need a model with Upscale and stay within its largest factor (Fibo: 3x since 10.11.)."""
         mm = self._model()
         for key, rb in getattr(self, "rb_scale", {}).items():
-            rb.configure(state="normal" if (mm is None or self._custom_workflow() or self._factor_ok(mm, key)) else "disabled")
+            rb.configure(
+                state="normal" if (mm is None or self._custom_workflow() or self._factor_ok(mm, key)) else "disabled"
+            )
         for rb in getattr(self, "rb_refine", {}).values():
-            rb.configure(state="normal" if (mm is None or "refine" in mm.modes or self._custom_workflow()) else "disabled")
+            rb.configure(
+                state="normal" if (mm is None or "refine" in mm.modes or self._custom_workflow()) else "disabled"
+            )
 
     @staticmethod
     def _factor_ok(model, key: str) -> bool:
@@ -138,8 +149,13 @@ class ModeMixin:
         with the BBOX tick (Insert reference until FR4, 7.12.) still lights Fill."""
         mode = self.v_mode.get()
         m = self._model()
-        if mode == "inpaint" or (mode == "multi_edit" and m is not None and m.bbox
-                                 and getattr(self, "v_bbox", None) is not None and self.v_bbox.get()):
+        if mode == "inpaint" or (
+            mode == "multi_edit"
+            and m is not None
+            and m.bbox
+            and getattr(self, "v_bbox", None) is not None
+            and self.v_bbox.get()
+        ):
             return "inpaint"
         return "edit" if mode in EDIT_MODES else ""
 
@@ -173,7 +189,7 @@ class ModeMixin:
             self.v_mode.set(mode)
             self._on_mode()
             if mode == "upscale":
-                self.v_scale.set(pick)      # the mode's start settings put 1.5x back
+                self.v_scale.set(pick)  # the mode's start settings put 1.5x back
         if mode == "refine":
             spec = self._model().modes.get("refine") if self._model() else None
             texts = {lb: text for lb, text, _ in (spec.prompts if spec else ())}
@@ -190,19 +206,25 @@ class ModeMixin:
         return bool(spec and "gen_mp" in spec.settings and self.v_workflow.get() == spec.workflow)
 
     def _native_wanted(self) -> bool:
-        """"Original size" applies to every function that sends a re-scaled picture to the model: not to Upscale and
+        """ "Original size" applies to every function that sends a re-scaled picture to the model: not to Upscale and
         Refine, which always work at full size (Fibo Refine runs as Edit, but is the function Refine: also full size).
         Not for Flux 3 either (NO_NATIVE_MODELS, user 13.11.), except its Text to image, Expand and Fill (to test, 8.12.)."""
         if self.v_model.get() in NO_NATIVE_MODELS and self.v_mode.get() not in NATIVE_KEEP_MODES:
             return False
-        if self.v_model.get() == "sdxl" and self._run_mode() == "txt2img" and getattr(self, "_custom_clip_rows", lambda: False)():
-            return False    # SD 1.5 and SDXL draw at their trained sizes (pc_sizes, workflows.snap_size): the row would do nothing (user 9.12.)
+        if (
+            self.v_model.get() == "sdxl"
+            and self._run_mode() == "txt2img"
+            and getattr(self, "_custom_clip_rows", lambda: False)()
+        ):
+            return False  # SD 1.5 and SDXL draw at their trained sizes (pc_sizes, workflows.snap_size): the row would do nothing (user 9.12.)
         return self._run_mode() not in SCALE_MODES and self.v_mode.get() not in SCALE_MODES
 
     def _update_native_row(self):
         """Show the "Use canvas size up to" / "Original size" row only where it does something."""
         self._update_native_text()
-        want = self._native_wanted() and not self._gen_wanted() and self.v_mode.get() != "outpaint"    # Expand: fixed cap, no row (user 13.11.)
+        want = (
+            self._native_wanted() and not self._gen_wanted() and self.v_mode.get() != "outpaint"
+        )  # Expand: fixed cap, no row (user 13.11.)
         for tt in getattr(self, "tt_context", ()):
             tt.text = CONTEXT_TIP + (CONTEXT_TIP_NATIVE if want and self.v_mode.get() in NATIVE_SEL_MODES else "")
         if want:
@@ -229,21 +251,25 @@ class ModeMixin:
         area around the selection ("Original size"). Same switch and value either way (user 4.11.)."""
         t2i = self._run_mode() == "txt2img"
         sel = False
-        if t2i:         # no switch: Text to image always uses the canvas size, only the limit can be set
+        if t2i:  # no switch: Text to image always uses the canvas size, only the limit can be set
             self.cb_native.pack_forget()
             self.lbl_canvas.pack(side="left", before=self.w_native_mp)
         else:
             self.lbl_canvas.pack_forget()
-            sel = self.v_mode.get() in NATIVE_SEL_MODES      # Fill and Remove send the area around the selection (user 8.12.)
+            sel = (
+                self.v_mode.get() in NATIVE_SEL_MODES
+            )  # Fill and Remove send the area around the selection (user 8.12.)
             self.cb_native.configure(text=NATIVE_LABEL_SEL if sel else NATIVE_LABEL)
             self.cb_native.pack(side="left", before=self.w_native_mp)
-        tip = NATIVE_TIP_CANVAS + NATIVE_TIP_END if t2i else NATIVE_TIP_SEL if sel else NATIVE_TIP   # the short canvas tip has its own VRAM words (user 29.11.)
+        tip = (
+            NATIVE_TIP_CANVAS + NATIVE_TIP_END if t2i else NATIVE_TIP_SEL if sel else NATIVE_TIP
+        )  # the short canvas tip has its own VRAM words (user 29.11.)
         for tt in self.tt_native:
             tt.text = tip + (NATIVE_TIP_EXPERIMENTAL if t2i else "")
-        self._update_native_max()   # the switch tips start with their warning (user 8.12. late)
+        self._update_native_max()  # the switch tips start with their warning (user 8.12. late)
 
     def _native_mp(self) -> float:
-        if self.v_mode.get() == "outpaint":      # fixed cap of Expand: a saved value (My settings, old state) is ignored
+        if self.v_mode.get() == "outpaint":  # fixed cap of Expand: a saved value (My settings, old state) is ignored
             return expand_mp(self.v_model.get())
         try:
             return min(self._native_max(), max(1.0, float(self.v_native_mp.get())))
@@ -253,7 +279,9 @@ class ModeMixin:
     def _on_native(self):
         """The switch changed: the megapixel box is only usable while it is on."""
         try:
-            self.w_native_mp.configure(state="normal" if (self.v_native.get() or self._run_mode() == "txt2img") else "disabled")
+            self.w_native_mp.configure(
+                state="normal" if (self.v_native.get() or self._run_mode() == "txt2img") else "disabled"
+            )
         except (AttributeError, tk.TclError):
             pass
 
@@ -262,7 +290,7 @@ class ModeMixin:
         mode = self.v_mode.get()
         m = self._model()
         spec = m.modes.get(mode) if m else None
-        return (spec.run_as if spec and spec.run_as else mode)
+        return spec.run_as if spec and spec.run_as else mode
 
     def _scale(self) -> float:
         try:
@@ -282,7 +310,9 @@ class ModeMixin:
     @staticmethod
     def _prompt_off(mode: str, spec) -> bool:
         """The prompt field is off: Remove object without a name, or a model without a prompt (Kandinsky)."""
-        return (mode == "remove" and not (spec is not None and spec.remove_text)) or bool(spec is not None and spec.picture_only)
+        return (mode == "remove" and not (spec is not None and spec.remove_text)) or bool(
+            spec is not None and spec.picture_only
+        )
 
     def _creativity_wanted(self) -> bool:
         """The model's mode has a Creativity (creativity in its start settings: Kandinsky ImageSR) and runs its own workflow."""
@@ -337,12 +367,18 @@ class ModeMixin:
             item = self.rb_modes[key]
             item.shown = False
             if key == "img2img" and not self._custom_workflow():
-                continue                   # no model uses it
-            if key in ("multi_edit", "sketch", "scribble"):        # tabs of the Edit function (refslots.py), no entry of their own
+                continue  # no model uses it
+            if key in (
+                "multi_edit",
+                "sketch",
+                "scribble",
+            ):  # tabs of the Edit function (refslots.py), no entry of their own
                 item.state = "normal"
                 continue
             own = EDIT_MODES if key == "edit" else (key,)
-            offered = self._custom_workflow() or any(any(k in x.modes for k in own) and x.key not in hidden for x in models.MODELS)
+            offered = self._custom_workflow() or any(
+                any(k in x.modes for k in own) and x.key not in hidden for x in models.MODELS
+            )
             item.state = "normal" if offered else "disabled"
             item.shown = True
             order.append(key)
@@ -370,7 +406,7 @@ class ModeMixin:
         mode = self.v_mode.get()
         try:
             key = self._fn_key()
-        except (AttributeError, tk.TclError):      # the window is still being built
+        except (AttributeError, tk.TclError):  # the window is still being built
             key = ""
         return key or mode
 
@@ -379,7 +415,13 @@ class ModeMixin:
         fnt = self.__dict__.get("_pick_font")
         if fnt is None:
             from tkinter import font as tkfont
-            fnt = self._pick_font = tkfont.Font(root=self.root, font=font(10))
+
+            spec = font(10)
+            ready = getattr(self, "icon_fonts_ready", None)
+            if ready is not None and ready():  # the chip's text is in a PxC Inter Icons copy (same letters, plus icons)
+                st = self._icon_opts("placeholder", style="Pick.TButton", text="x")["style"]
+                spec = ttk.Style(self.root).lookup(st, "font") or spec
+            fnt = self._pick_font = tkfont.Font(root=self.root, font=spec)
         try:
             return int(fnt.measure(text))
         except (AttributeError, TypeError, tk.TclError):
@@ -395,10 +437,11 @@ class ModeMixin:
         want = self._pick_width(labels)
         try:
             w, req = int(button.winfo_width()), int(button.winfo_reqwidth())
-            frame = req - self._pick_measure(str(button.cget("text")))      # padding, border and symbol: what is not text
+            # padding, border and symbol (a picture, or a glyph and spacers of the icon fonts): what is not text
+            frame = req - self._pick_measure(icons.strip_private(str(button.cget("text"))))
         except (AttributeError, TypeError, tk.TclError):
             return want
-        if w <= 1:                                  # not drawn yet
+        if w <= 1:  # not drawn yet
             return want
         return max(want, w - frame - self._pick_measure(PICK_ARROW) - self._px(3))
 
@@ -415,7 +458,7 @@ class ModeMixin:
         measure = self._pick_measure
         one = measure(fill)
         n = max(0, min(400, (width - measure(text)) // one)) if one > 0 else 0
-        while n > 0 and measure(text + fill * n) > width:              # never past `width`: the chip must not grow
+        while n > 0 and measure(text + fill * n) > width:  # never past `width`: the chip must not grow
             n -= 1
         while n < 400 and measure(text + fill * (n + 1)) <= width:
             n += 1
@@ -430,13 +473,19 @@ class ModeMixin:
             key = self._pick_mode_key()
             item = self.rb_modes.get(key)
             texts = [x.text for k, x in self.rb_modes.items() if k not in ("multi_edit", "sketch", "scribble")]
-            pic = self._function_icon(key)
             mode_text = self._pick_text(item.text if item else key, self._pick_room(b_mode, texts))
-            if str(b_mode.cget("text")) != mode_text or str(b_mode.cget("image")) != str(pic[0]):
-                b_mode.configure(text=mode_text, image=pic)
+            if self.icon_fonts_ready():
+                kind = f"fn-{key}" if f"fn-{key}" in icons.SHAPES else "placeholder"
+                opts = self._icon_opts(kind, style="Pick.TButton", text=mode_text, gap=FN_GAP)
+                if str(b_mode.cget("text")) != opts["text"] or str(b_mode.cget("style")) != opts["style"]:
+                    b_mode.configure(**opts)
+            else:
+                pic = self._function_icon(key)
+                if str(b_mode.cget("text")) != mode_text or str(b_mode.cget("image")) != str(pic[0]):
+                    b_mode.configure(text=mode_text, image=pic, compound="left")
             m = self._model()
             names = [MODEL_PICK_EMPTY] + [x.text for x in self.rb_tabs.values()]
-            label = self._model_label() or MODEL_PICK_EMPTY      # with Turbo / Base for Z-Image (user 9.12.)
+            label = self._model_label() or MODEL_PICK_EMPTY  # with Turbo / Base for Z-Image (user 9.12.)
             model_text = self._pick_text(label, self._pick_room(b_model, names + [label]))
             state = "normal" if any(x.shown for x in self.rb_tabs.values()) else "disabled"
             if str(b_model.cget("text")) != model_text or str(b_model.cget("state")) != state:
@@ -447,7 +496,7 @@ class ModeMixin:
 
     # ---------- Advanced settings: whose values, what changed (user 20.11., A, B and C) ----------
 
-    ADV_FN = FN_NAMES       # as the picker names them (user 25.11.)
+    ADV_FN = FN_NAMES  # as the picker names them (user 25.11.)
 
     def _show_adv_context(self):
         """The head row of the Advanced settings names the function and model its values belong to ("Fill · Qwen Image 2.1",
@@ -459,10 +508,14 @@ class ModeMixin:
         fn = self.ADV_FN.get(mode, mode)
         # too narrow for the whole model name: it is cut with "…" ("Remove Selection · Fibo 2.0 Edit T…", user 25.11.); only
         # the function when not even a few letters of it fit
-        texts = ([f"{fn} · {m.label}"] + [f"{fn} · {m.label[:k].rstrip()}…" for k in range(len(m.label) - 1, 2, -1)] + [fn]
-                 if m is not None else [""])
+        texts = (
+            [f"{fn} · {m.label}"] + [f"{fn} · {m.label[:k].rstrip()}…" for k in range(len(m.label) - 1, 2, -1)] + [fn]
+            if m is not None
+            else [""]
+        )
         try:
             from tkinter import font as tkfont
+
             fnt = tkfont.Font(root=self.root, font=ttk.Style().lookup("Muted.TLabel", "font") or None)
             room = int(self.f_adv_head.winfo_width()) - int(self.btn_adv.winfo_reqwidth()) - self._px(16)
             text = next((t for t in texts if room <= self._px(20) or fnt.measure(t) <= room), texts[-1])
@@ -473,20 +526,35 @@ class ModeMixin:
 
     def _adv_values(self) -> dict:
         """What the Advanced settings hold, by name (compared with the startup values for the blue dots)."""
+
         def g(v):
             try:
                 x = v.get()
             except (tk.TclError, ValueError):
                 return None
             return round(float(x), 4) if isinstance(x, float) else x
-        out = {k: g(v) for k, v in (("steps", self.v_steps), ("cfg", self.v_cfg), ("seed", self.v_seed), ("sampler", self.v_sampler),
-                                     ("scheduler", self.v_scheduler), ("turbo", self.v_turbo), ("lora_str", self.v_lora_str),
-                                     ("detail", self.v_detail), ("context", self.v_context), ("feather", self.v_feather),
-                                     ("lmask", self.v_lmask), ("native", self.v_native),
-                                     ("native_mp", self.v_native_mp))}
+
+        out = {
+            k: g(v)
+            for k, v in (
+                ("steps", self.v_steps),
+                ("cfg", self.v_cfg),
+                ("seed", self.v_seed),
+                ("sampler", self.v_sampler),
+                ("scheduler", self.v_scheduler),
+                ("turbo", self.v_turbo),
+                ("lora_str", self.v_lora_str),
+                ("detail", self.v_detail),
+                ("context", self.v_context),
+                ("feather", self.v_feather),
+                ("lmask", self.v_lmask),
+                ("native", self.v_native),
+                ("native_mp", self.v_native_mp),
+            )
+        }
         for i, v in enumerate(self.stage_vars):
             out[f"stage{i}"], out[f"sstr{i}"] = g(v), g(self.v_sstr[i])
-        return out          # no LoRAs: they are not page settings, each model keeps its own list (user 27.11.)
+        return out  # no LoRAs: they are not page settings, each model keeps its own list (user 27.11.)
 
     def _adv_baseline(self, later: bool = True):
         """The startup values of this model and function, taken right after they were set (a switch, Reset, the start)."""
@@ -501,11 +569,28 @@ class ModeMixin:
             return
         self._adv_base_job = None
         self._adv_base = self._adv_values()
-        if not getattr(self, "_adv_watching", False):       # any change of a value redraws the dots
+        if not getattr(self, "_adv_watching", False):  # any change of a value redraws the dots
             self._adv_watching = True
-            for v in [self.v_steps, self.v_cfg, self.v_seed, self.v_sampler, self.v_scheduler, self.v_turbo, self.v_lora_str,
-                      self.v_detail, self.v_context, self.v_feather, self.v_lmask, self.v_native,
-                      self.v_native_mp, self.v_adv_open] + list(self.stage_vars) + list(self.v_sstr):
+            for v in (
+                [
+                    self.v_steps,
+                    self.v_cfg,
+                    self.v_seed,
+                    self.v_sampler,
+                    self.v_scheduler,
+                    self.v_turbo,
+                    self.v_lora_str,
+                    self.v_detail,
+                    self.v_context,
+                    self.v_feather,
+                    self.v_lmask,
+                    self.v_native,
+                    self.v_native_mp,
+                    self.v_adv_open,
+                ]
+                + list(self.stage_vars)
+                + list(self.v_sstr)
+            ):
                 v.trace_add("write", lambda *a: self._adv_dots(later=True))
             self.adv_body.bind("<Configure>", lambda e: self._adv_dots(later=True), add="+")
         self._adv_dots()
@@ -522,7 +607,7 @@ class ModeMixin:
         if base is None or not hasattr(self, "_adv_anchor"):
             return
 
-        def belongs(w):          # packed / gridded somewhere inside the Advanced settings
+        def belongs(w):  # packed / gridded somewhere inside the Advanced settings
             n = 0
             while w is not None and n < 12:
                 if w is self.adv_body:
@@ -534,11 +619,13 @@ class ModeMixin:
                 w = self.root.nametowidget(str(info["in"])) if info.get("in") else None
                 n += 1
             return False
+
         now = self._adv_values()
         changed = {k for k, v in now.items() if v != base.get(k)}
         a = self._adv_anchor
-        anchors = {k: [a[k]] for k in ("steps", "cfg", "seed", "sampler", "scheduler", "detail", "context", "feather",
-                                         "lmask")}
+        anchors = {
+            k: [a[k]] for k in ("steps", "cfg", "seed", "sampler", "scheduler", "detail", "context", "feather", "lmask")
+        }
         anchors["turbo"] = anchors["lora_str"] = [self.cb_turbo]
         anchors["native"] = anchors["native_mp"] = [self.cb_native, self.lbl_canvas]
         for i in range(len(self.stage_vars)):
@@ -553,7 +640,7 @@ class ModeMixin:
                         break
             for w in want:
                 d = dots.get(w)
-                if d is None:          # a small blue circle in the gap left of the caption (the window's 10 px edge)
+                if d is None:  # a small blue circle in the gap left of the caption (the window's 10 px edge)
                     size = max(5, self._px(4))
                     try:
                         bg = ttk.Style().lookup("TFrame", "background") or BG
@@ -564,7 +651,7 @@ class ModeMixin:
                     Tooltip(d, "Changed: differs from the startup settings of this model and function.")
                 if not d.winfo_manager():
                     d.place(in_=w, x=-max(2, self._px(1.5)), rely=0.5, anchor="e")
-                d.tk.call("raise", d._w)      # (Canvas.lift raises canvas items, not the widget)
+                d.tk.call("raise", d._w)  # (Canvas.lift raises canvas items, not the widget)
             for w, d in dots.items():
                 if w not in want and d.winfo_manager():
                     d.place_forget()
@@ -577,17 +664,21 @@ class ModeMixin:
         # the chip's symbol (or text) starts after its padding and border: half of what is not symbol and text; the list has a
         # 1 px border and scales its padding itself
         try:
-            pic = widget.cget("image")          # the function chip: a state list (light, "selected", white, ...)
+            pic = widget.cget("image")  # the function chip: a state list (light, "selected", white, ...)
             pic = pic[0] if isinstance(pic, (tuple, list)) and pic else str(pic).split()[0] if str(pic).strip() else ""
             pic_w = int(self.root.tk.call("image", "width", str(pic))) if pic else 0
-            off = (int(widget.winfo_reqwidth()) - pic_w - self._pick_measure(str(widget.cget("text")))) / 2
+            text = str(widget.cget("text"))
+            off = (int(widget.winfo_reqwidth()) - pic_w - self._pick_measure(text)) / 2
+            pic_w = pic_w or (icons.strip_private(text) != text)  # a glyph of the icon fonts is the symbol too
             # the list's symbols are 90 % of the chip's and centred in their square like it: their drawn edge sits further in
             # never closer to the edge than the chip's own padding (G57, Mac VM 9.12.: the measured offset came out near 0
             # there and the model names touched the list's left edge; on Windows it is above this)
-            menu.pad_x = max(float(PICK_PAD_X), (off - 1) / (menu.scale or 1) + ICON_PX * (1 - PICK_ICON) / 2 * (1 if pic_w else 0))
+            menu.pad_x = max(
+                float(PICK_PAD_X), (off - 1) / (menu.scale or 1) + ICON_PX * (1 - PICK_ICON) / 2 * (1 if pic_w else 0)
+            )
         except (AttributeError, TypeError, ValueError, tk.TclError):
             menu.pad_x = PICK_PAD_X
-        try:        # exactly as wide as the chip, wider only when an entry needs it (user 21.11.)
+        try:  # exactly as wide as the chip, wider only when an entry needs it (user 21.11.)
             menu.min_width = int(widget.winfo_width())
         except (AttributeError, TypeError, ValueError, tk.TclError):
             menu.min_width = 0
@@ -604,12 +695,29 @@ class ModeMixin:
         self.v_pick_mode.set(self._pick_mode_key())
         for key in self._mode_order:
             item = self.rb_modes[key]
-            pics = self._function_icon(key, size=PICK_ICON, gap=False)   # (light, "selected", white, "disabled", grey)
             off = item.state == "disabled"
-            dim = not off and self._fn_dim(key)      # the chosen model cannot do it: grey, a click switches the model (user 20.11.)
-            menu.add_radiobutton(label=item.text, value=key, variable=self.v_pick_mode, state=item.state,
-                                 icon=pics[4] if (off or dim) else pics[0], icon_hot=None if off else pics[2],
-                                 fg=DISABLED if dim else None, command=lambda k=key: self._pick_mode(k))
+            dim = not off and self._fn_dim(
+                key
+            )  # the chosen model cannot do it: grey, a click switches the model (user 20.11.)
+            kind = f"fn-{key}" if f"fn-{key}" in icons.SHAPES else "placeholder"
+            if self.icon_fonts_ready():
+                sym = self._menu_icon_opts(
+                    kind, DISABLED if (off or dim) else FG, round(ICON_PX * PICK_ICON), None if off else ON_ACCENT
+                )
+            else:
+                pics = self._function_icon(
+                    key, size=PICK_ICON, gap=False
+                )  # (light, "selected", white, "disabled", grey)
+                sym = {"icon": pics[4] if (off or dim) else pics[0], "icon_hot": None if off else pics[2]}
+            menu.add_radiobutton(
+                label=item.text,
+                value=key,
+                variable=self.v_pick_mode,
+                state=item.state,
+                **sym,
+                fg=DISABLED if dim else None,
+                command=lambda k=key: self._pick_mode(k),
+            )
         self._menu_below(menu, self.b_mode)
 
     def _fn_dim(self, key: str) -> bool:
@@ -624,7 +732,7 @@ class ModeMixin:
     def _pick_mode(self, key: str):
         """A function was chosen in the list: what a click on its button did."""
         before = self.v_mode.get()
-        self._fn_from = before               # a click: _on_mode may choose the model (_click_model)
+        self._fn_from = before  # a click: _on_mode may choose the model (_click_model)
         try:
             if key == "edit":
                 self._on_edit_fn()
@@ -635,7 +743,7 @@ class ModeMixin:
                 self._on_mode()
         finally:
             self._fn_from = None
-        self._choice_follow_mode(before)      # Fill / Remove start at ×3 (user 5.12.)
+        self._choice_follow_mode(before)  # Fill / Remove start at ×3 (user 5.12.)
 
     def _model_menu(self):
         """The model chip was clicked: the models that are not hidden, alphabetical, Your models at the end behind a thin line
@@ -650,9 +758,18 @@ class ModeMixin:
             if m.key == "sdxl" and listed:
                 menu.add_separator()
             listed += 1
-            kw = {"image": self._flask_photo(), "compound": "right"} if m.key == "sdxl" else {}      # G36: the flask only here
-            menu.add_radiobutton(label=self._menu_model_label(m, item.text), value=m.key, variable=self.v_model, state=item.state,
-                                 fg=NA_RED if item.missing else DISABLED if item.dim else None, command=self._on_model, **kw)
+            kw = (
+                {"image": self._flask_photo(), "compound": "right"} if m.key == "sdxl" else {}
+            )  # G36: the flask only here
+            menu.add_radiobutton(
+                label=self._menu_model_label(m, item.text),
+                value=m.key,
+                variable=self.v_model,
+                state=item.state,
+                fg=NA_RED if item.missing else DISABLED if item.dim else None,
+                command=self._on_model,
+                **kw,
+            )
         self._menu_below(menu, self.b_model)
 
     def _menu_model_label(self, m, text: str) -> str:
@@ -687,7 +804,7 @@ class ModeMixin:
         menu.tk_popup(event.x_root, event.y_root)
 
     def save_settings(self):
-        """"Save settings" (bottom of the Advanced settings, user 25.11.): what differs from the PxC standard settings of this
+        """ "Save settings" (bottom of the Advanced settings, user 25.11.): what differs from the PxC standard settings of this
         model and function becomes their start settings; every time the page opens they come back. Only what was changed is
         kept (a later PxC standard value reaches every value you left alone); never the prompt, the seed, the variants or the
         reference images (PAGE_NOT_SAVED; the slots are not settings). Nothing changed: the saved settings are forgotten."""
@@ -704,10 +821,13 @@ class ModeMixin:
             return
         changed = {k: v for k, v in now.items() if std.get(k) != v}
         cfgmod.set_saved_page(key, mode, changed or None)
-        self._adv_baseline()               # the saved values are the start values now: no blue dots
+        self._adv_baseline()  # the saved values are the start values now: no blue dots
         page = f"{FN_NAMES.get(mode, mode)} · {m.label}"
-        self._status(f"Saved {len(changed)} changed setting{'s' if len(changed) != 1 else ''} for {page}." if changed
-                     else f"Nothing differs from the PxC standard settings of {page}: nothing saved.")
+        self._status(
+            f"Saved {len(changed)} changed setting{'s' if len(changed) != 1 else ''} for {page}."
+            if changed
+            else f"Nothing differs from the PxC standard settings of {page}: nothing saved."
+        )
 
     def _saved_page(self, model: str, mode: str) -> dict:
         """What "Save settings" kept for this model and function (SDXL: for its checkpoint, gui_sdxl.py)."""
@@ -723,13 +843,20 @@ class ModeMixin:
         window is put back exactly as it was (values, prompt, negative, BBOX, the Refine pick, the status line)."""
         cur = self._collect()
         t = self.t_prompt
-        keep = {"prompt": t.get("1.0", "end-1c"), "kept": getattr(self, "_prompt_kept", ""), "neg": self.t_neg.get("1.0", "end-1c"),
-                "status": self.v_status.get(), "written": getattr(self, "_written_for", ""), "rpick": getattr(self, "_rpick", ""),
-                "fac": self.v_fac.get(), "cmp": (self.v_cmp_res.get(), self.v_cmp_ctx.get()),
-                "sketch": self.v_sketch.get() if getattr(self, "v_sketch", None) is not None else None,
-                "bbox": bool(self.v_bbox.get()) if getattr(self, "v_bbox", None) is not None else None}
+        keep = {
+            "prompt": t.get("1.0", "end-1c"),
+            "kept": getattr(self, "_prompt_kept", ""),
+            "neg": self.t_neg.get("1.0", "end-1c"),
+            "status": self.v_status.get(),
+            "written": getattr(self, "_written_for", ""),
+            "rpick": getattr(self, "_rpick", ""),
+            "fac": self.v_fac.get(),
+            "cmp": (self.v_cmp_res.get(), self.v_cmp_ctx.get()),
+            "sketch": self.v_sketch.get() if getattr(self, "v_sketch", None) is not None else None,
+            "bbox": bool(self.v_bbox.get()) if getattr(self, "v_bbox", None) is not None else None,
+        }
         undo = t.cget("undo")
-        t.configure(undo=False)            # the prompt's Ctrl+Z history does not see the round trip
+        t.configure(undo=False)  # the prompt's Ctrl+Z history does not see the round trip
         self._factory = True
         try:
             self._reset_settings()
@@ -796,10 +923,10 @@ class ModeMixin:
         if key and not getattr(self, "_booting", False):
             m = models.BY_KEY.get(key)
             if m is not None and mode not in m.modes and not self._custom_workflow():
-                return          # a grey model clicked: it is not the model of this function (it was taken as one before, 20.11.)
+                return  # a grey model clicked: it is not the model of this function (it was taken as one before, 20.11.)
             mm = self.__dict__.setdefault("_mode_model", dict(self.state.get("model_by_mode") or {}))
             mm[mode] = key
-            if m is not None:      # and the function last used with the model (a grey model's click, 20.11.)
+            if m is not None:  # and the function last used with the model (a grey model's click, 20.11.)
                 self.__dict__.setdefault("_model_mode", dict(self.state.get("mode_by_model") or {}))[key] = mode
 
     def _on_model(self):
@@ -810,12 +937,21 @@ class ModeMixin:
         self._written_for = ""
         self._remember_model_for_mode()
         self._reset_detail()
-        if (self.v_mode.get() == "multi_edit" and getattr(self, "v_bbox", None) is not None and self.v_bbox.get()
-                and not m.bbox and "inpaint" in m.modes):
-            self.v_bbox.set(False)               # Insert reference is a tab of Fill: a model without it stays on Fill
+        if (
+            self.v_mode.get() == "multi_edit"
+            and getattr(self, "v_bbox", None) is not None
+            and self.v_bbox.get()
+            and not m.bbox
+            and "inpaint" in m.modes
+        ):
+            self.v_bbox.set(False)  # Insert reference is a tab of Fill: a model without it stays on Fill
             self.v_mode.set("inpaint")
-        if self.v_mode.get() in ("multi_edit", "sketch", "scribble") and self.v_mode.get() not in m.modes and "edit" in m.modes:
-            self.v_mode.set("edit")              # this model has no reference images (or no Sketch): plain Edit image
+        if (
+            self.v_mode.get() in ("multi_edit", "sketch", "scribble")
+            and self.v_mode.get() not in m.modes
+            and "edit" in m.modes
+        ):
+            self.v_mode.set("edit")  # this model has no reference images (or no Sketch): plain Edit image
         if self.v_mode.get() not in m.modes:
             # the function last used with this model (user 20.11.), else its first
             last = self.__dict__.setdefault("_model_mode", dict(self.state.get("mode_by_model") or {})).get(m.key)
@@ -843,37 +979,53 @@ class ModeMixin:
         # a mode without a Context of its own starts at the function's default, not at what the tab before had
         # (Fibo Fill showed 0.4 after Qwen and 0.2 after Reset)
         s.setdefault("context", FILL_CONTEXT if mode == "inpaint" else self._ctx_default)
-        s.setdefault("native", native_default(mode))   # "Original size" belongs to the function too: capped at 2 MP (user 4.11.); off for Fill and Remove (13.11.)
+        s.setdefault(
+            "native", native_default(mode)
+        )  # "Original size" belongs to the function too: capped at 2 MP (user 4.11.); off for Fill and Remove (13.11.)
         s.setdefault("native_mp", native_mp_default(mode))
-        s.setdefault("ref_native", REF_NATIVE_DEFAULT)   # Multi Image Edit: reference images in original size, each up to 2 MP; off at the start (13.11.)
+        s.setdefault(
+            "ref_native", REF_NATIVE_DEFAULT
+        )  # Multi Image Edit: reference images in original size, each up to 2 MP; off at the start (13.11.)
         s.setdefault("ref_mp", REF_MP)
-        s.setdefault("reroll_every", False)    # "Reroll every run" starts off on every page unless saved there (30.11.)
+        s.setdefault("reroll_every", False)  # "Reroll every run" starts off on every page unless saved there (30.11.)
         if not keep:
             s["workflow"] = spec.workflow
         elif not force:
-            s.pop("enhance", None)       # same workflow: the "Enhance my Prompt with LLM" checkbox keeps what you set (Expand ignores it)
+            s.pop(
+                "enhance", None
+            )  # same workflow: the "Enhance my Prompt with LLM" checkbox keeps what you set (Expand ignores it)
             s.pop("reroll_every", None)  # ... and "Reroll every run" beside it
-        preset = self._page_preset(m.key, mode)     # SDXL: its checkpoint's preset (SX8), also for Load defaults
-        saved = {} if getattr(self, "_factory", False) else self._saved_page(m.key, mode)   # Shift + "Reset page": not the saved ones
-        saved = {k: v for k, v in saved.items() if k != "loras"}    # an old save's LoRA rows: the model's own list wins (user 27.11.)
-        saved = {**preset, **saved}                       # the saved settings win over the preset (SX8)
-        s.update(saved)                                   # settings the user saved for this page (chip menu) replace the starting ones
-        self._switch_context(mode)   # first: the context memory belongs to the mode, the defaults below overwrite its value
+        preset = self._page_preset(m.key, mode)  # SDXL: its checkpoint's preset (SX8), also for Load defaults
+        saved = (
+            {} if getattr(self, "_factory", False) else self._saved_page(m.key, mode)
+        )  # Shift + "Reset page": not the saved ones
+        saved = {
+            k: v for k, v in saved.items() if k != "loras"
+        }  # an old save's LoRA rows: the model's own list wins (user 27.11.)
+        saved = {**preset, **saved}  # the saved settings win over the preset (SX8)
+        s.update(saved)  # settings the user saved for this page (chip menu) replace the starting ones
+        self._switch_context(
+            mode
+        )  # first: the context memory belongs to the mode, the defaults below overwrite its value
         self._apply_settings(s)
         own = {k: saved[k] for k in ("steps", "cfg", "sampler", "scheduler") if k in saved}
         if own:
             # the workflow's own steps / CFG / sampler / scheduler are read for the new workflow now, then the saved ones go on
             # top; read later (_on_workflow) they would overwrite the saved ones (PLAN 2.5, 4.11.: "saved steps did not come back")
             self._sync_sampler_fields()
-            for k, var, conv in (("steps", self.v_steps, int), ("cfg", self.v_cfg, float),
-                                 ("sampler", self.v_sampler, str), ("scheduler", self.v_scheduler, str)):
+            for k, var, conv in (
+                ("steps", self.v_steps, int),
+                ("cfg", self.v_cfg, float),
+                ("sampler", self.v_sampler, str),
+                ("scheduler", self.v_scheduler, str),
+            ):
                 if k in own:
                     try:
                         var.set(conv(own[k]))
                     except (tk.TclError, ValueError, TypeError):
                         pass
         t = self.t_prompt
-        first = spec.prompts[0] if spec.prompts else None      # Flux 2 Refine: always starts on its "Default" prompt
+        first = spec.prompts[0] if spec.prompts else None  # Flux 2 Refine: always starts on its "Default" prompt
         prev, self._prompt_mode = getattr(self, "_prompt_mode", None), mode
         changed = prev is not None and prev != mode
         v = getattr(self, "v_sketch", None)
@@ -882,13 +1034,18 @@ class ModeMixin:
                 # a model change or Reset in Reference at scribble keeps the chip: its text, with the new model's tag (15.11.)
                 first = (models.REF_SCRIBBLE_LABEL, models.ref_scribble_text(m.tag_style), "")
             else:
-                v.set(models.SCRIBBLE_PROMPTS[0][0])     # Fibo has no tab with reference (user 15.11.): back to Scribble on photo
+                v.set(
+                    models.SCRIBBLE_PROMPTS[0][0]
+                )  # Fibo has no tab with reference (user 15.11.): back to Scribble on photo
         if changed and getattr(self, "_prompt_layout_off", False) and mode != "layout":
             # coming from Layout to Image: the field takes typing again and keeps the prompt written in the Layout window
             self._prompt_layout_off = False
             t.configure(state="normal", fg=FG)
-        if (str(t.cget("state")) == "disabled" and not getattr(self, "_prompt_layout_off", False)
-                and not self._prompt_off(mode, spec)):
+        if (
+            str(t.cget("state")) == "disabled"
+            and not getattr(self, "_prompt_layout_off", False)
+            and not self._prompt_off(mode, spec)
+        ):
             # coming from Remove object, or from a model without a prompt (Kandinsky, also inside Upscale): its kept text is back in the field now, so the rules below see it as your text
             t.configure(state="normal")
             t.delete("1.0", "end")
@@ -896,12 +1053,15 @@ class ModeMixin:
                 t.insert("1.0", self._prompt_kept)
             self._prompt_kept = ""
         cur = t.get("1.0", "end").strip() if str(t.cget("state")) != "disabled" else ""
-        # Remove with a named object (user 21.11.): picking it always empties the field, so "Name what to remove" shows;
-        # your text waits aside like with Expand, and the object typed in Remove is dropped when you leave it
-        blank = mode == "outpaint" or self._named_remove(mode, spec)
-        if changed and self._named_remove(prev, m.modes.get(prev)):
+        # Fill Selection and Remove with a named object always open empty (an empty Fill field means: fill neutrally);
+        # your text waits aside like with Expand, and what was typed there is dropped when you leave
+        drop = changed and getattr(self, "_prompt_drop", False)
+        self._prompt_drop = self._own_field(mode, spec)
+        blank = mode == "outpaint" or self._prompt_drop
+        if drop:
             cur = ""
-            self._replace_prompt("")
+            if str(t.cget("state")) != "disabled":
+                self._replace_prompt("")
         # The stock text of a function (Upscale, Refine, Scribble on photo, the style of Sketch to image) always wins over
         # your own text (user 11.11.; until then your text stayed, user 3.11.). Your text waits aside and comes back with the
         # next function that has no stock text; Expand (no text) does the same. Ctrl+Z in the field brings it back too.
@@ -921,7 +1081,7 @@ class ModeMixin:
             # Kandinsky takes no prompt: the field is off and empty by now (_sync_prompt_field). Coming from another function
             # your text waits aside like with Upscale's stock text; a text typed in Upscale itself comes back with the next model
             kept = getattr(self, "_prompt_kept", "")
-            if kept in models.STOCK_PROMPTS:
+            if drop or kept in models.STOCK_PROMPTS:
                 self._prompt_kept = ""
             elif changed and kept:
                 if prev in ("sketch", "scribble", "multi_edit"):
@@ -940,24 +1100,38 @@ class ModeMixin:
             if cur:
                 self._replace_prompt("")
             cur = ""
-        elif own and (prev == "multi_edit" or (prev in ("sketch", "scribble") and (stock or (blank and mode != "outpaint")
-                                                                                or (prev_stock and away and mode != "outpaint")))):
+        elif own and (
+            prev == "multi_edit"
+            or (
+                prev in ("sketch", "scribble")
+                and (stock or (blank and mode != "outpaint") or (prev_stock and away and mode != "outpaint"))
+            )
+        ):
             aside[prev] = cur
             cur = ""
         elif own and (stock or blank):
-            if not (prev_stock and away):      # an edited stock text of the function before never pushes your own text out
+            if not (prev_stock and away):  # an edited stock text of the function before never pushes your own text out
                 self._away_prompt = cur
             cur = ""
         elif own and prev_stock and away and mode != "outpaint":
-            cur = ""                           # leaving a function with a stock text: your own text comes back (below)
+            cur = ""  # leaving a function with a stock text: your own text comes back (below)
         if first is not None and str(t.cget("state")) != "disabled" and (cur == "" or cur in models.STOCK_PROMPTS):
             self._replace_prompt(first[1])
             if mode == "refine":
                 self._rpick = first[0]
             elif mode == "scribble":
                 self._sketch_pick(first[0], insert=False)
-        elif ((cur == "" or (cur in models.STOCK_PROMPTS and not (not changed and not stock and any(cur in d.values() for d in getattr(self, "_mode_styles", {}).values()))))
-              and str(t.cget("state")) != "disabled"):   # an unedited stock text is replaced
+        elif (
+            cur == ""
+            or (
+                cur in models.STOCK_PROMPTS
+                and not (
+                    not changed
+                    and not stock
+                    and any(cur in d.values() for d in getattr(self, "_mode_styles", {}).values())
+                )
+            )
+        ) and str(t.cget("state")) != "disabled":  # an unedited stock text is replaced
             # (a style from the Styles menu counts as stock text for a function change, but a model change inside the same
             # function keeps it like typed text; the field shows what is sent, user 13.11.)
             new = spec.prompt_hint
@@ -971,23 +1145,37 @@ class ModeMixin:
         if changed:
             aside.pop(mode, None)
         if mode == "sketch":
-            self._sketch_style_fill()       # Sketch to image: the style chosen last, with what the sketch shows (plan B, 10.11.)
+            self._sketch_style_fill()  # Sketch to image: the style chosen last, with what the sketch shows (plan B, 10.11.)
         if v is not None and (changed or mode != "scribble"):
             # a new tab starts on Text at scribble, unless its text that came back names the reference (15.11.)
             from . import refslots
+
             back_text = t.get("1.0", "end") if str(t.cget("state")) != "disabled" else ""
-            ref = (mode == "scribble" and models.offers_ref_scribble(m)
-                   and (any(k in back_text for k in models.OLD_REF_MARKS) or refslots.mentions_reference(back_text)))   # SUBJECT is in both (22.11.)
+            ref = (
+                mode == "scribble"
+                and models.offers_ref_scribble(m)
+                and (any(k in back_text for k in models.OLD_REF_MARKS) or refslots.mentions_reference(back_text))
+            )  # SUBJECT is in both (22.11.)
             v.set(models.REF_SCRIBBLE_LABEL if ref else models.SCRIBBLE_PROMPTS[0][0])
         self._update_mode_radios()
         self._update_prompt_choices()
         self._update_prompt_hint()
-        self._adv_baseline()          # these are the startup values the blue dots compare with (user 20.11., C)
+        self._adv_baseline()  # these are the startup values the blue dots compare with (user 20.11., C)
 
     @staticmethod
     def _named_remove(mode, spec) -> bool:
         """Remove where you name the object (Qwen, Flux 2, Flux 3, Fibo): the field takes the name, not your prompt."""
         return mode == "remove" and spec is not None and bool(spec.remove_text)
+
+    def _own_field(self, mode, spec) -> bool:
+        """The text typed in this function stays in it: the field opens empty and is dropped when you leave."""
+        return mode == "inpaint" or self._named_remove(mode, spec)
+
+    def _prompt_loaded(self):
+        """A run was loaded with its text: the text belongs to the function shown now, so a model change keeps it."""
+        mode, m = self.v_mode.get(), self._model()
+        self._prompt_mode = mode
+        self._prompt_drop = self._own_field(mode, m.modes.get(mode) if m else None)
 
     def _replace_prompt(self, text: str):
         """Put `text` into the prompt field as ONE undo step: Ctrl+Z in the field brings the text before back (Tk's automatic
@@ -1026,18 +1214,23 @@ class ModeMixin:
         if m is not None and (cur is None or wf not in cur.workflows()):
             self.v_model.set(m.key)
         elif m is None and wf and cur is not None and wf not in cur.workflows():
-            self.v_model.set("")        # a workflow of your own: no tab, nothing restricted
+            self.v_model.set("")  # a workflow of your own: no tab, nothing restricted
         self._update_mode_radios()
 
     def _show_advanced(self):
         opened = bool(self.v_adv_open.get())
-        self.btn_adv.configure(text="Advanced settings", compound="left",
-                               image=self._icon("chevron-down" if opened else "chevron-right", MUTED))
+        self.btn_adv.configure(
+            **self._icon_opts(
+                "chevron-down" if opened else "chevron-right", MUTED, style="Adv.Link.TButton", text="Advanced settings"
+            )
+        )
         if opened:
             self.adv_body.pack(fill="x", pady=(4, 0))
         else:
             self.adv_body.pack_forget()
-        pl = getattr(self, "f_pl_row", None)     # the progress row follows directly: a smaller gap under the closed row (user 25.11.)
+        pl = getattr(
+            self, "f_pl_row", None
+        )  # the progress row follows directly: a smaller gap under the closed row (user 25.11.)
         if pl is not None:
             pl.pack_configure(pady=(PL_GAP_OPEN if opened else PL_GAP_CLOSED, 0))
 
@@ -1052,6 +1245,7 @@ class ModeMixin:
         """A single-letter key of the plugin window (A, C, L) acts: not typed into a field (there it is just a letter), not
         with Ctrl or Alt held, not while the window is minimised to its header."""
         from .gui_queuewin import TYPING
+
         try:
             w = self.root.focus_get()
             cls = w.winfo_class() if w is not None else ""
@@ -1105,6 +1299,7 @@ class ModeMixin:
         """A opens and closes the Advanced settings (user 29.11.), like Q the queue: typed into a field it is just a letter;
         with Ctrl or Alt held, or while the window is minimised to its header, it does nothing."""
         from .gui_queuewin import TYPING
+
         try:
             w = self.root.focus_get()
             cls = w.winfo_class() if w is not None else ""
@@ -1135,7 +1330,7 @@ class ModeMixin:
             pass
 
     def _reset_detail(self):
-        """"Mix source image/new image" starts at 100 % (only the new image) whenever a function or tab is chosen."""
+        """ "Mix source image/new image" starts at 100 % (only the new image) whenever a function or tab is chosen."""
         if not getattr(self, "_booting", False):
             self.v_detail.set(1.0)
             self._on_detail()
@@ -1148,15 +1343,25 @@ class ModeMixin:
         ok = getattr(self, "_model_usable", lambda k, md: True)
         if mode == "upscale" and before != "upscale":
             self._upscale_back = ""
-            if (key == kandinsky.KEY or getattr(self, "inv", None) is None or kandinsky.KEY in cfgmod.hidden_tabs()
-                    or not ok(kandinsky.KEY, mode)):
+            if (
+                key == kandinsky.KEY
+                or getattr(self, "inv", None) is None
+                or kandinsky.KEY in cfgmod.hidden_tabs()
+                or not ok(kandinsky.KEY, mode)
+            ):
                 return ""
             self._upscale_back = key
             return kandinsky.KEY
         if before == "upscale" and mode != "upscale":
             back, self._upscale_back = getattr(self, "_upscale_back", ""), ""
             m = models.BY_KEY.get(back)
-            if key == kandinsky.KEY and m is not None and mode in m.modes and back not in cfgmod.hidden_tabs() and ok(back, mode):
+            if (
+                key == kandinsky.KEY
+                and m is not None
+                and mode in m.modes
+                and back not in cfgmod.hidden_tabs()
+                and ok(back, mode)
+            ):
                 return back
         return ""
 
@@ -1165,7 +1370,7 @@ class ModeMixin:
         (_model_for_mode) and opens with that model's settings; otherwise the model stays."""
         m = self._model()
         mode = self.v_mode.get()
-        self._written_for = ""              # another function: a loaded written prompt no longer counts (Sketch, user 10.11.)
+        self._written_for = ""  # another function: a loaded written prompt no longer counts (Sketch, user 10.11.)
         before = getattr(self, "_fn_from", None)
         if before is not None and not self._custom_workflow():
             key = self._click_model(before, mode)
@@ -1193,15 +1398,17 @@ class ModeMixin:
         """The Denoise a function starts with (after the workflow's own value was read)."""
         mode = self.v_mode.get()
         if mode in ("inpaint", "remove", "outpaint", "edit", "multi_edit") + T2I_MODES:
-            self.v_denoise.set(1.0)  # full denoise inside the mask; lower it to keep more of the original (text to image: always 1.0)
+            self.v_denoise.set(
+                1.0
+            )  # full denoise inside the mask; lower it to keep more of the original (text to image: always 1.0)
         elif mode == "img2img" and self.v_denoise.get() >= 0.99 and not self._ignores_mask():
-            self.v_denoise.set(0.6)   # not for Fibo-type editors: below 1.0 they produce a different, broken picture
+            self.v_denoise.set(0.6)  # not for Fibo-type editors: below 1.0 they produce a different, broken picture
 
     def reset_settings(self, factory: bool = False):
         """Everything in the window back to what a fresh start has: this tab and function stay, their starting settings come back,
         the prompt, the negative prompt, seed and the finishing sliders are cleared; the custom LoRAs stay (each model's own list, 27.11.). Also while a run is on
         (user 30.10.): the run took its own copy of the settings at Generate, Generate stays grey until it is done."""
-        if factory:        # the standard settings are kept after the next start too: forget the startup settings of this page
+        if factory:  # the standard settings are kept after the next start too: forget the startup settings of this page
             cfgmod.set_saved_page(self.v_model.get(), self.v_mode.get(), None)
         self._factory = factory
         try:
@@ -1209,7 +1416,9 @@ class ModeMixin:
         finally:
             self._factory = False
         if factory:
-            self._status("Loaded the PxC standard settings; your saved settings for this function and model are forgotten.")
+            self._status(
+                "Loaded the PxC standard settings; your saved settings for this function and model are forgotten."
+            )
 
     def _start_fresh(self):
         """At every start the sliders, sampler, steps and the other starting settings (not the custom LoRAs: each model keeps its own list, 27.11.) are the standard ones of the
@@ -1236,7 +1445,10 @@ class ModeMixin:
         self.v_reroll_every.set(False)
         self.v_variants.set(int(d["variants"]))
         from .gui_variants import CHOICE_MODES, choice_start
-        if self.v_mode.get() in CHOICE_MODES:      # Fill and Remove start with their ×n, also after Load defaults (G74, user 12.12.)
+
+        if (
+            self.v_mode.get() in CHOICE_MODES
+        ):  # Fill and Remove start with their ×n, also after Load defaults (G74, user 12.12.)
             self.v_variants.set(choice_start())
         self.v_grow.set(int(d["mask_grow"]))
         self.v_blur.set(int(d["mask_blur"]))
@@ -1248,12 +1460,12 @@ class ModeMixin:
         self.v_ref_mp.set(REF_MP)
         self.v_gen_mp.set(models.GEN_MP_STEPS[0])
         self.v_downsize.set(False)
-        self.v_denoise.set(1.0)       # as a new window has it; the workflow's own value and the function's rule follow below
+        self.v_denoise.set(1.0)  # as a new window has it; the workflow's own value and the function's rule follow below
         self.v_start_denoise.set(1.0)  # Denoise in Text to image starts at 1.0: a new picture (user 26.11.)
         self.v_feather.set(2.0)
         self.v_live.set(True)
         self.v_detail.set(1.0)
-        self.v_lmask.set(LAYER_MASKS["soft"])       # the model's function sets its own below
+        self.v_lmask.set(LAYER_MASKS["soft"])  # the model's function sets its own below
         self.v_cmp_res.set("")
         self.v_cmp_ctx.set("")
         self.v_scale.set(scale_text(1.5))
@@ -1263,7 +1475,7 @@ class ModeMixin:
         # SamplerLCM, 30.11.) keeps the greyed field at the start value instead of the last one
         self.v_sampler.set(d["sampler"])
         self.v_scheduler.set(d["scheduler"])
-        self.v_steps.set(int(d["steps"]))      # the same for Steps and CFG (Kandinsky has no sampler at all, 15.12.)
+        self.v_steps.set(int(d["steps"]))  # the same for Steps and CFG (Kandinsky has no sampler at all, 15.12.)
         self.v_cfg.set(float(d["cfg"]))
         self.t_neg.delete("1.0", "end")
         if str(self.t_prompt.cget("state")) != "disabled":
@@ -1271,21 +1483,21 @@ class ModeMixin:
         self._prompt_kept = ""
         # the custom LoRAs stay: each model keeps its own list, Load defaults and the start do not clear it (user 27.11.)
         # what the tab's settings may leave as they were: back to a fresh start too (the panels you opened stay open)
-        self.v_enhance.set(False)          # off like every start value (user 30.10.)
-        self.v_enhance_fill.set(True)      # Ideogram's Magic Prompt in Edit what's there starts ticked (user 16.12.)
+        self.v_enhance.set(False)  # off like every start value (user 30.10.)
+        self.v_enhance_fill.set(True)  # Ideogram's Magic Prompt in Edit what's there starts ticked (user 16.12.)
         self.v_turbo.set(True)
-        if getattr(self, "v_bbox", None) is not None:      # BBOX (Flux 3 Multi Image Edit), made with the reference slots
+        if getattr(self, "v_bbox", None) is not None:  # BBOX (Flux 3 Multi Image Edit), made with the reference slots
             self.v_bbox.set(False)
             self._refs_bbox_changed()
         self.v_clip.set(CLIP_DEFAULT)
         self._rpick = ""
         self.v_lora_str.set(1.0)
-        self._lora_wf = None                     # the LoRA slider starts at the value the workflow ships with (else 1.0)
-        self._ctx.pop(self.v_mode.get(), None)      # only this function forgets its Context value; the others keep theirs
+        self._lora_wf = None  # the LoRA slider starts at the value the workflow ships with (else 1.0)
+        self._ctx.pop(self.v_mode.get(), None)  # only this function forgets its Context value; the others keep theirs
         self._ctx.setdefault("inpaint", FILL_CONTEXT)
         self.v_context.set(self._ctx.get(self.v_mode.get(), d["context"]))
         self._ctx_mode = self.v_mode.get()
-        self._vals_key = None                    # steps / CFG / sampler / scheduler are read from the workflow again
+        self._vals_key = None  # steps / CFG / sampler / scheduler are read from the workflow again
         # a LoRA stage's slider (MOSS UltraReal) starts at the strength the workflow ships with, not at the last run's
         # value (user 29.11.: "still starts at 0.47, it should start at 0.5"); saved page settings go on top below
         self._sstr_wf = None
@@ -1295,7 +1507,7 @@ class ModeMixin:
         self._on_workflow()
         self._mode_denoise()
         self._on_feather()
-        self._on_start_denoise()    # the Denoise box shows the value again, not the old one (Fenstertest 27.11.)
+        self._on_start_denoise()  # the Denoise box shows the value again, not the old one (Fenstertest 27.11.)
         self._fit_height()
         self._status("Reset to the startup settings.")
         self._adv_baseline()
@@ -1303,14 +1515,20 @@ class ModeMixin:
     def _pack_post(self, frame):
         """Show one of the finishing rows in its place: Mix source/new, Context, Edge feather, Layer mask (Qwen's switch box
         with its Turbo LoRA sits under "Sampling" since 20.11., f_samp)."""
+
         def shown(f):
             if not hasattr(f, "winfo_manager"):
                 return False
             return bool(f.winfo_manager())
+
         if shown(frame):
             return
-        order = [f for f in (getattr(self, n, None) for n in ("f_detail", "f_ctx", "f_feather", "f_lm", "f_native")) if f is not None]
-        later = [f for f in order[order.index(frame) + 1:] if shown(f)] if frame in order else []
+        order = [
+            f
+            for f in (getattr(self, n, None) for n in ("f_detail", "f_ctx", "f_feather", "f_lm", "f_native"))
+            if f is not None
+        ]
+        later = [f for f in order[order.index(frame) + 1 :] if shown(f)] if frame in order else []
         frame.pack(fill="x", pady=(2, 0), **({"before": later[0]} if later else {"in_": self.f_post}))
 
     def _uses_soft_mask(self) -> bool:
@@ -1345,7 +1563,9 @@ class ModeMixin:
                 b.pack(side="left")
             elif not on and b.winfo_manager():
                 b.pack_forget()
-        if getattr(self, "_fprev_on", False):    # the feather preview follows: new settings shown, or ended with the slider
+        if getattr(
+            self, "_fprev_on", False
+        ):  # the feather preview follows: new settings shown, or ended with the slider
             if on:
                 self._refresh_feather_preview()
             else:
@@ -1398,7 +1618,7 @@ class ModeMixin:
                 miss = names(workflows_stage_subgraph(t, st["id"]))
                 if miss:
                     out[f"stage{i}"] = (st["label"], miss)
-            writer = prompt_phase_nodes(t)       # the text model that writes the prompt (Enhance my Prompt with LLM)
+            writer = prompt_phase_nodes(t)  # the text model that writes the prompt (Enhance my Prompt with LLM)
             if writer and self._llm_row_wanted():
                 miss = names({nid: t[nid] for nid in writer if nid in t})
                 if miss:
@@ -1415,28 +1635,43 @@ class ModeMixin:
         miss = self._switch_missing()
         notes: list[str] = []
         variant = self._variant()
-        built_in = variant is not None and variant.lora_off        # Qwen Turbo: the LoRA box stays off and grey (user 20.11.)
-        rows = [("turbo", self.cb_turbo, self.v_turbo, self.tt_turbo, self._has_lora_switch() and not built_in),
-                ("enhance", self.cb_enhance, self.v_enhance, self.tt_enhance, self._llm_row_wanted() and not self._enhance_fixed()
-                 and not self.fill_way_k() and not self._fill_edit_writer())]
+        built_in = variant is not None and variant.lora_off  # Qwen Turbo: the LoRA box stays off and grey (user 20.11.)
+        rows = [
+            ("turbo", self.cb_turbo, self.v_turbo, self.tt_turbo, self._has_lora_switch() and not built_in),
+            (
+                "enhance",
+                self.cb_enhance,
+                self.v_enhance,
+                self.tt_enhance,
+                self._llm_row_wanted()
+                and not self._enhance_fixed()
+                and not self.fill_way_k()
+                and not self._fill_edit_writer(),
+            ),
+        ]
         stages = self._stages()
-        rows += [(f"stage{i}", cb, self.stage_vars[i], self.stage_tips[i], i < len(stages)) for i, cb in enumerate(self.stage_cbs)]
+        rows += [
+            (f"stage{i}", cb, self.stage_vars[i], self.stage_tips[i], i < len(stages))
+            for i, cb in enumerate(self.stage_cbs)
+        ]
         for key, cb, var, tip, exists in rows:
             if not exists:
                 continue
             if key in miss:
                 label, names = miss[key]
                 cb.configure(state="disabled")
-                tip.text = (tip.text + "\n\n" if tip.text else "") + f"Needs {', '.join(names[:3])}: download it in the settings (gear)."
+                tip.text = (
+                    tip.text + "\n\n" if tip.text else ""
+                ) + f"Needs {', '.join(names[:3])}: download it in the settings (gear)."
                 if var.get():
                     var.set(False)
                     notes.append(f"{label} needs {', '.join(names[:2])}")
             else:
                 cb.configure(state="normal")
-        for i, cb in enumerate(self.stage_cbs):     # the twin in the Advanced settings looks the same (state and tip)
+        for i, cb in enumerate(self.stage_cbs):  # the twin in the Advanced settings looks the same (state and tip)
             self.stage_adv_cbs[i].configure(state=str(cb.cget("state")))
             self.stage_adv_tips[i].text = self.stage_tips[i].text
-            if getattr(self, "_stage_row_live", False):     # so does the one in the stage row of Upscale (Fibo)
+            if getattr(self, "_stage_row_live", False):  # so does the one in the stage row of Upscale (Fibo)
                 self.stage_row_cbs[i].configure(state=str(cb.cget("state")))
                 self.stage_row_tips[i].text = self.stage_tips[i].text
         if notes:
@@ -1460,7 +1695,7 @@ class ModeMixin:
         spec = mm.modes.get("upscale") if mm else None
         mode = self.v_mode.get()
         if spec is None or not spec.stage_row or mode != "upscale" or self._custom_workflow():
-            return [], False      # Refine is its own function again (22.11.): no grey copy of the Upscale stages
+            return [], False  # Refine is its own function again (22.11.): no grey copy of the Upscale stages
         return self._stages(), True
 
     def _show_stage_row(self):
@@ -1494,8 +1729,10 @@ class ModeMixin:
             st = stages[i] if i < len(stages) else None
             if st is None or st.get("strength") is None:
                 sf.grid_remove()
-                if st is not None and not st.get("advanced") and not self._stage_row_live:      # (a stage in the Advanced settings or in the stage row has no place in this box: grid_configure would show it again)
-                    self.stage_cbs[i].grid_configure(columnspan=2)     # no slider: its text may use the slider's room
+                if (
+                    st is not None and not st.get("advanced") and not self._stage_row_live
+                ):  # (a stage in the Advanced settings or in the stage row has no place in this box: grid_configure would show it again)
+                    self.stage_cbs[i].grid_configure(columnspan=2)  # no slider: its text may use the slider's room
                 continue
             if not st.get("advanced") and not self._stage_row_live:
                 self.stage_cbs[i].grid_configure(columnspan=1)
@@ -1507,8 +1744,11 @@ class ModeMixin:
 
     def _stage_strengths(self) -> dict:
         """{stage node id: strength} of the stages that have a slider."""
-        return {st["id"]: round(float(self.v_sstr[i].get()), 2) for i, st in enumerate(self._stages())
-                if st.get("strength") is not None}
+        return {
+            st["id"]: round(float(self.v_sstr[i].get()), 2)
+            for i, st in enumerate(self._stages())
+            if st.get("strength") is not None
+        }
 
     def _stage_label(self) -> str:
         st = self._stages()
@@ -1593,8 +1833,12 @@ class ModeMixin:
         if wf == BUILTIN:
             return True
         try:
-            return any(tag in workflows_tags(n) for w in resolve(self.workflows_dir / wf)
-                       for n in load_template(w).values() if isinstance(n, dict))
+            return any(
+                tag in workflows_tags(n)
+                for w in resolve(self.workflows_dir / wf)
+                for n in load_template(w).values()
+                if isinstance(n, dict)
+            )
         except (OSError, ValueError, KeyError):
             return False
 
@@ -1614,7 +1858,9 @@ class ModeMixin:
         elif mode not in SCALE_MODES and has:
             self._scale_wf = wf
             back = getattr(self, "_edit_wf", "")
-            self.v_workflow.set(back if back in list(self.cb_workflow["values"]) and not self._wf_has_upscale(back) else BUILTIN)
+            self.v_workflow.set(
+                back if back in list(self.cb_workflow["values"]) and not self._wf_has_upscale(back) else BUILTIN
+            )
 
     def _workflow_picked(self):
         """The Workflow list was used: an upscale workflow puts the window in Upscale, any other takes it out of it."""
@@ -1650,7 +1896,7 @@ class ModeMixin:
         on(self.w_denoise, not (mode in T2I_MODES or editor or scale))
         # grey while a run is on (part of Generate, also after Defaults or a tab change); Upscale and Refine run their variants one
         # after the other (Bridge._run_sequence, user 2.11.)
-        alone = self._picture_only()           # Kandinsky: no variants, seed or LoRA (the same picture gives the same result)
+        alone = self._picture_only()  # Kandinsky: no variants, seed or LoRA (the same picture gives the same result)
         on(self.w_variants, not getattr(self, "_running", False) and not alone)
         on(self.w_seed, not alone)
         on(self.b_random_seed, not alone)
@@ -1661,8 +1907,8 @@ class ModeMixin:
             self._show_loras()
             if getattr(self, "_sized", False):
                 self._fit_height()
-        on(self.w_adv["Base res."], not scale)               # the picture goes in at its own size
-        t2i = mode in T2I_MODES            # Context, Mask grow and Mask blur mean nothing without a picture: not shown
+        on(self.w_adv["Base res."], not scale)  # the picture goes in at its own size
+        t2i = mode in T2I_MODES  # Context, Mask grow and Mask blur mean nothing without a picture: not shown
         for k in ("Context", "Mask grow", "Mask blur"):
             for w in (self.l_adv[k], self.w_adv[k]):
                 if t2i:
@@ -1670,10 +1916,10 @@ class ModeMixin:
                 else:
                     w.grid()
         on(self.w_adv["Context"], masked)
-        self._place_context(masked)        # only where there is a selection around which to look
+        self._place_context(masked)  # only where there is a selection around which to look
         on(self.w_adv["Mask grow"], masked and not editor)
         on(self.w_adv["Mask blur"], masked and not editor)
-        on(self.cb_lm, mode != "upscale", "readonly")        # Upscale opens a new document: no layer to mask
+        on(self.cb_lm, mode != "upscale", "readonly")  # Upscale opens a new document: no layer to mask
         self._update_negative_box()
         self._sync_post_box()
 
@@ -1681,7 +1927,10 @@ class ModeMixin:
         """The finishing rows' box (``f_post``, first row of the Advanced settings) is in the grid only while a row is packed in it.
         Tk keeps the last size of a box that lost all its rows, so MiniMax (no Context, Edge feather, layer mask or Original size
         row) showed an empty line before Steps (user 18.11.)."""
-        for f in (getattr(self, "f_post", None), getattr(self, "f_samp", None)):     # f_samp: Qwen's switch box under "Sampling"
+        for f in (
+            getattr(self, "f_post", None),
+            getattr(self, "f_samp", None),
+        ):  # f_samp: Qwen's switch box under "Sampling"
             try:
                 used = bool(f.pack_slaves())
                 if used and not f.winfo_manager():
@@ -1690,13 +1939,23 @@ class ModeMixin:
                     f.grid_remove()
             except (AttributeError, tk.TclError):
                 pass
-        steps = getattr(self, "f_steps", None)       # Steps as the first row: no gap under the head row (user 29.11.: MiniMax)
+        steps = getattr(
+            self, "f_steps", None
+        )  # Steps as the first row: no gap under the head row (user 29.11.: MiniMax)
         try:
             row = int(steps.grid_info()["row"])
-            above = any(w.winfo_manager() == "grid" and int(w.grid_info()["row"]) < row
-                        for w in self.adv_body.grid_slaves() or ())
+            above = any(
+                w.winfo_manager() == "grid" and int(w.grid_info()["row"]) < row
+                for w in self.adv_body.grid_slaves() or ()
+            )
             steps.grid_configure(pady=(STEPS_GAP if above else 0, 0))
-        except (AttributeError, KeyError, TypeError, ValueError, tk.TclError):     # before the rows exist, or a test's stand-in
+        except (
+            AttributeError,
+            KeyError,
+            TypeError,
+            ValueError,
+            tk.TclError,
+        ):  # before the rows exist, or a test's stand-in
             pass
 
     def _update_negative_box(self):
@@ -1726,18 +1985,20 @@ class ModeMixin:
         self._show_enhance_box(has_writer)
         name = next((n for n in (writer_name(t) for t in self._wf_templates()) if n), "")
         # the model's name only in the tooltip, never in the checkbox (user 30.10.); one short line (user 18.11., choice C)
-        samples = any(workflows_writer_samples(t) for t in self._wf_templates())      # Fibo: no Reroll prompt, no sentence
+        samples = any(workflows_writer_samples(t) for t in self._wf_templates())  # Fibo: no Reroll prompt, no sentence
         self.tt_enhance.text = enhance_tip(self.v_model.get(), name, samples)
         self.cb_enhance.configure(text=enhance_label(self.v_model.get()))
-        self._sync_enhance_fixed()       # Ideogram: its own tip over the one just set
+        self._sync_enhance_fixed()  # Ideogram: its own tip over the one just set
         has_lora = self._has_lora_switch()
         variant = self._variant()
-        built_in = has_lora and variant is not None and variant.lora_off     # Qwen Turbo: the LoRA is in the file (user 20.11.)
+        built_in = (
+            has_lora and variant is not None and variant.lora_off
+        )  # Qwen Turbo: the LoRA is in the file (user 20.11.)
         if built_in:
             self.v_turbo.set(False)
         self.cb_turbo.configure(state="normal" if has_lora and not built_in else "disabled", text=self._lora_label())
         # (no LoRA of its own in this workflow: _update_options_box hides its row, no greyed-out box)
-        if self.v_workflow.get() != self._lora_wf:   # another workflow: the slider starts at the value it ships with
+        if self.v_workflow.get() != self._lora_wf:  # another workflow: the slider starts at the value it ships with
             self._lora_wf = self.v_workflow.get()
             for t in self._wf_templates():
                 d0 = lora_strength(t)
@@ -1748,14 +2009,16 @@ class ModeMixin:
         self.w_lora_str.configure(state="normal" if has_lora and self.v_turbo.get() else "disabled")
         m = self._model()
         spec = m.modes.get(self.v_mode.get()) if m else None
-        self.tt_steps.text = (variant.steps_tip if variant is not None and variant.steps_tip else "") or (spec.steps_tip if spec else "")
+        self.tt_steps.text = (variant.steps_tip if variant is not None and variant.steps_tip else "") or (
+            spec.steps_tip if spec else ""
+        )
         tip = next((t for t in (lora_tip(x) for x in self._wf_templates()) if t), "")
         self.tt_turbo.text = (variant.tip if built_in else "") or tip or LORA_TIP
         if self._steps_fixed(variant):
             self.tt_steps.text = STEPS_FIXED_TIP
         stages = self._stages()
         reset_str = False
-        if self.v_workflow.get() != self._stage_wf:   # another workflow: its stages start the way it says
+        if self.v_workflow.get() != self._stage_wf:  # another workflow: its stages start the way it says
             self._stage_wf = self.v_workflow.get()
             reset_str = True
             for var, st in zip(self.stage_vars, stages):
@@ -1768,12 +2031,14 @@ class ModeMixin:
             if i < len(stages):
                 cb.configure(state="normal", text=stages[i]["label"])
                 self.stage_tips[i].text = stages[i]["tip"] or STAGE_TIP
-                if stages[i].get("advanced"):      # the checkbox sits at the top of the Advanced settings (MOSS' skip-layer guidance, user 7.11.)
+                if stages[i].get(
+                    "advanced"
+                ):  # the checkbox sits at the top of the Advanced settings (MOSS' skip-layer guidance, user 7.11.)
                     cb.grid_remove()
                     twin.configure(state="normal", text=stages[i]["label"])
                     self.stage_adv_tips[i].text = self.stage_tips[i].text
-                    twin.grid(row=3, column=0, columnspan=2, sticky="w", pady=(2, 0))     # under "Sampling" (user 20.11.)
-                elif self._stage_row_live:      # the checkbox sits in the row of the Upscale / Refine box (Fibo, 8.11.)
+                    twin.grid(row=3, column=0, columnspan=2, sticky="w", pady=(2, 0))  # under "Sampling" (user 20.11.)
+                elif self._stage_row_live:  # the checkbox sits in the row of the Upscale / Refine box (Fibo, 8.11.)
                     cb.grid_remove()
                     twin.grid_remove()
                 else:
@@ -1781,7 +2046,7 @@ class ModeMixin:
                     cb.grid()
             else:
                 cb.configure(state="disabled", text="Stage")
-                cb.grid_remove()          # a workflow without that stage shows nothing (the stages belong to MOSS / Flux 3 upscale)
+                cb.grid_remove()  # a workflow without that stage shows nothing (the stages belong to MOSS / Flux 3 upscale)
                 twin.grid_remove()
             moved = moved or was != bool(twin.winfo_manager())
         if moved and getattr(self, "_sized", False):
@@ -1835,19 +2100,21 @@ class ModeMixin:
             return
         base = getattr(self, "_adv_base", None)
         if base is not None and now is not None and now.lora_off:
-            base["turbo"] = False           # the LoRA box the variant switched off and greyed out
+            base["turbo"] = False  # the LoRA box the variant switched off and greyed out
         self._turbo_baseline()
 
     def _on_stage(self, i: int):
         """A stage checkbox was clicked: stages that exclude each other switch the others off, the strength sliders follow."""
         stages = self._stages()
         st = stages[i] if i < len(stages) else None
-        if st and st.get("excludes") and self.stage_vars[i].get():     # "excludes": stages that cannot run together with this one
+        if (
+            st and st.get("excludes") and self.stage_vars[i].get()
+        ):  # "excludes": stages that cannot run together with this one
             for j, other in enumerate(stages):
                 if j != i and other["id"] in st["excludes"]:
                     self.stage_vars[j].set(False)
         self._update_stage_scales()
-        self._update_llm_button()       # Describe Canvas goes while Upscale makes the picture in tiles (P4, 10.11. evening)
+        self._update_llm_button()  # Describe Canvas goes while Upscale makes the picture in tiles (P4, 10.11. evening)
 
     def _sync_sampler_fields(self):
         """Steps, CFG, Denoise (and sampler / scheduler) show what the selected workflow runs with - without its speed LoRA
@@ -1858,7 +2125,9 @@ class ModeMixin:
                 w.configure(state="normal")
             return
         variant = self._variant()
-        speed = (bool(self.v_turbo.get()) or not self._has_lora_switch()) and not (variant is not None and variant.lora_off)
+        speed = (bool(self.v_turbo.get()) or not self._has_lora_switch()) and not (
+            variant is not None and variant.lora_off
+        )
         key = (self.v_workflow.get(), speed, variant.file if variant else "")
         vals = {}
         tpls = self._wf_templates()
@@ -1868,13 +2137,18 @@ class ModeMixin:
                 break
         # Z-Image Turbo: CFG 1 only (user 3.12.: "grau"); its Base variant takes a CFG (user 9.12.)
         self._cfg_fixed = any(workflows_cfg_fixed(t) for t in tpls) and not (variant is not None and variant.cfg_free)
-        if variant is not None and vals:      # a known variant: its own values stand in the fields (user 20.11.)
+        if variant is not None and vals:  # a known variant: its own values stand in the fields (user 20.11.)
             vals = {**vals, **variants.sampler_values(variant, speed)}
         self._wf_vals = vals
         if key != self._vals_key:
             self._vals_key = key
-            for var, k in ((self.v_steps, "steps"), (self.v_cfg, "cfg"), (self.v_denoise, "denoise"),
-                           (self.v_sampler, "sampler"), (self.v_scheduler, "scheduler")):
+            for var, k in (
+                (self.v_steps, "steps"),
+                (self.v_cfg, "cfg"),
+                (self.v_denoise, "denoise"),
+                (self.v_sampler, "sampler"),
+                (self.v_scheduler, "scheduler"),
+            ):
                 if k in vals:
                     try:
                         var.set(vals[k])
@@ -1884,14 +2158,19 @@ class ModeMixin:
             w.configure(state="normal" if "steps" in vals else "disabled")
         if self._cfg_fixed:
             self.w_cfg.configure(state="disabled")
-        if self._steps_fixed(variant):          # Qwen Turbo: 8 steps fixed by its sigma schedule (user 20.11.)
+        if self._steps_fixed(variant):  # Qwen Turbo: 8 steps fixed by its sigma schedule (user 20.11.)
             self.w_steps.configure(state="disabled")
         # Sampler and Scheduler can be changed (under Advanced); Flux 2 Klein's own scheduler is "Flux2Scheduler" in the list
         names = [n for n in getattr(self, "_sched_names", []) if n != FLUX2_SCHEDULER]
-        preset = vals.get("scheduler") in IDEOGRAM_PRESETS     # Ideogram 4 (LB3, user 30.11.): Quality / Default / Turbo
+        preset = vals.get("scheduler") in IDEOGRAM_PRESETS  # Ideogram 4 (LB3, user 30.11.): Quality / Default / Turbo
         self._adv_anchor["scheduler"].configure(text="Preset" if preset else "Scheduler")
-        self.cb_sched["values"] = (list(IDEOGRAM_PRESETS) if preset else ([FLUX2_SCHEDULER] + names)
-                                   if vals.get("scheduler") == FLUX2_SCHEDULER else names)
+        self.cb_sched["values"] = (
+            list(IDEOGRAM_PRESETS)
+            if preset
+            else ([FLUX2_SCHEDULER] + names)
+            if vals.get("scheduler") == FLUX2_SCHEDULER
+            else names
+        )
         self.cb_sampler.configure(state="readonly" if "sampler" in vals else "disabled")
         self.cb_sched.configure(state="readonly" if "scheduler" in vals else "disabled")
 
@@ -1912,7 +2191,11 @@ class ModeMixin:
         try:
             if "steps" in self._wf_vals and int(self.v_steps.get()) != int(self._wf_vals["steps"]):
                 out["steps"] = int(self.v_steps.get())
-            if "cfg" in self._wf_vals and not getattr(self, "_cfg_fixed", False) and abs(float(self.v_cfg.get()) - float(self._wf_vals["cfg"])) > 1e-6:
+            if (
+                "cfg" in self._wf_vals
+                and not getattr(self, "_cfg_fixed", False)
+                and abs(float(self.v_cfg.get()) - float(self._wf_vals["cfg"])) > 1e-6
+            ):
                 out["cfg"] = float(self.v_cfg.get())
         except (tk.TclError, ValueError):
             pass
@@ -1926,7 +2209,11 @@ class ModeMixin:
         """The "Enhance my Prompt with LLM" row is shown only where the workflow has a text model that writes the prompt and the
         function takes the user's own prompt (not in NO_LLM_MODES), and not where the model leaves it out (Model.enhance_off)."""
         m = self._model()
-        return self.v_mode.get() not in NO_LLM_MODES and (m is None or self.v_mode.get() not in m.enhance_off) and self._has_text_model()
+        return (
+            self.v_mode.get() not in NO_LLM_MODES
+            and (m is None or self.v_mode.get() not in m.enhance_off)
+            and self._has_text_model()
+        )
 
     def _has_text_model(self) -> bool:
         """True when the selected workflow (or one of a group) contains a text model that writes the prompt."""
@@ -1951,11 +2238,25 @@ class ModeMixin:
         # hover colour), the Edit icon 3 px further from its text
         for col, (key, icon, gap) in enumerate(FILL_WAY_ORDER):
             px = round(SMALL_ICON_PX * 0.9)
-            off = self._icon(icon, px=px, gap=gap)
-            self._icons[f"fill_way_{key}"] = (off[0], "disabled", off[2], "selected", self._icon(icon, ON_ACCENT, px, gap)[0])
-            b = ttk.Radiobutton(f, text=FILL_WAY_LABELS[key], image=self._icons[f"fill_way_{key}"], compound="left",
-                                value=key, variable=self.v_fill_way, style="FillWay.Toolbutton",
-                                command=self._on_fill_way)
+            opts = self._icon_opts(
+                icon, px=px, style="FillWay.Toolbutton", text=FILL_WAY_LABELS[key], gap=gap, hot=None
+            )
+            if opts["image"]:  # no icon fonts: pictures, white on the blue face when chosen
+                off = opts["image"]
+                self._icons[f"fill_way_{key}"] = opts["image"] = (
+                    off[0],
+                    "disabled",
+                    off[2],
+                    "selected",
+                    self._icon(icon, ON_ACCENT, px, gap)[0],
+                )
+            b = ttk.Radiobutton(
+                f,
+                **opts,
+                value=key,
+                variable=self.v_fill_way,
+                command=self._on_fill_way,
+            )
             b.grid(row=0, column=col, sticky="ew", padx=(0, 3) if col == 0 else (3, 0))
             self.tt_fill_way[key] = Tooltip(b, fill_way_tip(key, None))
             self.b_fill_way[key] = b
@@ -1965,7 +2266,7 @@ class ModeMixin:
         Context slider, the placeholder and the reference images follow at once (Ideogram 4.6: Magic Prompt fixed on Edit,
         off on Add; review 12.12.)."""
         self._show_enhance_box(self._llm_row_wanted())
-        self._on_workflow()                 # (the Context row too: _update_availability)
+        self._on_workflow()  # (the Context row too: _update_availability)
         self._prompt_placeholder()
         if hasattr(self, "_refs_update"):
             self._refs_update()
@@ -1980,7 +2281,7 @@ class ModeMixin:
         return bool(spec is not None and spec.fill_ways)
 
     def _fill_edit_waiting(self) -> bool:
-        """"Edit what's there" with an empty field: Generate says what is missing and does not run (user 15.12.: b)."""
+        """ "Edit what's there" with an empty field: Generate says what is missing and does not run (user 15.12.: b)."""
         return self.fill_way_edit() and not self.t_prompt.get("1.0", "end").strip()
 
     def _context_under_go(self) -> bool:
@@ -2008,33 +2309,34 @@ class ModeMixin:
             if under != shown and getattr(self, "_sized", False):
                 self.root.after_idle(self._fit_height)
         except (tk.TclError, AttributeError):
-            pass                     # the stubbed Tk of the tests
+            pass  # the stubbed Tk of the tests
 
     def _update_fill_way_row(self):
         """The two Fill buttons only in Fill Selection with a model probed with both (fill_ways_offered), where the layout
         row would stand (same margins)."""
         from . import spacing
+
         f = getattr(self, "f_fill_way", None)
         if f is None:
             return
         want = self.fill_ways_offered()
         for key, tt in getattr(self, "tt_fill_way", {}).items():
-            tt.text = fill_way_tip(key, self._model())          # the image names in the model's form (G81)
+            tt.text = fill_way_tip(key, self._model())  # the image names in the model's form (G81)
         # every coming into Fill from another function starts with "Add something new" (user 15.12.; G85 user 14.12.: "bei jedem
         # wechsel … zuverlässig"): the mode seen last is kept here, so it does not hang on the model or on how Fill opened
         entering = self.v_mode.get() == "inpaint" and getattr(self, "_fill_way_mode", None) != "inpaint"
         self._fill_way_mode = self.v_mode.get()
         if want and (entering or not getattr(self, "_fill_open", False)):
             self.v_fill_way.set(FILL_WAY_ADD)
-        self._fill_open = want                           # (kept here, not read from the packing: a model switch inside Fill keeps it)
+        self._fill_open = want  # (kept here, not read from the packing: a model switch inside Fill keeps it)
         try:
             if want and not f.winfo_manager():
                 try:
                     side = self.f_prompt.pack_info()["padx"]
                     side = (int(side),) * 2 if isinstance(side, int) else tuple(int(v) for v in side)
-                    padx = tuple(spacing.Keep(v) for v in side)     # already pixels: not scaled again
+                    padx = tuple(spacing.Keep(v) for v in side)  # already pixels: not scaled again
                 except (tk.TclError, TypeError, KeyError, ValueError):
-                    padx = 10            # the stubbed Tk of the tests
+                    padx = 10  # the stubbed Tk of the tests
                 f.pack(fill="x", padx=padx, pady=(0, 6), before=self.f_ptop)
                 if hasattr(self, "_refs_update"):
                     self._refs_update()

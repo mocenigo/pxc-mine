@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 
 
-_seen_test_code = False      # once test code was seen on the stack, the whole process counts as a test (worker threads too)
+_seen_test_code = False  # once test code was seen on the stack, the whole process counts as a test (worker threads too)
 
 
 def _is_test_file(name) -> bool:
@@ -36,7 +36,7 @@ def is_test_script() -> bool:
     if _is_test_file(main):
         _seen_test_code = True
         return True
-    if Path(main).name.startswith("live_"):       # a manual live check started directly: its helpers in tests/ are not tests
+    if Path(main).name.startswith("live_"):  # a manual live check started directly: its helpers in tests/ are not tests
         return False
     f = sys._getframe(1)
     while f is not None:
@@ -47,7 +47,7 @@ def is_test_script() -> bool:
     return False
 
 
-DEAD_PORT = 1           # the tests' "nothing listens here" port for ComfyUI and PhotoCraft (49 test files, 24.11.)
+DEAD_PORT = 1  # the tests' "nothing listens here" port for ComfyUI and PhotoCraft (49 test files, 24.11.)
 _LOCAL = {"127.0.0.1", "localhost", "::1"}
 _patched = False
 
@@ -61,6 +61,7 @@ def dead_port_fails_fast() -> None:
     if _patched or not is_test_script():
         return
     import socket
+
     original = socket.create_connection
 
     def create_connection(address, *args, **kwargs):

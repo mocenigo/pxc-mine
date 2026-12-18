@@ -50,6 +50,18 @@ def real_comfy_blocked(host: str, port: int) -> bool:
     return is_test_script()
 
 
+LORA_ENDINGS = (".safetensors", ".ckpt", ".pt", ".bin")  # only these: a name like "qwen_2.1_turbo" has a dot of its own
+
+
+def lora_key(name: str) -> str:
+    """A LoRA's path under `loras` in one spelling: forward slashes, any case, without the file ending."""
+    n = str(name).replace("\\", "/").strip("/").casefold()
+    for end in LORA_ENDINGS:
+        if n.endswith(end):
+            return n[: -len(end)]
+    return n
+
+
 class ComfyError(RuntimeError):
     """`transient`: True for a network or server failure (no connection, connection reset, timeout, HTTP 5xx), where the
     same job may work when it is sent again; False for a job ComfyUI refused or that failed in a node (the graph)."""
@@ -63,15 +75,15 @@ class Cancelled(Exception):
     pass
 
 
-WS_HANDSHAKE_S = 10.0       # the websocket handshake (see ComfyUI.open_events)
-HISTORY_POLL_S = 0.5        # without a websocket ComfyUI.wait asks /history this often (tests make it shorter)
-HISTORY_WS_POLL_S = 5.0     # with a websocket only this often, as a safety net (issue pxc #7: not every heartbeat)
+WS_HANDSHAKE_S = 10.0  # the websocket handshake (see ComfyUI.open_events)
+HISTORY_POLL_S = 0.5  # without a websocket ComfyUI.wait asks /history this often (tests make it shorter)
+HISTORY_WS_POLL_S = 5.0  # with a websocket only this often, as a safety net (issue pxc #7: not every heartbeat)
 # ComfyUI sends "execution_success" BEFORE it writes the run into /history (execution.py, then main.py task_done; with
 # --disable-smart-memory it unloads every model in between). wait() asks again this often, at most this long, until the
 # run is there (issue pxc #9: "finished without output images" on every run, 1.12.)
 HISTORY_SETTLE_POLL_S = 0.25
 HISTORY_SETTLE_S = 60.0
-PREVIEW_IMAGE, PREVIEW_IMAGE_WITH_METADATA = 1, 4      # ComfyUI's binary websocket events (protocol.py BinaryEventTypes)
+PREVIEW_IMAGE, PREVIEW_IMAGE_WITH_METADATA = 1, 4  # ComfyUI's binary websocket events (protocol.py BinaryEventTypes)
 
 
 def preview_image(data: bytes, prompt_id: str | None = None) -> Image.Image | None:
@@ -84,10 +96,10 @@ def preview_image(data: bytes, prompt_id: str | None = None) -> Image.Image | No
         if event == PREVIEW_IMAGE:
             body = data[8:]
         elif event == PREVIEW_IMAGE_WITH_METADATA:
-            meta = json.loads(data[8:8 + head].decode("utf-8"))
+            meta = json.loads(data[8 : 8 + head].decode("utf-8"))
             if prompt_id and meta.get("prompt_id") not in (None, prompt_id):
                 return None
-            body = data[8 + head:]
+            body = data[8 + head :]
         else:
             return None
         im = Image.open(io.BytesIO(body))
@@ -119,21 +131,25 @@ class ComfyUI:
     def __init__(self, url: str = "http://127.0.0.1:8188", timeout: float = 30.0):
         self.timeout = timeout
         self._local = threading.local()
-        self._gen = 0                  # grows with every new address: an open connection of an older one is dropped
+        self._gen = 0  # grows with every new address: an open connection of an older one is dropped
         self._set_target(url)
         self._cache: dict = {}
-        self._cache_lock = threading.RLock()       # held only for the dict and the address, never across a network request
-        self._fetch_lock = threading.Lock()        # one reader of a cached list at a time; a new one per address (set_url)
+        self._cache_lock = threading.RLock()  # held only for the dict and the address, never across a network request
+        self._fetch_lock = threading.Lock()  # one reader of a cached list at a time; a new one per address (set_url)
         self.client_id = uuid.uuid4().hex
-        self.upload_hashes: dict[str, str] = {}    # uploaded name -> sha256 of its PNG: the written-prompt key sees the picture, not its name
-        self.name_fixer: Callable[[dict], object] | None = None   # called with every graph before it is queued (see inventory.apply_names)
-        self.log_file: Path | None = None    # connection log (set by the Bridge: exchange/comfy-net.log); None = no log
+        self.upload_hashes: dict[
+            str, str
+        ] = {}  # uploaded name -> sha256 of its PNG: the written-prompt key sees the picture, not its name
+        self.name_fixer: Callable[[dict], object] | None = (
+            None  # called with every graph before it is queued (see inventory.apply_names)
+        )
+        self.log_file: Path | None = None  # connection log (set by the Bridge: exchange/comfy-net.log); None = no log
         # the owner's name sent with every job in extra_data["pcc_owner"] (other PCs see whose job it is in /queue); None =
         # nothing extra is sent (what Generate always sent). A job_context() of the calling thread overrides it.
         self.owner: str | None = None
-        self.last_prompt_id: str | None = None      # the prompt id of the last job queued (any thread)
+        self.last_prompt_id: str | None = None  # the prompt id of the last job queued (any thread)
         self._job_ctx = threading.local()
-        self._run_info = threading.local()       # run_info() of the calling thread: pictures per job, "k/n"
+        self._run_info = threading.local()  # run_info() of the calling thread: pictures per job, "k/n"
 
     LOG_MAX_BYTES = 200_000
 
@@ -172,9 +188,9 @@ class ComfyUI:
 
     def set_url(self, url: str) -> None:
         """Talk to another server from now on (Other settings > ComfyUI address): the lists of the old one are forgotten."""
-        with self._cache_lock:          # short: a reader still waiting for the old server keeps its own fetch lock (window
-            self._gen += 1              # test E, 11.11.: the switch from a network address back to the local one froze the
-            self._set_target(url)       # window for a minute, 2 x 30 s of a request to the old server)
+        with self._cache_lock:  # short: a reader still waiting for the old server keeps its own fetch lock (window
+            self._gen += 1  # test E, 11.11.: the switch from a network address back to the local one froze the
+            self._set_target(url)  # window for a minute, 2 x 30 s of a request to the old server)
             self._cache.clear()
             self._fetch_lock = threading.Lock()
 
@@ -216,14 +232,18 @@ class ComfyUI:
                 conn.close()
                 if not fresh:
                     self._local.conn = None
-                if reused and attempt == 0:       # the server closed an idle connection: once more on a new one (GET only)
+                if reused and attempt == 0:  # the server closed an idle connection: once more on a new one (GET only)
                     continue
                 self._log("http_failed", method=method, path=path.split("?")[0], attempt=attempt, error=repr(e)[:160])
                 # never the system's own text (strerror is German on a German Windows): our English wording only
                 if isinstance(e, (TimeoutError, socket.timeout)):
-                    raise ComfyError(f"ComfyUI at {self.url} does not answer. Is it running? Start it, then click Refresh.",
-                                     transient=True) from None
-                raise ComfyError(f"ComfyUI is not running at {self.url}. Start it, then click Refresh.", transient=True) from None
+                    raise ComfyError(
+                        f"ComfyUI at {self.url} does not answer. Is it running? Start it, then click Refresh.",
+                        transient=True,
+                    ) from None
+                raise ComfyError(
+                    f"ComfyUI is not running at {self.url}. Start it, then click Refresh.", transient=True
+                ) from None
             finally:
                 if fresh:
                     conn.close()
@@ -237,7 +257,7 @@ class ComfyUI:
         if data is None and path.startswith(self._CACHED):
             with self._cache_lock:
                 fetch, gen = self._fetch_lock, self._gen
-            with fetch:                   # one reader at a time per address: a second thread gets the first one's answer
+            with fetch:  # one reader at a time per address: a second thread gets the first one's answer
                 with self._cache_lock:
                     hit = self._cache.get(path) if gen == self._gen else None
                     if hit is not None and time.monotonic() - hit[0] < self.CACHE_SECONDS:
@@ -245,7 +265,7 @@ class ComfyUI:
                 raw = self._request(path, None, headers)
                 out = json.loads(raw) if raw else None
                 with self._cache_lock:
-                    if gen == self._gen:      # an answer of the old server is not kept for the new one
+                    if gen == self._gen:  # an answer of the old server is not kept for the new one
                         self._cache[path] = (time.monotonic(), out)
                 return out
         raw = self._request(path, data, headers)
@@ -281,7 +301,7 @@ class ComfyUI:
             total = float(dev.get("vram_total") or 0)
         except (ComfyError, ValueError, TypeError, AttributeError, IndexError):
             return None
-        return total / 1024 ** 3 if total > 0 else None
+        return total / 1024**3 if total > 0 else None
 
     def object_info(self, node: str) -> dict:
         return self._json(f"/object_info/{urllib.parse.quote(node)}").get(node, {})
@@ -323,7 +343,7 @@ class ComfyUI:
         with self._cache_lock:
             gen = self._gen
             store = self._cache.setdefault(("lm", gen), {})
-            if store.get(None) is False or stem in store:      # None: is the pack there at all
+            if store.get(None) is False or stem in store:  # None: is the pack there at all
                 return list(store.get(stem, []))
         try:
             raw = self._request(self.LM_TRIGGER_PATH + "?name=" + urllib.parse.quote(stem), None, {})
@@ -331,7 +351,7 @@ class ComfyUI:
         except ComfyError as e:
             if e.transient:
                 return []
-            missing = "404" in str(e).split(":", 1)[0]      # "ComfyUI HTTP 404: ..." = the route does not exist
+            missing = "404" in str(e).split(":", 1)[0]  # "ComfyUI HTTP 404: ..." = the route does not exist
             with self._cache_lock:
                 if gen == self._gen:
                     s = self._cache.setdefault(("lm", gen), {})
@@ -388,14 +408,16 @@ class ComfyUI:
         self.system_stats()
         out = {
             # the diffusion models, and the GGUF files of ComfyUI-GGUF's own loader (none when that pack is not installed)
-            "unet": list(dict.fromkeys(self._choices("UNETLoader", "unet_name") + self._choices("UnetLoaderGGUF", "unet_name"))),
+            "unet": list(
+                dict.fromkeys(self._choices("UNETLoader", "unet_name") + self._choices("UnetLoaderGGUF", "unet_name"))
+            ),
             "clip": self._choices("CLIPLoader", "clip_name"),
             "vae": self._choices("VAELoader", "vae_name"),
             "lora": self._choices("LoraLoaderModelOnly", "lora_name"),
-            "preview": self._folder("vae_approx"),      # the live preview decoders (TAESD) have no loader node
+            "preview": self._folder("vae_approx"),  # the live preview decoders (TAESD) have no loader node
             "bg_removal": self._choices("LoadBackgroundRemovalModel", "bg_removal_name"),
             "upscale_model": self._choices("UpscaleModelLoader", "model_name"),
-            "checkpoint": self._choices("CheckpointLoaderSimple", "ckpt_name"),     # SAM 3 for Pick object (25.11.)
+            "checkpoint": self._choices("CheckpointLoaderSimple", "ckpt_name"),  # SAM 3 for Pick object (25.11.)
         }
         out.update(self._kandinsky_folders())
         out["nodes"] = NodeProbe(self, classes)
@@ -410,9 +432,11 @@ class ComfyUI:
             try:
                 return self._json(path)
             except (ComfyError, ValueError, AttributeError, TypeError):
-                return None     # an old ComfyUI without that list: the model counts as missing
-        return kandinsky.read(ask("/experiment/models"), comfyaddr.is_local(self.url),
-                              lambda: ask("/experiment/models/diffusion_models"))
+                return None  # an old ComfyUI without that list: the model counts as missing
+
+        return kandinsky.read(
+            ask("/experiment/models"), comfyaddr.is_local(self.url), lambda: ask("/experiment/models/diffusion_models")
+        )
 
     # ---------- image I/O ----------
 
@@ -425,14 +449,20 @@ class ComfyUI:
             parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode())
         parts.append(
             f'--{boundary}\r\nContent-Disposition: form-data; name="image"; filename="{name}"\r\n'
-            f"Content-Type: image/png\r\n\r\n".encode() + buf.getvalue() + b"\r\n")
+            f"Content-Type: image/png\r\n\r\n".encode()
+            + buf.getvalue()
+            + b"\r\n"
+        )
         parts.append(f"--{boundary}--\r\n".encode())
-        raw = self._request("/upload/image", b"".join(parts), {"Content-Type": f"multipart/form-data; boundary={boundary}"})
+        raw = self._request(
+            "/upload/image", b"".join(parts), {"Content-Type": f"multipart/form-data; boundary={boundary}"}
+        )
         j = json.loads(raw)
         out = f"{j['subfolder']}/{j['name']}" if j.get("subfolder") else j["name"]
         if len(self.upload_hashes) > 200:
             self.upload_hashes.clear()
         import hashlib
+
         self.upload_hashes[out] = hashlib.sha256(buf.getvalue()).hexdigest()
         return out
 
@@ -442,9 +472,11 @@ class ComfyUI:
 
     # ---------- execution ----------
 
-    OWNER_KEY = "pcc_owner"      # our key in a job's extra_data (ComfyUI keeps unknown keys and shows them in /queue, /history)
-    BATCH_KEY = "pcc_batch"      # the batch a job belongs to: other PCs show the jobs of one batch as one group (18.11.)
-    IMAGES_KEY = "pcc_images"    # how many pictures one job makes (Generate with variants), shown in every queue window
+    OWNER_KEY = (
+        "pcc_owner"  # our key in a job's extra_data (ComfyUI keeps unknown keys and shows them in /queue, /history)
+    )
+    BATCH_KEY = "pcc_batch"  # the batch a job belongs to: other PCs show the jobs of one batch as one group (18.11.)
+    IMAGES_KEY = "pcc_images"  # how many pictures one job makes (Generate with variants), shown in every queue window
     VARIANT_KEY = "pcc_variant"  # "k/n": variant k of n that run one after the other (Upscale, Refine), same purpose
 
     @contextlib.contextmanager
@@ -453,15 +485,19 @@ class ComfyUI:
         sent from 2 on) and, for variants that run one after the other, variant = (k from 1, n) (extra_data["pcc_variant"]
         = "k/n"). Only sent along with an owner's name. Other threads are not affected."""
         old = getattr(self._run_info, "value", None)
-        self._run_info.value = {"images": int(images or 1), "variant": f"{int(variant[0])}/{int(variant[1])}" if variant else ""}
+        self._run_info.value = {
+            "images": int(images or 1),
+            "variant": f"{int(variant[0])}/{int(variant[1])}" if variant else "",
+        }
         try:
             yield
         finally:
             self._run_info.value = old
 
     @contextlib.contextmanager
-    def job_context(self, owner: str | None = None, on_queued: Callable[[str, dict], None] | None = None,
-                    batch: str | None = None):
+    def job_context(
+        self, owner: str | None = None, on_queued: Callable[[str, dict], None] | None = None, batch: str | None = None
+    ):
         """For the jobs the CALLING THREAD queues inside the block: `owner` goes into extra_data["pcc_owner"] (instead of
         self.owner), `batch` into extra_data["pcc_batch"], and on_queued(prompt_id, graph) is called right after ComfyUI
         accepted each job (the batch queue keeps the prompt id at once, so it can cancel exactly that job and pick its
@@ -536,10 +572,19 @@ class ComfyUI:
                     images = max(1, int(extra.get(self.IMAGES_KEY) or 1))
                 except (TypeError, ValueError):
                     images = 1
-                items.append({"prompt_id": str(item[1]), "number": number, "client_id": str(extra.get("client_id") or ""),
-                              "owner": str(extra.get(self.OWNER_KEY) or ""), "batch": batch, "kind": kind,
-                              "running": running, "images": images,
-                              "variant": str(extra.get(self.VARIANT_KEY) or "")})
+                items.append(
+                    {
+                        "prompt_id": str(item[1]),
+                        "number": number,
+                        "client_id": str(extra.get("client_id") or ""),
+                        "owner": str(extra.get(self.OWNER_KEY) or ""),
+                        "batch": batch,
+                        "kind": kind,
+                        "running": running,
+                        "images": images,
+                        "variant": str(extra.get(self.VARIANT_KEY) or ""),
+                    }
+                )
             out += sorted(items, key=lambda e: e["number"])
         return out
 
@@ -583,8 +628,9 @@ class ComfyUI:
         ws = None
         t0 = time.monotonic()
         try:
-            ws = websocket.create_connection(self.url.replace("http", "ws", 1) + f"/ws?clientId={self.client_id}",
-                                             timeout=WS_HANDSHAKE_S)
+            ws = websocket.create_connection(
+                self.url.replace("http", "ws", 1) + f"/ws?clientId={self.client_id}", timeout=WS_HANDSHAKE_S
+            )
             ws.settimeout(1)
             self._log("ws_open", id=id(ws) % 10000, ms=round((time.monotonic() - t0) * 1000))
             return ws
@@ -603,10 +649,16 @@ class ComfyUI:
         except Exception as e:
             self._log("ws_close_failed", id=id(ws) % 10000, error=repr(e)[:160])
 
-    def wait(self, prompt_id: str, on_progress: Callable[..., None] | None = None,
-             cancelled: Callable[[], bool] | None = None, timeout: float = 1800,
-             on_preview: Callable[[Image.Image], None] | None = None, ws=None,
-             on_output: Callable[[str, dict], None] | None = None) -> dict:
+    def wait(
+        self,
+        prompt_id: str,
+        on_progress: Callable[..., None] | None = None,
+        cancelled: Callable[[], bool] | None = None,
+        timeout: float = 1800,
+        on_preview: Callable[[Image.Image], None] | None = None,
+        ws=None,
+        on_output: Callable[[str, dict], None] | None = None,
+    ) -> dict:
         """Wait for the job to finish. Progress via websocket when available, else poll /history. on_preview gets each
         live preview frame (a PIL image) the sampler sends. `ws`: a websocket the caller opened before queueing
         (open_events; the caller closes it); without one, wait() opens its own and closes it. on_output(node, output) gets
@@ -637,7 +689,7 @@ class ComfyUI:
                         on_progress(-1, "", current)  # heartbeat (~1/s): lets the UI show elapsed time
                     except Exception as e:
                         self._log("ws_recv_failed", prompt=prompt_id[:8], error=repr(e)[:160])
-                        self.close_events(ws)      # a socket that failed is closed, not dropped
+                        self.close_events(ws)  # a socket that failed is closed, not dropped
                         ws = None
                         msg = None
                     if isinstance(msg, (bytes, bytearray)):
@@ -654,15 +706,20 @@ class ComfyUI:
                             current = str(d["node"])
                             on_progress(-1, "", current)
                         elif m["type"] == "progress" and d.get("max"):
-                            on_progress(d["value"] / d["max"], f"step {d['value']}/{d['max']}",
-                                        str(d.get("node") or current or "") or None)
+                            on_progress(
+                                d["value"] / d["max"],
+                                f"step {d['value']}/{d['max']}",
+                                str(d.get("node") or current or "") or None,
+                            )
                         elif m["type"] == "executed" and on_output is not None and d.get("node") is not None:
                             try:
                                 on_output(str(d["node"]), d.get("output") or {})
                             except Exception:
                                 pass
                         elif m["type"] == "execution_error":
-                            raise ComfyError(self._node_error(d.get("exception_message"), f"Error in node {d.get('node_type')}: "))
+                            raise ComfyError(
+                                self._node_error(d.get("exception_message"), f"Error in node {d.get('node_type')}: ")
+                            )
                         elif m["type"] == "executing" and d.get("node") is None:
                             break
                         elif m["type"] == "execution_success":
@@ -676,8 +733,11 @@ class ComfyUI:
                     continue
                 last_hist = time.monotonic()
                 h = self.history(prompt_id)
-                if h and h.get("status", {}).get("completed") is not None and (
-                        h["status"].get("completed") or h["status"].get("status_str") == "error"):
+                if (
+                    h
+                    and h.get("status", {}).get("completed") is not None
+                    and (h["status"].get("completed") or h["status"].get("status_str") == "error")
+                ):
                     break
                 if ws is None:
                     on_progress(-1, "generating…", current)
@@ -691,13 +751,16 @@ class ComfyUI:
         status = h.get("status", {})
         if status.get("status_str") == "error":
             msgs = [m[1].get("exception_message") for m in status.get("messages", []) if m[0] == "execution_error"]
-            raise ComfyError(self._node_error("; ".join(x for x in msgs if x) or "unknown", "ComfyUI reported an error: "))
+            raise ComfyError(
+                self._node_error("; ".join(x for x in msgs if x) or "unknown", "ComfyUI reported an error: ")
+            )
         return h
 
     @staticmethod
     def _node_error(message, lead: str) -> str:
         """The text of a run that failed in a node: ComfyUI's message behind `lead`, or PxC's own words where it has some."""
         from . import kandinsky
+
         own = kandinsky.explain(message)
         return own if own != str(message or "") else f"{lead}{message}"
 

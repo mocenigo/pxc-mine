@@ -7,23 +7,39 @@ as the expected file (a renamed copy; user 21.11.: no longer for files of other 
 marks it shows. No row is marked blue when the window opens; the blue bar follows the mouse and the arrow keys (user 21.11.).
 
 ``order`` is plain Python (no Tk) and is what the tests pin."""
+
 from __future__ import annotations
 
 import tkinter as tk
 from collections.abc import Callable
 
 from . import hostos
-from .gui_common import (ACCENT, DONE_GREEN, FG, MUTED, ON_ACCENT, PANEL, ThinScrollbar, bind_wheel, focus_back, focus_owner, font,
-                         holds_focus, later, wheel_up)
-from .popmenu import BORDER, MARGIN, PAD_X, PAD_Y   # the look of the menus: same border, margin, row padding
+from .gui_common import (
+    ACCENT,
+    DONE_GREEN,
+    FG,
+    MUTED,
+    ON_ACCENT,
+    PANEL,
+    ThinScrollbar,
+    bind_wheel,
+    focus_back,
+    focus_owner,
+    font,
+    holds_focus,
+    later,
+    wheel_up,
+)
+from .popmenu import BORDER, MARGIN, PAD_X, PAD_Y  # the look of the menus: same border, margin, row padding
 
 LEGEND_IN_USE = "in use"
 LEGEND_SAME = "same size as the expected file (a renamed copy)"
-OTHER = "Other models"       # the grey heading above the files that are no replacement (user 21.11.), not clickable
-LINE = "#5c5c5c"             # the solid line above that heading (a frame laid over an empty row: a Listbox draws no lines)
-ROWS = 16                    # rows shown before the list scrolls
+OTHER = "Other models"  # the grey heading above the files that are no replacement (user 21.11.), not clickable
+LINE = "#5c5c5c"  # the solid line above that heading (a frame laid over an empty row: a Listbox draws no lines)
+ROWS = 16  # rows shown before the list scrolls
+MIN_ROWS = 4  # a short list is as high as its rows, at least this (G124: one file stood in a list for 16)
 NL = chr(10)
-CLOSE_ON_FOCUS_LOSS = True     # tests switch it off: other test windows take the focus on a busy machine (as in stylegrid)
+CLOSE_ON_FOCUS_LOSS = True  # tests switch it off: other test windows take the focus on a busy machine (as in stylegrid)
 
 
 def _key(name: str) -> str:
@@ -50,50 +66,100 @@ def rows(cands, pinned=(), typed: str = "") -> list[str | None]:
 class LinkPicker:
     """``on_pick(name)`` is called with the chosen file ("" for "Use the expected file again", only offered when ``unlink`` is set)."""
 
-    def __init__(self, root, anchor_xy, cands: list[str], pinned=(), hints: dict | None = None, mapped: str | None = None,
-                 explain: str = "", unlink: str = "", on_pick: Callable[[str], None] | None = None, scale: float = 1.0,
-                 strong=(), note: str = "", same=()):
+    def __init__(
+        self,
+        root,
+        anchor_xy,
+        cands: list[str],
+        pinned=(),
+        hints: dict | None = None,
+        mapped: str | None = None,
+        explain: str = "",
+        unlink: str = "",
+        on_pick: Callable[[str], None] | None = None,
+        scale: float = 1.0,
+        strong=(),
+        note: str = "",
+        same=(),
+    ):
         self.root, self.cands, self.pinned, self.hints = root, list(cands), list(pinned), dict(hints or {})
-        self.strong = set(strong)      # files shown in green with a dot (the one in use): easy to see in a long list
-        self.same = set(same) - self.strong      # files shown in blue with a dot (same size and header as an expected file)
+        self.strong = set(strong)  # files shown in green with a dot (the one in use): easy to see in a long list
+        self.same = set(same) - self.strong  # files shown in blue with a dot (same size and header as an expected file)
         self.legend: list[tuple[str, str]] = []  # (colour, text) of the legend under the list, for the tests
         self.mapped, self.on_pick, self.closed, self.shown = mapped, on_pick, False, []
         px = lambda n: round(n * scale)  # noqa: E731
-        self._back = focus_owner(root, root.winfo_toplevel())      # gets the keys back when the list closes
+        self._back = focus_owner(root, root.winfo_toplevel())  # gets the keys back when the list closes
         top = self.top = tk.Toplevel(root, **hostos.TOP_KW)
         top.wm_overrideredirect(True)
         top.configure(bg=PANEL, highlightthickness=1, highlightbackground=BORDER)
-        outer = tk.Frame(top, bg=PANEL)          # the empty margin between the border and the content (as in the menus)
+        outer = tk.Frame(top, bg=PANEL)  # the empty margin between the border and the content (as in the menus)
         outer.pack(fill="both", expand=True, padx=px(MARGIN), pady=px(MARGIN))
         self.v = tk.StringVar()
-        if note:          # nothing to choose from: a calm note instead of a list (no red error in the status line, user 7.11.)
+        if note:  # nothing to choose from: a calm note instead of a list (no red error in the status line, user 7.11.)
             self.entry = self.lb = None
-            tk.Label(outer, text=note, bg=PANEL, fg=FG, font=font(9), justify="left", anchor="w",
-                     wraplength=px(380)).pack(padx=px(PAD_X), pady=px(PAD_X))
+            tk.Label(
+                outer, text=note, bg=PANEL, fg=FG, font=font(9), justify="left", anchor="w", wraplength=px(380)
+            ).pack(padx=px(PAD_X), pady=px(PAD_X))
             self._finish(top, anchor_xy, px, top)
             return
-        self.entry = tk.Entry(outer, textvariable=self.v, bg="#1f1f1f", fg=FG, insertbackground=FG, relief="flat", font=font(9),
-                              highlightthickness=1, highlightbackground="#454545", highlightcolor=ACCENT)
+        self.entry = tk.Entry(
+            outer,
+            textvariable=self.v,
+            bg="#1f1f1f",
+            fg=FG,
+            insertbackground=FG,
+            relief="flat",
+            font=font(9),
+            highlightthickness=1,
+            highlightbackground="#454545",
+            highlightcolor=ACCENT,
+        )
         self.entry.pack(fill="x", pady=(0, px(4)))
         if explain:
-            tk.Label(outer, text=explain, bg=PANEL, fg=MUTED, font=font(9), justify="left", anchor="w",
-                     wraplength=px(420)).pack(fill="x", pady=(0, px(4)))
+            tk.Label(
+                outer, text=explain, bg=PANEL, fg=MUTED, font=font(9), justify="left", anchor="w", wraplength=px(420)
+            ).pack(fill="x", pady=(0, px(4)))
         body = tk.Frame(outer, bg=PANEL)
         body.pack(fill="both", expand=True, pady=(0, px(4)))
-        self.lb = tk.Listbox(body, height=ROWS, width=self._chars(root, px),
-                             exportselection=False, activestyle="none", bg=PANEL, fg=FG, selectbackground=ACCENT,
-                             selectforeground=ON_ACCENT, relief="flat", highlightthickness=0, font=font(9))
+        self.lb = tk.Listbox(
+            body,
+            height=ROWS,
+            width=self._chars(root, px),
+            exportselection=False,
+            activestyle="none",
+            bg=PANEL,
+            fg=FG,
+            selectbackground=ACCENT,
+            selectforeground=ON_ACCENT,
+            relief="flat",
+            highlightthickness=0,
+            font=font(9),
+        )
         self.lb.pack(side="left", fill="both", expand=True)
-        self.sb = ThinScrollbar(body, self.lb, px(6), PANEL, auto=True)      # the plugin's thin bar, no arrows (user 21.11.)
+        self.sb = ThinScrollbar(
+            body, self.lb, px(6), PANEL, auto=True
+        )  # the plugin's thin bar, no arrows (user 21.11.)
         self.lb.configure(yscrollcommand=lambda a, b: (self.sb.set(a, b), self._place_line()))
-        self.line = tk.Frame(self.lb, height=max(1, px(1)), bg=LINE)       # the solid line, laid over its row
+        self.line = tk.Frame(self.lb, height=max(1, px(1)), bg=LINE)  # the solid line, laid over its row
         self._line_row: int | None = None
         self._legend(outer, px)
         if unlink:
-            b = tk.Label(outer, text=unlink, bg=PANEL, fg=MUTED, font=font(9), cursor="hand2", anchor="w", padx=px(PAD_X), pady=px(PAD_Y))
+            b = tk.Label(
+                outer,
+                text=unlink,
+                bg=PANEL,
+                fg=MUTED,
+                font=font(9),
+                cursor="hand2",
+                anchor="w",
+                padx=px(PAD_X),
+                pady=px(PAD_Y),
+            )
             b.bind("<Button-1>", lambda e: self._take(""))
             b.pack(fill="x")
-        self.entry.bind("<KeyRelease>", lambda e: self.refill() if e.keysym not in ("Up", "Down", "Return", "Escape") else None)
+        self.entry.bind(
+            "<KeyRelease>", lambda e: self.refill() if e.keysym not in ("Up", "Down", "Return", "Escape") else None
+        )
         self.entry.bind("<Down>", lambda e: self._move(1))
         self.entry.bind("<Up>", lambda e: self._move(-1))
         self.entry.bind("<Return>", lambda e: self._pick_selected())
@@ -104,8 +170,12 @@ class LinkPicker:
         # the wheel only moves the list: "break" keeps it from reaching the window under the pointer (the old menu closed here)
         bind_wheel(self.lb, lambda e: (self.lb.yview_scroll(-3 if wheel_up(e) else 3, "units"), "break")[1])
         self.refill()
+        # as high as the rows at the start; typing later keeps the height, so the window does not jump
+        self.lb.configure(height=max(MIN_ROWS, min(ROWS, len(self.shown))))
         self._finish(top, anchor_xy, px, self.entry)
-        later(top, 50, lambda: None if self.closed else self._place_line())    # the row has its place only once the window is drawn
+        later(
+            top, 50, lambda: None if self.closed else self._place_line()
+        )  # the row has its place only once the window is drawn
 
     def _finish(self, top, anchor_xy, px, focus_widget):
         """Closing (Escape, lost focus, a click outside), place the window inside the screen, take the keyboard."""
@@ -113,10 +183,10 @@ class LinkPicker:
         top.bind("<Escape>", lambda e: self.close())
         top.bind("<FocusOut>", lambda e: root.after(200, self._lost_focus))
         self._outside_id = None
-        root.after(200, self._watch_clicks)      # not at once: the click that opened the window must not close it
+        root.after(200, self._watch_clicks)  # not at once: the click that opened the window must not close it
         top.update_idletasks()
         x, y = anchor_xy
-        try:                            # inside the screen
+        try:  # inside the screen
             w, h = top.winfo_reqwidth(), top.winfo_reqheight()
             x = max(root.winfo_vrootx(), min(x, root.winfo_vrootx() + root.winfo_vrootwidth() - w - px(8)))
             y = max(root.winfo_vrooty(), min(y, root.winfo_vrooty() + root.winfo_vrootheight() - h - px(48)))
@@ -131,6 +201,7 @@ class LinkPicker:
         """The list is as wide as its longest line (names are never cut), at most the screen less a margin."""
         try:
             import tkinter.font as tkfont
+
             f = tkfont.Font(root=root, font=font(9))
             longest = max((f.measure(self._line(n)) for n in self.cands), default=0)
             room = root.winfo_vrootwidth() - px(120)
@@ -141,7 +212,10 @@ class LinkPicker:
     def _legend(self, outer, px):
         """One grey line under the list for each mark the list has (green: in use, blue: same file as an expected one)."""
         have = set(self.cands)
-        for on, colour, text in ((self.strong & have, DONE_GREEN, LEGEND_IN_USE), (self.same & have, ACCENT, LEGEND_SAME)):
+        for on, colour, text in (
+            (self.strong & have, DONE_GREEN, LEGEND_IN_USE),
+            (self.same & have, ACCENT, LEGEND_SAME),
+        ):
             if not on:
                 continue
             row = tk.Frame(outer, bg=PANEL)
@@ -161,7 +235,7 @@ class LinkPicker:
         self.shown, self._line_row = [], None
         self.lb.delete(0, "end")
         for n in rows(self.cands, self.pinned, self.v.get()):
-            if n is None:          # an empty row with the line over it, then the grey heading; neither can be chosen
+            if n is None:  # an empty row with the line over it, then the grey heading; neither can be chosen
                 self._line_row = len(self.shown)
                 for text in ("", OTHER):
                     self.shown.append(None)
@@ -176,7 +250,9 @@ class LinkPicker:
                 self.lb.itemconfigure("end", foreground=ACCENT)
         self.lb.selection_clear(0, "end")
         first = next((i for i, n in enumerate(self.shown) if n is not None), None)
-        if first is not None and self.v.get().strip():      # only while typing: Return takes the best hit (none marked on opening)
+        if (
+            first is not None and self.v.get().strip()
+        ):  # only while typing: Return takes the best hit (none marked on opening)
             self.lb.selection_set(first)
             self.lb.activate(first)
         self._place_line()
@@ -245,7 +321,7 @@ class LinkPicker:
         fid, self._outside_id = self._outside_id, None
         if not fid:
             return
-        try:      # remove only our own line of the binding on "all" (other parts of the plugin bind there too)
+        try:  # remove only our own line of the binding on "all" (other parts of the plugin bind there too)
             keep = [ln for ln in str(self.root.tk.call("bind", "all", "<ButtonPress>")).split(NL) if fid not in ln]
             self.root.tk.call("bind", "all", "<ButtonPress>", NL.join(keep))
             self.root.deletecommand(fid)

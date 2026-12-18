@@ -8,12 +8,13 @@ with REF = 1.75: at the reference nothing changes, at 100 % the gaps are 57 % of
 ``install(factor)`` patches pack, grid and ttk.Style.configure / map once; the factor is read at each call. A value that
 is already scaled (``Keep``, made by ``App._keep``) is left alone.
 """
+
 from __future__ import annotations
 
 import tkinter as tk
 from tkinter import ttk
 
-REF = 1.75                 # the interface scale whose proportions the gaps keep (Windows at 175 %, plugin at 100 %)
+REF = 1.75  # the interface scale whose proportions the gaps keep (Windows at 175 %, plugin at 100 %)
 _factor = 1.0
 _installed = False
 PAD_KEYS = ("padx", "pady")
@@ -39,10 +40,11 @@ def _pads(kw: dict) -> dict:
 
 
 def _wrap_layout(orig):
-    def wrapper(self, cnf={}, **kw):                 # noqa: B006 (the signature of tkinter's own)
+    def wrapper(self, cnf={}, **kw):  # noqa: B006 (the signature of tkinter's own)
         if isinstance(cnf, dict):
             cnf = _pads(cnf)
         return orig(self, cnf, **_pads(kw))
+
     wrapper.__wrapped__ = orig
     return wrapper
 
@@ -50,11 +52,12 @@ def _wrap_layout(orig):
 def _wrap_style(orig, state_lists: bool):
     def wrapper(self, style, *args, **kw):
         if "padding" in kw:
-            if state_lists:                          # map: [("selected", (14, 4)), ...]
+            if state_lists:  # map: [("selected", (14, 4)), ...]
                 kw["padding"] = [(*item[:-1], scale(item[-1])) for item in kw["padding"]]
             else:
                 kw["padding"] = scale(kw["padding"])
         return orig(self, style, *args, **kw)
+
     wrapper.__wrapped__ = orig
     return wrapper
 
@@ -66,8 +69,11 @@ def install(factor: float) -> None:
     if _installed:
         return
     _installed = True
-    for cls, names in ((getattr(tk, "Pack", None), ("pack_configure", "pack")), (getattr(tk, "Grid", None), ("grid_configure", "grid"))):
-        if cls is None:                              # a test's stand-in for tkinter has neither
+    for cls, names in (
+        (getattr(tk, "Pack", None), ("pack_configure", "pack")),
+        (getattr(tk, "Grid", None), ("grid_configure", "grid")),
+    ):
+        if cls is None:  # a test's stand-in for tkinter has neither
             continue
         patched = _wrap_layout(getattr(cls, names[0]))
         for n in names:

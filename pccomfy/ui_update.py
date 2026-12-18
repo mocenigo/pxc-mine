@@ -2,6 +2,7 @@
 updates" in Other settings, ticked from the factory) and the button "Check now" (A2); a newer release shows as a blue dot on
 the gear and a line at the top of Other settings with "Open release page" (What's new until 28.11.) and "Skip this version" (H2). Installing: the release page
 and the steps (B1), or "Update now" (git pull) in a clone of the public repo (B3). The network part is pccomfy/update.py."""
+
 from __future__ import annotations
 
 import tkinter.font as tkfont
@@ -11,21 +12,25 @@ from . import hostos, update
 from .gui_common import *  # noqa: F401,F403
 
 CHECK_TEXT = "Check for updates"
-CHECK_TIP = ("Once a day at the start, PxC asks GitHub (github.com/phil-haderer/pxc) whether a newer version is out. "
-             "GitHub sees your IP address and the PxC version, nothing else. Untick to stop it; Check now still works.")
+CHECK_TIP = (
+    "Once a day at the start, PxC asks GitHub (github.com/phil-haderer/pxc) whether a newer version is out. "
+    "GitHub sees your IP address and the PxC version, nothing else. Untick to stop it; Check now still works."
+)
 
 
 class UpdateMixin:
-    _update_found = None        # {"version", "url"} of a newer release, or None
+    _update_found = None  # {"version", "url"} of a newer release, or None
     _update_busy = False
 
     # ---- start and check ----
 
     def _update_init(self):
         """At the start (called from _build_settings): the blue dot of a release found earlier, then the daily check."""
-        found = None if update.is_dev() else self.state.get(update.KEY_FOUND)      # the working folder: no dot (21.11.)
+        found = None if update.is_dev() else self.state.get(update.KEY_FOUND)  # the working folder: no dot (21.11.)
         self._update_found = update.to_show(found, cfgmod.get_setting(update.KEY_SKIP, ""))
-        self.lbl_update_dot = tk.Label(self.b_gear.master, text="●", bg=BG, fg=ACCENT, font=font(7), bd=0, padx=0, pady=0)
+        self.lbl_update_dot = tk.Label(
+            self.b_gear.master, text="●", bg=BG, fg=ACCENT, font=font(7), bd=0, padx=0, pady=0
+        )
         self._update_dot_tip = Tooltip(self.lbl_update_dot, "")
         self._update_dot_sync()
         if not os.environ.get("PCCOMFY_NO_UPDATE_CHECK"):
@@ -43,7 +48,7 @@ class UpdateMixin:
         self._update_busy = True
         if manual:
             self._update_status("Checking…")
-        url = getattr(self, "_update_url", update.RELEASES_API)       # tests point it at their own server
+        url = getattr(self, "_update_url", update.RELEASES_API)  # tests point it at their own server
 
         def work():
             try:
@@ -51,6 +56,7 @@ class UpdateMixin:
             except update.UpdateError as e:
                 res = {"error": str(e), "manual": manual}
             self.events.put(("update", res))
+
         threading.Thread(target=work, daemon=True).start()
 
     def _update_done(self, res: dict):
@@ -67,7 +73,7 @@ class UpdateMixin:
             self.state[update.KEY_FOUND] = {"version": rel.version, "url": rel.url}
             skipped = cfgmod.get_setting(update.KEY_SKIP, "")
             if res.get("manual") and skipped == rel.version:
-                cfgmod.set_setting(update.KEY_SKIP, None)      # asked by hand: a skipped version is shown again
+                cfgmod.set_setting(update.KEY_SKIP, None)  # asked by hand: a skipped version is shown again
                 skipped = ""
             self._update_found = update.to_show(self.state[update.KEY_FOUND], skipped)
             if res.get("manual"):
@@ -76,7 +82,7 @@ class UpdateMixin:
             self.state.pop(update.KEY_FOUND, None)
             self._update_found = None
             if res.get("manual"):
-                self._update_status(f"PxC {update.__version__} is the latest version.")
+                self._update_status(f"PxC {update.appinfo.shown_version()} is the latest version.")
         self._save_update_state()
         self._update_dot_sync()
         self._update_note_sync()
@@ -97,7 +103,9 @@ class UpdateMixin:
             if self._update_found:
                 dot.place(in_=self.b_gear, relx=1.0, rely=0.0, anchor="ne")
                 dot.lift()
-                self._update_dot_tip.text = f"PxC {self._update_found['version']} is available: Settings › Other settings."
+                self._update_dot_tip.text = (
+                    f"PxC {self._update_found['version']} is available: Settings › Other settings."
+                )
             else:
                 dot.place_forget()
         except tk.TclError:
@@ -116,7 +124,7 @@ class UpdateMixin:
         if box is None:
             return
         try:
-            for w in (box.winfo_children() or ()):
+            for w in box.winfo_children() or ():
                 w.destroy()
             found = self._update_found
             if not found:
@@ -130,25 +138,40 @@ class UpdateMixin:
             row = ttk.Frame(box)
             row.pack(fill="x")
             self._update_bang(row).pack(side="left", padx=(0, 6))
-            ttk.Label(row, text=f"Update {found['version']} available", style="SetHead.TLabel").pack(side="left", padx=(0, 10))
+            ttk.Label(row, text=f"Update {found['version']} available", style="SetHead.TLabel").pack(
+                side="left", padx=(0, 10)
+            )
             kind = update.install_kind()
-            b = self.b_update_news = ttk.Button(row, text="Open release page", style="SetSmall.TButton",
-                                                command=lambda: webbrowser.open(found.get("url") or update.RELEASES_PAGE))
+            b = self.b_update_news = ttk.Button(
+                row,
+                text="Open release page",
+                style="SetSmall.TButton",
+                command=lambda: webbrowser.open(found.get("url") or update.RELEASES_PAGE),
+            )
             b.pack(side="left")
             Tooltip(b, "Opens the release page: what changed and the ZIP to download.")
             if kind == "git":
-                b = self.b_update_now = ttk.Button(row, text="Update now", style="SetSmall.TButton", command=self._update_git)
+                b = self.b_update_now = ttk.Button(
+                    row, text="Update now", style="SetSmall.TButton", command=self._update_git
+                )
                 b.pack(side="left", padx=(6, 0))
                 Tooltip(b, "Runs git pull in the PxC folder (only when no file there was changed).")
-            b = self.b_update_skip = ttk.Button(row, text="Skip this version", style="SetSmall.TButton", command=self._update_skip)
+            b = self.b_update_skip = ttk.Button(
+                row, text="Skip this version", style="SetSmall.TButton", command=self._update_skip
+            )
             b.pack(side="left", padx=(6, 0))
             Tooltip(b, "Hides this version; a newer one is shown again.")
-            self.lbl_update_steps = ttk.Label(box, text=update.steps_text(kind), style="SetMuted.TLabel",
-                                              wraplength=self._px(380), justify="left")
+            self.lbl_update_steps = ttk.Label(
+                box, text=update.steps_text(kind), style="SetMuted.TLabel", wraplength=self._px(380), justify="left"
+            )
             self.lbl_update_steps.pack(anchor="w", pady=(4, 0))
-            if kind != "git":           # the ZIP ways: the folder to copy into, one click away (user 28.11., F9 choice B)
-                b = self.b_update_folder = ttk.Button(box, text="Open PxC folder", style="SetSmall.TButton",
-                                                      command=lambda: hostos.open_folder(update.ROOT))
+            if kind != "git":  # the ZIP ways: the folder to copy into, one click away (user 28.11., F9 choice B)
+                b = self.b_update_folder = ttk.Button(
+                    box,
+                    text="Open PxC folder",
+                    style="SetSmall.TButton",
+                    command=lambda: hostos.open_folder(update.ROOT),
+                )
                 b.pack(anchor="w", pady=(6, 0))
                 Tooltip(b, "Opens your PxC folder: copy the files from the downloaded ZIP into it.")
             # no line of its own under it any more: the line after the section PxC version follows (user 29.11.)
@@ -175,15 +198,23 @@ class UpdateMixin:
         box.pack(side="top", fill="x", padx=14, pady=(6, 0))
         self.v_update_check = tk.BooleanVar(value=not cfgmod.get_setting(update.KEY_OFF))
         cb = self.cb_update_check = ttk.Checkbutton(
-            box, text=CHECK_TEXT, variable=self.v_update_check, style="SetText.TCheckbutton",
-            command=lambda: cfgmod.set_setting(update.KEY_OFF, None if self.v_update_check.get() else True))
+            box,
+            text=CHECK_TEXT,
+            variable=self.v_update_check,
+            style="SetText.TCheckbutton",
+            command=lambda: cfgmod.set_setting(update.KEY_OFF, None if self.v_update_check.get() else True),
+        )
         cb.pack(side="left")
         Tooltip(cb, CHECK_TIP)
-        b = self.b_update_check = ttk.Button(box, text="Check now", style="SetSmall.TButton", command=self._update_check)
+        b = self.b_update_check = ttk.Button(
+            box, text="Check now", style="SetSmall.TButton", command=self._update_check
+        )
         b.pack(side="left", padx=(8, 0))
         Tooltip(b, "Asks GitHub now whether a newer PxC is out.")
         # the answer of Check now right of the button (Checking…, "is the latest version", an error in red; user 29.11.)
-        self.lbl_update_status = ttk.Label(box, text="", style="SetMuted.TLabel", wraplength=self._px(240), justify="left")
+        self.lbl_update_status = ttk.Label(
+            box, text="", style="SetMuted.TLabel", wraplength=self._px(240), justify="left"
+        )
         self.lbl_update_status.pack(side="left", padx=(10, 0))
         return box
 
@@ -223,6 +254,7 @@ class UpdateMixin:
         def work():
             ok, text = update.git_update()
             self.events.put(("update-git", (ok, text)))
+
         threading.Thread(target=work, daemon=True).start()
 
     def _update_git_done(self, ok: bool, text: str):

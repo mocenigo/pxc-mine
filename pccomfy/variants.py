@@ -13,6 +13,7 @@ Rules:
 
 Plain data and small graph helpers, so the tests run without ComfyUI.
 """
+
 from __future__ import annotations
 
 import json
@@ -20,50 +21,90 @@ from dataclasses import dataclass, field
 
 from . import kandinsky
 
-QWEN_TURBO_SIGMAS = "1.0, 0.978453, 0.95418, 0.926626, 0.89508, 0.845148, 0.704534, 0.414568, 0"   # image_qwen_image_2_1_turbo_t2i.json
+QWEN_TURBO_SIGMAS = (
+    "1.0, 0.978453, 0.95418, 0.926626, 0.89508, 0.845148, 0.704534, 0.414568, 0"  # image_qwen_image_2_1_turbo_t2i.json
+)
 
 
 @dataclass(frozen=True)
 class Variant:
-    file: str                       # the variant's file name (as Comfy-Org publishes it)
-    base: str                       # our file it can stand in for (manifest name)
-    label: str                      # short name for tooltips and the run log
-    values: dict = field(default_factory=dict)      # sampler values with the speed LoRA on (or without a LoRA switch)
-    values_no_lora: dict = field(default_factory=dict)   # with the LoRA switched off (empty = the workflow's own pc_no_lora values)
-    lora_off: bool = False          # the speed LoRA is built into the file: the window's LoRA is off and greyed out
-    sigmas: str = ""                # a fixed sigma schedule (ManualSigmas) at full denoise; "" = the sampler's own scheduler
-    tip: str = ""                   # tooltip of the greyed-out LoRA box / Steps field
-    plain_modes: tuple = ()         # modes that skip the sigma schedule and run the plain values (steps, sampler, scheduler)
-    alias: bool = True              # counts as our file when ours is missing; False = only when linked in Model Links (untested)
-    cfg_free: bool = False          # the CFG field can be changed although our file runs at a fixed CFG (Z-Image Base)
-    steps_tip: str = ""             # tooltip of the Steps field instead of the mode's own
-    chip_word: str = ""             # the model chip shows "<label> <chip_word>" while it runs (Z-Image Base, user 9.12.)
-    negative: bool = False          # takes a negative prompt: a real text encode instead of the empty one, and the field (Z-Image Base)
+    file: str  # the variant's file name (as Comfy-Org publishes it)
+    base: str  # our file it can stand in for (manifest name)
+    label: str  # short name for tooltips and the run log
+    values: dict = field(default_factory=dict)  # sampler values with the speed LoRA on (or without a LoRA switch)
+    values_no_lora: dict = field(
+        default_factory=dict
+    )  # with the LoRA switched off (empty = the workflow's own pc_no_lora values)
+    lora_off: bool = False  # the speed LoRA is built into the file: the window's LoRA is off and greyed out
+    sigmas: str = ""  # a fixed sigma schedule (ManualSigmas) at full denoise; "" = the sampler's own scheduler
+    tip: str = ""  # tooltip of the greyed-out LoRA box / Steps field
+    plain_modes: tuple = ()  # modes that skip the sigma schedule and run the plain values (steps, sampler, scheduler)
+    alias: bool = True  # counts as our file when ours is missing; False = only when linked in Model Links (untested)
+    cfg_free: bool = False  # the CFG field can be changed although our file runs at a fixed CFG (Z-Image Base)
+    steps_tip: str = ""  # tooltip of the Steps field instead of the mode's own
+    chip_word: str = ""  # the model chip shows "<label> <chip_word>" while it runs (Z-Image Base, user 9.12.)
+    negative: bool = (
+        False  # takes a negative prompt: a real text encode instead of the empty one, and the field (Z-Image Base)
+    )
 
 
 VARIANTS: tuple[Variant, ...] = (
-    Variant("qwen_image_2.1_turbo_int8_convrot.safetensors", "qwen_image_2.1_int8_convrot.safetensors", "Qwen Image 2.1 Turbo",
-            values={"steps": 8, "cfg": 1.0, "sampler": "euler", "scheduler": "simple"}, lora_off=True, sigmas=QWEN_TURBO_SIGMAS,
-            plain_modes=("outpaint",), tip="Turbo is built into this file"),
-    Variant("moss_image_base_int8_convrot.safetensors", "moss_image_sft_int8_convrot.safetensors", "MOSS Image Base",
-            values={"steps": 8, "cfg": 1.0, "sampler": "euler", "scheduler": "simple"}),   # with DMD2; without: our SFT values (user 20.11.)
+    Variant(
+        "qwen_image_2.1_turbo_int8_convrot.safetensors",
+        "qwen_image_2.1_int8_convrot.safetensors",
+        "Qwen Image 2.1 Turbo",
+        values={"steps": 8, "cfg": 1.0, "sampler": "euler", "scheduler": "simple"},
+        lora_off=True,
+        sigmas=QWEN_TURBO_SIGMAS,
+        plain_modes=("outpaint",),
+        tip="Turbo is built into this file",
+    ),
+    Variant(
+        "moss_image_base_int8_convrot.safetensors",
+        "moss_image_sft_int8_convrot.safetensors",
+        "MOSS Image Base",
+        values={"steps": 8, "cfg": 1.0, "sampler": "euler", "scheduler": "simple"},
+    ),  # with DMD2; without: our SFT values (user 20.11.)
     # Kromoss (lodestones/Kromoss): a full fine-tune of MOSS Image Base, same layout, text encoder and VAE (user 20.11.);
     # its card: 8 steps, CFG 1, euler/simple with the 8-step DMD2 LoRA; without it our SFT values, as MOSS Base
-    Variant("kromoss_int8_convrot.safetensors", "moss_image_sft_int8_convrot.safetensors", "Kromoss",
-            values={"steps": 8, "cfg": 1.0, "sampler": "euler", "scheduler": "simple"}),
-    Variant("fibo2_dev_int8_convrot.safetensors", "fibo2_edit_turbo_int8_convrot.safetensors", "Fibo 2.0 Dev",
-            values={"steps": 30, "cfg": 5.0, "sampler": "euler", "scheduler": "simple"}),  # card: 50 steps; user 20.11.: 30
+    Variant(
+        "kromoss_int8_convrot.safetensors",
+        "moss_image_sft_int8_convrot.safetensors",
+        "Kromoss",
+        values={"steps": 8, "cfg": 1.0, "sampler": "euler", "scheduler": "simple"},
+    ),
+    Variant(
+        "fibo2_dev_int8_convrot.safetensors",
+        "fibo2_edit_turbo_int8_convrot.safetensors",
+        "Fibo 2.0 Dev",
+        values={"steps": 30, "cfg": 5.0, "sampler": "euler", "scheduler": "simple"},
+    ),  # card: 50 steps; user 20.11.: 30
     # Z-Image Base (user 9.12.: "z-image natürlich als z-image variante"): the not distilled model, ComfyUI's template
     # image_z_image_int8.json: shift 3, res_multistep / simple, CFG 4 with a real (empty) negative; its note says 30 to 50
     # steps, the user chose 30; with a negative prompt field
-    Variant("z_image_int8_convrot.safetensors", "z_image_turbo_int8_convrot.safetensors", "Z-Image Base",
-            values={"steps": 30, "cfg": 4.0, "sampler": "res_multistep", "scheduler": "simple"}, cfg_free=True, negative=True, chip_word="Base",
-            steps_tip="Z-Image Base: 30 to 50 steps at CFG 3 to 5 (ComfyUI's note). Slower than Turbo."),   # proposal
+    Variant(
+        "z_image_int8_convrot.safetensors",
+        "z_image_turbo_int8_convrot.safetensors",
+        "Z-Image Base",
+        values={"steps": 30, "cfg": 4.0, "sampler": "res_multistep", "scheduler": "simple"},
+        cfg_free=True,
+        negative=True,
+        chip_word="Base",
+        steps_tip="Z-Image Base: 30 to 50 steps at CFG 3 to 5 (ComfyUI's note). Slower than Turbo.",
+    ),  # proposal
     Variant("krea2_turbo_fp8.safetensors", "krea2_turbo_int8_convrot.safetensors", "Krea 2 Turbo fp8"),
     # tested 21.11. on PC A (Text to image and Edit, same pictures and speed as ours): unlocks MiniMax again (user 21.11., 4A)
-    Variant("minimax_h3_image_pruned_w4a8.safetensors", "minimax_h3_image_pruned_int8_convrot.safetensors", "MiniMax H3 Image w4a8"),
+    Variant(
+        "minimax_h3_image_pruned_w4a8.safetensors",
+        "minimax_h3_image_pruned_int8_convrot.safetensors",
+        "MiniMax H3 Image w4a8",
+    ),
     # Kandinsky ImageSR 2.0: the file that is not the standard one, INT8 since W4A8 is the standard (15.12.)
-    Variant(kandinsky.OTHER, kandinsky.STANDARD, f"{kandinsky.LABEL} {'W4A8' if kandinsky.OTHER == kandinsky.W4A8 else 'INT8'}"),
+    Variant(
+        kandinsky.OTHER,
+        kandinsky.STANDARD,
+        f"{kandinsky.LABEL} {'W4A8' if kandinsky.OTHER == kandinsky.W4A8 else 'INT8'}",
+    ),
 )
 
 
@@ -89,9 +130,11 @@ def get(name: str) -> Variant | None:
 def unet_names(graph: dict) -> list[str]:
     """The diffusion model files a workflow loads (UNETLoader, Kandinsky's own loader)."""
     nodes = [n for n in graph.values() if isinstance(n, dict)]
-    return [n["inputs"]["unet_name"] for n in nodes if n.get("class_type") == "UNETLoader"
-            and isinstance(n.get("inputs", {}).get("unet_name"), str)] + [
-            name for n in nodes for kind, name in kandinsky.loader_files(n) if kind == "unet"]
+    return [
+        n["inputs"]["unet_name"]
+        for n in nodes
+        if n.get("class_type") == "UNETLoader" and isinstance(n.get("inputs", {}).get("unet_name"), str)
+    ] + [name for n in nodes for kind, name in kandinsky.loader_files(n) if kind == "unet"]
 
 
 def in_use(graph: dict, found) -> Variant | None:
@@ -135,11 +178,29 @@ def use_manual_sigmas(graph: dict, nid: str, sigmas: str, sampler: str = "euler"
     except (TypeError, ValueError):
         return False
     sel, sig = f"{nid}_pcv_sel", f"{nid}_pcv_sig"
-    graph[sel] = {"class_type": "KSamplerSelect", "inputs": {"sampler_name": ks.get("sampler_name") or sampler},
-                  "_meta": {"title": "Variant sampler"}}
-    graph[sig] = {"class_type": "ManualSigmas", "inputs": {"sigmas": sigmas}, "_meta": {"title": "Variant sigma schedule"}}
-    graph[nid] = {"class_type": "SamplerCustom", "_meta": json.loads(json.dumps(node.get("_meta", {}))), "inputs": {
-        "model": ks["model"], "add_noise": True, "noise_seed": ks.get("seed", 0), "cfg": ks.get("cfg", 1.0),
-        "positive": ks["positive"], "negative": ks["negative"], "sampler": [sel, 0], "sigmas": [sig, 0],
-        "latent_image": ks["latent_image"]}}
+    graph[sel] = {
+        "class_type": "KSamplerSelect",
+        "inputs": {"sampler_name": ks.get("sampler_name") or sampler},
+        "_meta": {"title": "Variant sampler"},
+    }
+    graph[sig] = {
+        "class_type": "ManualSigmas",
+        "inputs": {"sigmas": sigmas},
+        "_meta": {"title": "Variant sigma schedule"},
+    }
+    graph[nid] = {
+        "class_type": "SamplerCustom",
+        "_meta": json.loads(json.dumps(node.get("_meta", {}))),
+        "inputs": {
+            "model": ks["model"],
+            "add_noise": True,
+            "noise_seed": ks.get("seed", 0),
+            "cfg": ks.get("cfg", 1.0),
+            "positive": ks["positive"],
+            "negative": ks["negative"],
+            "sampler": [sel, 0],
+            "sigmas": [sig, 0],
+            "latent_image": ks["latent_image"],
+        },
+    }
     return True

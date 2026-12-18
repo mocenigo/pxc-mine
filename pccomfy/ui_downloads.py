@@ -4,6 +4,7 @@ The file goes into the sub-folder of its kind in ComfyUI's ``models`` folder (``
 cannot), after an OK that names file, size and target. Every file loads in its own thread, all at the same time (``downloads.py``);
 progress, end and errors come back as "download" events. Files that need a login (gated) or come from another site open their page in the browser.
 """
+
 from __future__ import annotations
 
 import os
@@ -13,11 +14,15 @@ import urllib.parse
 import webbrowser
 from pathlib import Path
 
-from . import comfyaddr, comfydir, downloads, inventory, manifest
+from . import comfyaddr, comfydir, downloads, fluxvae, inventory, kandinsky, manifest
 from .gui_common import *  # noqa: F401,F403
 
 COMFY_NOT_RUNNING = "ComfyUI is not running: start it, then click again."
-DIRECT_HOSTS = ("huggingface.co", "githubusercontent.com")      # the plugin loads from these itself (Civitai: its page opens)
+OTHER_VAE = "{} is not the original FLUX.1 VAE. Choose another file or load the VAE with its disk symbol."
+DIRECT_HOSTS = (
+    "huggingface.co",
+    "githubusercontent.com",
+)  # the plugin loads from these itself (Civitai: its page opens)
 
 
 def browser_only(f) -> bool:
@@ -41,20 +46,28 @@ class DownloadMixin:
     # ---------- state ----------
 
     def _dl_init(self):
-        self._dl: dict[str, dict] = {}              # file name -> {"file", "target", "done", "total", "phase", "cancel"} (running)
-        self._dl_restart: set[str] = set()          # loaded, but ComfyUI does not list it yet
-        self._dl_widgets: dict[str, dict] = {}      # file name -> the progress widgets of its row
-        self._comfy_root: Path | None = None        # found for this session (Path("") = looked up, none found); None = not known yet
-        self._comfy_root_seq = 0                    # the lookup runs in a thread; an answer of an older address is dropped
+        self._dl: dict[str, dict] = {}  # file name -> {"file", "target", "done", "total", "phase", "cancel"} (running)
+        self._dl_restart: set[str] = set()  # loaded, but ComfyUI does not list it yet
+        self._dl_widgets: dict[str, dict] = {}  # file name -> the progress widgets of its row
+        self._comfy_root: Path | None = (
+            None  # found for this session (Path("") = looked up, none found); None = not known yet
+        )
+        self._comfy_root_seq = 0  # the lookup runs in a thread; an answer of an older address is dropped
         self._comfy_root_busy = False
-        self._fill_ctx: dict | None = None          # while the settings rows are made: models folder, disk files, candidates, once each
+        self._fill_ctx: dict | None = (
+            None  # while the settings rows are made: models folder, disk files, candidates, once each
+        )
 
     def _dl_info(self, name: str) -> dict | None:
         """For a row: None, or {"state": loading / verifying, "done", "total"}."""
         st = self._dl.get(name)
         if st is None:
             return None
-        return {"state": "verifying" if st["phase"] == "verifying" else "loading", "done": st["done"], "total": st["total"]}
+        return {
+            "state": "verifying" if st["phase"] == "verifying" else "loading",
+            "done": st["done"],
+            "total": st["total"],
+        }
 
     # ---------- where the files go ----------
 
@@ -75,13 +88,18 @@ class DownloadMixin:
             return False
         if not comfyaddr.is_local(self.comfy.url):
             return False
-        saved = cfgmod.get_setting("comfy_models_dir")      # noqa: F405
+        saved = cfgmod.get_setting("comfy_models_dir")  # noqa: F405
         return not (saved and Path(saved).is_dir())
 
     def _comfy_root_start(self):
         """Looks up ComfyUI's folder in a thread (PowerShell on Windows takes seconds, never on the Tk thread); the answer comes back as
         a "comfyroot" event. Does nothing when it is known, already running or not needed."""
-        if not hasattr(self, "_comfy_root_busy") or self._comfy_root is not None or self._comfy_root_busy or not self._root_lookup_needed():
+        if (
+            not hasattr(self, "_comfy_root_busy")
+            or self._comfy_root is not None
+            or self._comfy_root_busy
+            or not self._root_lookup_needed()
+        ):
             return
         self._comfy_root_seq += 1
         seq, url = self._comfy_root_seq, self.comfy.url
@@ -93,12 +111,13 @@ class DownloadMixin:
             except Exception:
                 root = Path("")
             self.events.put(("comfyroot", (seq, url, root)))
+
         threading.Thread(target=work, daemon=True).start()
 
     def _comfy_root_reset(self):
         """The address of ComfyUI changed: forget the folder and look it up again in the background."""
         self._comfy_root = None
-        self._comfy_root_seq += 1          # an answer for the old address is dropped
+        self._comfy_root_seq += 1  # an answer for the old address is dropped
         self._comfy_root_busy = False
         self._comfy_root_start()
 
@@ -109,25 +128,33 @@ class DownloadMixin:
         self._comfy_root_busy = False
         self._comfy_root = root
         if getattr(self, "_settings_win", None) is not None:
-            self._settings_fill()          # draws only when the rows changed
+            self._settings_fill()  # draws only when the rows changed
+            if hasattr(self, "_extra_yaml_show"):
+                self._extra_yaml_show()  # the yaml of the process's start switch is known now
 
     def _models_dir_now(self, ask: bool) -> Path | None:
         env = os.environ.get("PCCOMFY_MODELS_DIR")
-        if not env and os.environ.get("PCCOMFY_SIMULATE_NO_MODELS"):      # the "ComfyUI without models" test start: a sandbox folder
-            env = str(cfgmod.CONFIG_DIR / "test-downloads")                # noqa: F405
+        if not env and os.environ.get(
+            "PCCOMFY_SIMULATE_NO_MODELS"
+        ):  # the "ComfyUI without models" test start: a sandbox folder
+            env = str(cfgmod.CONFIG_DIR / "test-downloads")  # noqa: F405
         if env:
             p = Path(env)
             p.mkdir(parents=True, exist_ok=True)
             return p
-        remote = not comfyaddr.is_local(self.comfy.url)      # ComfyUI on another computer: its folder is the one you choose for it
-        saved = cfgmod.get_setting("comfy_models_dir_remote" if remote else "comfy_models_dir")      # noqa: F405
+        remote = not comfyaddr.is_local(
+            self.comfy.url
+        )  # ComfyUI on another computer: its folder is the one you choose for it
+        saved = cfgmod.get_setting("comfy_models_dir_remote" if remote else "comfy_models_dir")  # noqa: F405
         if saved and Path(saved).is_dir():
             return Path(saved)
         if remote:
             return self._ask_models_dir(ask, True)
         none_found = self._comfy_root is not None and str(self._comfy_root) in ("", ".")
         if self._comfy_root is None or (ask and none_found):
-            if not ask:                    # a window being drawn must not wait for PowerShell: same as "no folder known" until the thread answers
+            if (
+                not ask
+            ):  # a window being drawn must not wait for PowerShell: same as "no folder known" until the thread answers
                 self._comfy_root_start()
                 return None
             # a click that needs the folder now; an earlier "none found" is looked up again (user 17.11.: it stayed for the session)
@@ -135,7 +162,9 @@ class DownloadMixin:
         found = comfydir.models_dir_of(self._comfy_root) if str(self._comfy_root) not in ("", ".") else None
         if found is not None:
             return found
-        if ask and getattr(self, "_comfy_up", None) is False:      # not running: a short note, no folder window (user 17.11.)
+        if (
+            ask and getattr(self, "_comfy_up", None) is False
+        ):  # not running: a short note, no folder window (user 17.11.)
             self._status(COMFY_NOT_RUNNING, error=True)
             return None
         return self._ask_models_dir(ask, False)
@@ -144,14 +173,38 @@ class DownloadMixin:
         if not ask:
             return None
         from tkinter import filedialog
-        chosen = filedialog.askdirectory(parent=self._settings_win or self.root, title="Where is your ComfyUI? Choose its folder "
-                                         "(the one with main.py and models)")
+
+        chosen = filedialog.askdirectory(
+            parent=self._settings_win or self.root,
+            title="Where is your ComfyUI? Choose its folder (the one with main.py and models)",
+        )
         p = comfydir.models_dir_of(chosen) if chosen else None
         if chosen and p is None:
             self._status("There is no models folder in that folder.", error=True)
         if p is not None:
-            cfgmod.set_setting("comfy_models_dir_remote" if remote else "comfy_models_dir", str(p))      # noqa: F405
+            cfgmod.set_setting("comfy_models_dir_remote" if remote else "comfy_models_dir", str(p))  # noqa: F405
         return p
+
+    # ---------- Kandinsky's VAE out of a FLUX.1 VAE that is there already ----------
+
+    def _flux_vaes(self) -> list[str]:
+        """The FLUX.1 VAEs ComfyUI lists, by their names there, the usual ae.safetensors first."""
+        if self.inv is None:
+            return []
+        f = next(f for f in manifest.FILES.values() if f.kind == "vae")  # any: it names the folder to look in
+        found = [n for n in self.inv.lists["vae"] if (p := self._disk_file(f, n)) and fluxvae.looks_right(p)]
+        return sorted(found, key=lambda n: (Path(n.replace("\\", "/")).name.lower() != "ae.safetensors", n.lower()))
+
+    def _take_flux_vae(self, name: str):
+        """A FLUX.1 VAE was chosen for Kandinsky: a converted copy goes into Kandinsky's folder, the file stays."""
+        f, base = manifest.FILES[kandinsky.VAE], self.models_dir()
+        if base is None or f.name in self._dl:
+            return
+        target = downloads.target_for(base, f)
+        if target.exists():
+            self._status(f"Kandinsky's VAE is already in {target.parent}.")
+            return
+        self._dl_add([(f, target)], source=name)
 
     # ---------- the buttons ----------
 
@@ -174,7 +227,9 @@ class DownloadMixin:
         for n in stopped:
             self.download_cancel(n)
         if stopped:
-            self._status(f"Stopping {len(stopped)} download{'s' if len(stopped) != 1 else ''}. Loading again goes on where it stopped.")
+            self._status(
+                f"Stopping {len(stopped)} download{'s' if len(stopped) != 1 else ''}. Loading again goes on where it stopped."
+            )
 
     def download_file(self, name: str):
         """The disk symbol of a file."""
@@ -196,11 +251,16 @@ class DownloadMixin:
         if target.exists():
             self._status(f"{name} is already in {target.parent}. Restart ComfyUI if it does not list it.")
             return
-        if not messagebox.askokcancel("Download", f"Download {name}?\n\nSize: {f.size_text or 'unknown'}\nTo: {target}\n\n"        # noqa: F405
-                                      "If it is interrupted, starting it again goes on where it stopped.",
-                                      parent=self._settings_win or self.root):
-            return
-        self._dl_add([(f, target)])
+        have = self._flux_vaes() if name == kandinsky.VAE else []
+        if have:
+            self._take_flux_vae(have[0])
+        elif messagebox.askokcancel(
+            "Download",
+            f"Download {name}?\n\nSize: {f.size_text or 'unknown'}\nTo: {target}\n\n"  # noqa: F405
+            "If it is interrupted, starting it again goes on where it stopped.",
+            parent=self._settings_win or self.root,
+        ):
+            self._dl_add([(f, target)])
 
     def download_missing(self, key, required_only: bool = False, only: tuple = ()):
         """The disk symbol in a model's head: every file of it that is missing (all of them load at the same time). Files that
@@ -214,7 +274,14 @@ class DownloadMixin:
             for f, found, lv in row["files"]:
                 if only and f.name not in only:
                     continue
-                if found is None and f.url and f.name not in self._dl and f not in todo and (lv == "required" or not required_only) and not self._dl_done(f):
+                if (
+                    found is None
+                    and f.url
+                    and f.name not in self._dl
+                    and f not in todo
+                    and (lv == "required" or not required_only)
+                    and not self._dl_done(f)
+                ):
                     todo.append(f)
         own = [f for f in todo if not browser_only(f)]
         site = [f for f in todo if browser_only(f)]
@@ -234,24 +301,51 @@ class DownloadMixin:
                 if not t.exists():
                     pairs.append((f, t))
         parts = []
+        have = self._flux_vaes() if any(f.name == kandinsky.VAE for f, _t in pairs) else []
+        ready = [(f, t) for f, t in pairs if have and f.name == kandinsky.VAE]
+        pairs = [x for x in pairs if x not in ready]
+        if ready:
+            parts.append(f"Kandinsky's VAE is made from your {have[0]}, no download needed.")
         if pairs:
             names = "\n".join(f"  {f.name}  {f.size_text}" for f, _t in pairs)
-            parts.append(f"Download {len(pairs)} file(s), {size_text(sum(f.size for f, _t in pairs))} in all?\n\n{names}\n\nTo: {base}")
+            parts.append(
+                f"Download {len(pairs)} file(s), {size_text(sum(f.size for f, _t in pairs))} in all?\n\n{names}\n\nTo: {base}"
+            )
         if site:
-            parts.append("These need a website and open in your browser:\n" + "\n".join(f"  {f.name}  ({f.target})" for f in site))
+            parts.append(
+                "These need a website and open in your browser:\n"
+                + "\n".join(f"  {f.name}  ({f.target})" for f in site)
+            )
         if not parts:
             self._status("The files are already in the folder. Restart ComfyUI if it does not list them.")
             return
-        if not messagebox.askokcancel("Download", "\n\n".join(parts), parent=self._settings_win or self.root):         # noqa: F405
+        # the button said "Use <file>" when only Kandinsky's VAE is made: no question, as "Use" under the file (G123)
+        only_made = bool(ready) and not pairs and not site
+        if not only_made and not messagebox.askokcancel(  # noqa: F405
+            "Download", "\n\n".join(parts), parent=self._settings_win or self.root
+        ):
             return
         for f in site:
             webbrowser.open(f.url)
+        if ready:
+            self._dl_add(ready, source=have[0])
         if pairs:
             self._dl_add(pairs)
 
-    def _dl_add(self, pairs):
+    def _dl_add(self, pairs, source: str = ""):
+        """`source`: the FLUX.1 VAE of yours the file is made from, as ComfyUI lists it."""
+        vae = next(f for f in manifest.FILES.values() if f.kind == "vae")
+        path = self._disk_file(vae, source) if source else None
         for f, target in pairs:
-            self._dl[f.name] = {"file": f, "target": target, "done": 0, "total": f.size, "phase": "downloading", "cancel": threading.Event()}
+            self._dl[f.name] = {
+                "file": f,
+                "target": target,
+                "done": 0,
+                "total": f.size,
+                "phase": "downloading",
+                "cancel": threading.Event(),
+                "source": path,
+            }
             threading.Thread(target=self._dl_work, args=(f.name,), daemon=True).start()
         self._settings_fill()
 
@@ -272,14 +366,22 @@ class DownloadMixin:
             if now - last[0] >= 0.15 or done >= total:
                 last[0] = now
                 put(("download", ("progress", name, done, total, phase)))
+
         try:
-            downloads.download(f.url, st["target"], size=f.size, sha256=f.sha256, progress=progress, cancel=st["cancel"].is_set)
+            if st["source"] is not None:
+                if not fluxvae.convert(st["source"], st["target"], f.sha256, progress, st["cancel"].is_set):
+                    raise downloads.DownloadError(OTHER_VAE.format(st["source"].name))
+                put(("download", ("end", name, "ok", f"Kandinsky uses your {st['source'].name} now.")))
+                return
+            downloads.download(
+                f.url, st["target"], size=f.size, sha256=f.sha256, progress=progress, cancel=st["cancel"].is_set
+            )
             put(("download", ("end", name, "ok", "")))
         except downloads.Cancelled:
             put(("download", ("end", name, "cancelled", "")))
         except downloads.DownloadError as e:
             put(("download", ("end", name, "error", str(e))))
-        except Exception as e:      # noqa: BLE001  (a worker must not die silently)
+        except Exception as e:  # noqa: BLE001  (a worker must not die silently)
             put(("download", ("end", name, "error", f"Unexpected: {e}")))
 
     def _download_event(self, data):
@@ -294,8 +396,9 @@ class DownloadMixin:
         _k, _n, result, text = data
         self._dl.pop(name, None)
         if result == "ok":
-            self._dl_restart.add(name)
-            self._status(f"Loaded {name}. If ComfyUI does not list it, restart ComfyUI.")
+            if not text:
+                self._dl_restart.add(name)
+            self._status(text or f"Loaded {name}. If ComfyUI does not list it, restart ComfyUI.")
             self.comfy.invalidate()
             self._detect_async()
         elif result == "cancelled":
@@ -315,15 +418,19 @@ class DownloadMixin:
                 w["bar"].configure(maximum=max(total, 1), value=info["done"])
                 pct = f"{round(100 * info['done'] / total)} %" if total else size_text(info["done"])
                 w["label"].configure(text="checking" if info["state"] == "verifying" else pct)
-            except (tk.TclError, KeyError):      # noqa: F405
+            except (tk.TclError, KeyError):  # noqa: F405
                 pass
 
     # ---------- "Check files" (user 17.11.): the files on the disk against the checksums of models.json ----------
 
-    CHECK_TIP = ("Reads every model file of PxC that is in ComfyUI's models folder and compares it with the checksum in "
-                 "models.json (in the background; large files take a while). Nothing is changed or deleted.")
-    CHECK_DAMAGED_HINT = ("A damaged file is not deleted by PxC. Delete it yourself in the folder shown, then load it "
-                          "again with its disk symbol (or download it by hand).")
+    CHECK_TIP = (
+        "Reads every model file of PxC that is in ComfyUI's models folder and compares it with the checksum in "
+        "models.json (in the background; large files take a while). Nothing is changed or deleted."
+    )
+    CHECK_DAMAGED_HINT = (
+        "A damaged file is not deleted by PxC. Delete it yourself in the folder shown, then load it "
+        "again with its disk symbol (or download it by hand)."
+    )
 
     def _check_label(self) -> str:
         """The entry of the menu "⋯" (user 19.11., choice K2; before a button): it stops a check that runs."""
@@ -332,18 +439,27 @@ class DownloadMixin:
     def _check_row(self, parent):
         """What "Check files" (an entry of the menu "⋯") shows on the tab Model Links: a progress bar with a short line (only
         while there is something to say) and, after a check, the result per file."""
-        box = ttk.Frame(parent)      # noqa: F405
+        box = ttk.Frame(parent)  # noqa: F405
         box.pack(fill="x", side="top", padx=12)
-        head = self.f_check_head = ttk.Frame(box)      # noqa: F405
+        head = self.f_check_head = ttk.Frame(box)  # noqa: F405
         running = getattr(self, "_check", None) is not None
-        self.pb_check = ttk.Progressbar(head, length=self._px(120), maximum=1, value=0)      # noqa: F405
-        self.l_check = ttk.Label(head, text=getattr(self, "_check_line", ""), style="SetText.TLabel")      # noqa: F405
+        self.pb_check = ttk.Progressbar(head, length=self._px(120), maximum=1, value=0)  # noqa: F405
+        self.l_check = ttk.Label(head, text=getattr(self, "_check_line", ""), style="SetText.TLabel")  # noqa: F405
         self.l_check.pack(side="left", padx=(8, 0))
         if running:
             self.pb_check.pack(side="left", padx=(0, 0), before=self.l_check)
         self._check_head()
-        self.t_check = tk.Text(box, height=1, wrap="word", relief="flat", borderwidth=0, highlightthickness=0,      # noqa: F405
-                               bg=BG, fg=FG, font=font(9))      # noqa: F405
+        self.t_check = tk.Text(
+            box,
+            height=1,
+            wrap="word",
+            relief="flat",
+            borderwidth=0,
+            highlightthickness=0,  # noqa: F405
+            bg=BG,
+            fg=FG,
+            font=font(9),
+        )  # noqa: F405
         self._check_show(getattr(self, "_check_result", None))
 
     def _check_entries(self, base) -> list[dict]:
@@ -353,10 +469,16 @@ class DownloadMixin:
         for f in manifest.FILES.values():
             found = self.inv.found(f.name) if self.inv is not None else None
             e = {"name": f.name, "sha256": f.sha256, "size": f.size, "path": None, "where": file_path_of(f)}
-            same = found is None or inventory.norm(found).rpartition("/")[2] == inventory.norm(f.name).rpartition("/")[2]
+            same = (
+                found is None or inventory.norm(found).rpartition("/")[2] == inventory.norm(f.name).rpartition("/")[2]
+            )
             if not same:
-                e.update(sha256="", path=self._disk_file(f, found), where=f"/{f.folder}/" + found.replace("\\", "/"),
-                         note=f"your own file {found} (linked or another name): no checksum known, not checked")
+                e.update(
+                    sha256="",
+                    path=self._disk_file(f, found),
+                    where=f"/{f.folder}/" + found.replace("\\", "/"),
+                    note=f"your own file {found} (linked or another name): no checksum known, not checked",
+                )
             else:
                 e["path"] = (self._disk_file(f, found) if found else None) or self._disk_file(f, f.name)
             if e["path"] is not None:
@@ -384,15 +506,18 @@ class DownloadMixin:
 
         def progress(done, total, name):
             now = time.monotonic()
-            if now - last[0] >= 0.15 or done >= total:     # a 45 GB file sends about 45000 steps: a few per second are enough
+            if (
+                now - last[0] >= 0.15 or done >= total
+            ):  # a 45 GB file sends about 45000 steps: a few per second are enough
                 last[0] = now
                 put(("filecheck", ("progress", done, total, name)))
+
         try:
             res = downloads.check_files(entries, progress, cancel.is_set)
             put(("filecheck", ("end", res, "")))
         except downloads.Cancelled:
             put(("filecheck", ("end", None, "cancelled")))
-        except Exception as e:      # noqa: BLE001  (a worker must not die silently)
+        except Exception as e:  # noqa: BLE001  (a worker must not die silently)
             put(("filecheck", ("end", None, f"Unexpected: {e}")))
 
     def _check_event(self, data):
@@ -461,7 +586,7 @@ class DownloadMixin:
             self._check_head()
             if not running:
                 self._check_show(getattr(self, "_check_result", None))
-        except (AttributeError, tk.TclError):      # noqa: F405  (the settings window is closed: the status line says the end)
+        except (AttributeError, tk.TclError):  # noqa: F405  (the settings window is closed: the status line says the end)
             pass
 
     def _check_head(self):
@@ -472,11 +597,11 @@ class DownloadMixin:
         try:
             if getattr(self, "_check", None) is not None or getattr(self, "_check_line", ""):
                 if head.winfo_manager() != "pack":
-                    others = head.master.pack_slaves()          # the result text: the line stays above it
+                    others = head.master.pack_slaves()  # the result text: the line stays above it
                     head.pack(fill="x", pady=(8, 0), **({"before": others[0]} if others else {}))
             else:
                 head.pack_forget()
-        except tk.TclError:      # noqa: F405
+        except tk.TclError:  # noqa: F405
             pass
 
     def _check_show(self, res):
@@ -494,7 +619,7 @@ class DownloadMixin:
             t.insert("1.0", text)
             t.configure(state="disabled", height=min(12, text.count("\n") + 1))
             t.pack(fill="x", pady=(6, 0))
-        except tk.TclError:      # noqa: F405
+        except tk.TclError:  # noqa: F405
             pass
 
 

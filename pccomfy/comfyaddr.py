@@ -4,6 +4,7 @@
 allowed (ComfyUI has no https of its own; a VM or another PC in the home network reaches it that way) but a server that is not
 this computer gets a warning. Addresses with a user name, a password or a path are refused.
 """
+
 from __future__ import annotations
 
 import http.client
@@ -15,11 +16,15 @@ from .comfy import real_comfy_blocked
 DEFAULT_URL = "http://127.0.0.1:8188"
 LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
 UNENCRYPTED = "unencrypted connection: pictures and prompts cross the network as plain data"
-REMOTE_NOTE = ("Model downloads and file detection need ComfyUI on this computer. With another computer the download buttons "
-               "ask for the models folder (for example a shared one).")
+REMOTE_NOTE = (
+    "Model downloads and file detection need ComfyUI on this computer. With another computer the download buttons "
+    "ask for the models folder (for example a shared one)."
+)
 
 
-CONNECT_LOCAL_S = 0.6     # how long a connection to this computer may take to be made (it is made at once when something listens)
+CONNECT_LOCAL_S = (
+    0.6  # how long a connection to this computer may take to be made (it is made at once when something listens)
+)
 
 
 def is_local(url: str) -> bool:
@@ -65,20 +70,31 @@ def probe_ex(url: str, timeout: float = 3.0, path: str = "/system_stats") -> tup
     cls = http.client.HTTPSConnection if parts.scheme == "https" else http.client.HTTPConnection
     if real_comfy_blocked(parts.hostname or "", parts.port or (443 if parts.scheme == "https" else 80)):
         return False, "Blocked in tests (port 8188)", False
-    conn = cls(parts.hostname, parts.port or (443 if parts.scheme == "https" else 80),
-               timeout=min(timeout, CONNECT_LOCAL_S) if is_local(url) else timeout)
+    conn = cls(
+        parts.hostname,
+        parts.port or (443 if parts.scheme == "https" else 80),
+        timeout=min(timeout, CONNECT_LOCAL_S) if is_local(url) else timeout,
+    )
     try:
         try:
             conn.connect()
         except OSError as e:
-            return False, "Not reachable" + (f" ({getattr(e, 'strerror', None) or type(e).__name__})" if str(e) else ""), True
+            return (
+                False,
+                "Not reachable" + (f" ({getattr(e, 'strerror', None) or type(e).__name__})" if str(e) else ""),
+                True,
+            )
         if conn.sock is not None:
-            conn.sock.settimeout(timeout)          # the answer may take its time (a model loading)
+            conn.sock.settimeout(timeout)  # the answer may take its time (a model loading)
         conn.request("GET", path)
         r = conn.getresponse()
         body = r.read(200000)
     except (OSError, http.client.HTTPException) as e:
-        return False, "Not reachable" + (f" ({getattr(e, 'strerror', None) or type(e).__name__})" if str(e) else ""), False
+        return (
+            False,
+            "Not reachable" + (f" ({getattr(e, 'strerror', None) or type(e).__name__})" if str(e) else ""),
+            False,
+        )
     finally:
         conn.close()
     if path == "/queue":
@@ -111,4 +127,5 @@ def listen_key(url: str) -> frozenset | None:
     except ValueError:
         return None
     from . import portowner
+
     return portowner.listen_key(port)

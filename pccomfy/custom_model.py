@@ -20,6 +20,7 @@ carry the prefix too). ``bundled`` says whether the file brings its text encoder
 CheckpointLoaderSimple) or is the diffusion part alone (UNETLoader plus separate files). Anything else is "" (not recognised:
 the window shows it with a warning sign, user 4.12.). No Tk here.
 """
+
 from __future__ import annotations
 
 import os
@@ -29,18 +30,28 @@ from pathlib import Path
 from . import sthead
 
 SD15, SDXL, SD3, FLUX1, CHROMA, ANIMA = "sd15", "sdxl", "sd3", "flux1", "chroma", "anima"
-FAMILIES = {SD15: "SD 1.5", SDXL: "SDXL", SD3: "SD 3.5", FLUX1: "Flux 1", CHROMA: "Chroma", ANIMA: "Anima"}   # key -> label
-FOLDERS = ("checkpoints", "diffusion_models")       # where the files lie (ComfyUI's old name "unet" counts as diffusion_models)
-PREFIX = "model.diffusion_model."                   # the diffusion weights inside a checkpoint
-VPRED_KEY = "v_pred"                                # ComfyUI's mark of a v-prediction checkpoint (an empty tensor)
+FAMILIES = {
+    SD15: "SD 1.5",
+    SDXL: "SDXL",
+    SD3: "SD 3.5",
+    FLUX1: "Flux 1",
+    CHROMA: "Chroma",
+    ANIMA: "Anima",
+}  # key -> label
+FOLDERS = (
+    "checkpoints",
+    "diffusion_models",
+)  # where the files lie (ComfyUI's old name "unet" counts as diffusion_models)
+PREFIX = "model.diffusion_model."  # the diffusion weights inside a checkpoint
+VPRED_KEY = "v_pred"  # ComfyUI's mark of a v-prediction checkpoint (an empty tensor)
 
 
 @dataclass(frozen=True)
 class Info:
-    family: str = ""          # a key of FAMILIES, "" = not recognised
-    encoders: bool = False    # the text encoder(s) are in the file
-    vae: bool = False         # the VAE is in the file
-    vpred: bool = False       # the v_pred mark (a v-prediction SDXL or SD 1.5 file)
+    family: str = ""  # a key of FAMILIES, "" = not recognised
+    encoders: bool = False  # the text encoder(s) are in the file
+    vae: bool = False  # the VAE is in the file
+    vpred: bool = False  # the v_pred mark (a v-prediction SDXL or SD 1.5 file)
 
     @property
     def label(self) -> str:
@@ -70,20 +81,20 @@ def family_of_header(head: dict | None) -> Info:
         return NONE
     keys = set(map(str, head))
     pre = PREFIX if any(k.startswith(PREFIX) for k in keys) else ""
-    dm = {k[len(pre):] for k in keys if k.startswith(pre)} if pre else keys
+    dm = {k[len(pre) :] for k in keys if k.startswith(pre)} if pre else keys
     vpred = VPRED_KEY in keys
     encoders = any(k.startswith(("cond_stage_model.", "conditioner.", "text_encoders.")) for k in keys)
     vae = any(k.startswith(("first_stage_model.", "vae.")) for k in keys)
     bundled = (encoders, vae)
 
-    if any(k.startswith("conditioner.embedders.1.") for k in keys):           # SDXL's second text encoder
+    if any(k.startswith("conditioner.embedders.1.") for k in keys):  # SDXL's second text encoder
         return Info(SDXL, *bundled, vpred)
-    if "joint_blocks.0.context_block.attn.qkv.weight" in dm:                  # SD 3 / 3.5 (MMDiT)
+    if "joint_blocks.0.context_block.attn.qkv.weight" in dm:  # SD 3 / 3.5 (MMDiT)
         return Info(SD3, *bundled, vpred)
     if _has_any(dm, "double_blocks.0.img_attn.norm.key_norm.weight", "double_blocks.0.img_attn.norm.key_norm.scale"):
-        if "double_stream_modulation_img.lin.weight" in dm:                   # Flux 2: one of PxC's own models
+        if "double_stream_modulation_img.lin.weight" in dm:  # Flux 2: one of PxC's own models
             return NONE
-        if any(k.startswith("nerf_blocks.") for k in dm):                     # Chroma Radiance (pixel space)
+        if any(k.startswith("nerf_blocks.") for k in dm):  # Chroma Radiance (pixel space)
             return NONE
         if any(k.startswith(("distilled_guidance_layer.",)) for k in dm):
             return Info(CHROMA, *bundled, vpred)
@@ -92,9 +103,11 @@ def family_of_header(head: dict | None) -> Info:
         return NONE
     if "blocks.0.mlp.layer1.weight" in dm and "llm_adapter.blocks.0.cross_attn.q_proj.weight" in dm:
         return Info(ANIMA, *bundled, vpred)
-    if any(k.startswith("input_blocks.") for k in dm):                        # a UNet: SD 1.5, SDXL or SD 2.x
-        width = next((s[-1] for k in sorted(dm) if k.endswith("attn2.to_k.weight") and len(s := _shape(head, pre + k)) == 2),
-                     None)
+    if any(k.startswith("input_blocks.") for k in dm):  # a UNet: SD 1.5, SDXL or SD 2.x
+        width = next(
+            (s[-1] for k in sorted(dm) if k.endswith("attn2.to_k.weight") and len(s := _shape(head, pre + k)) == 2),
+            None,
+        )
         if "label_emb.0.0.weight" in dm and width == 2048:
             return Info(SDXL, *bundled, vpred)
         if "label_emb.0.0.weight" not in dm and width == 768:
@@ -102,7 +115,7 @@ def family_of_header(head: dict | None) -> Info:
     return NONE
 
 
-_CACHE: dict[str, tuple[int, int, Info]] = {}     # path -> (mtime_ns, size, Info): read once until the file changes
+_CACHE: dict[str, tuple[int, int, Info]] = {}  # path -> (mtime_ns, size, Info): read once until the file changes
 
 
 def info_of_file(path: str | Path) -> Info:
@@ -125,6 +138,7 @@ def folder_dirs(models_dir: str | Path, folder: str) -> list[Path]:
     """The folders ComfyUI reads ``folder`` from: the one in its models folder and the extra ones of extra_model_paths.yaml
     (``diffusion_models`` also under its old name ``unet``)."""
     from . import comfydir
+
     base = Path(models_dir)
     own = [base / folder] + ([base / "unet"] if folder == "diffusion_models" else [])
     return list(dict.fromkeys(own + comfydir.extra_model_dirs(base, folder)))
@@ -153,8 +167,12 @@ def detect(lists: dict, models_dir: str | Path | None, skip=()) -> list[tuple[st
     skip = {str(s).replace("\\", "/").rsplit("/", 1)[-1].lower() for s in skip or ()}
     out: list[tuple[str, str, Info]] = []
     for folder in FOLDERS:
-        names = [str(n) for n in (lists.get(folder) or ()) if str(n).lower().endswith(".safetensors")
-                 and str(n).replace("\\", "/").rsplit("/", 1)[-1].lower() not in skip]
+        names = [
+            str(n)
+            for n in (lists.get(folder) or ())
+            if str(n).lower().endswith(".safetensors")
+            and str(n).replace("\\", "/").rsplit("/", 1)[-1].lower() not in skip
+        ]
         if models_dir is None:
             out += [(folder, n, NONE) for n in names] if folder == "checkpoints" else []
             continue
@@ -175,8 +193,14 @@ def detect(lists: dict, models_dir: str | Path | None, skip=()) -> list[tuple[st
 # file in the checkpoints folder loads with CheckpointLoaderSimple, and what it brings itself (text encoders, VAE) replaces the
 # separate loader; what it does not bring comes from the files PxC finds in ComfyUI's folders (user 4.12., choice A: "PxC
 # sucht sie"; no download, a missing one is named).
-WORKFLOWS = {SD15: "custom-sd15-t2i.json", SDXL: "sdxl-t2i.json", SD3: "custom-sd3-t2i.json", FLUX1: "custom-flux1-t2i.json",
-             CHROMA: "custom-chroma-t2i.json", ANIMA: "anima-t2i.json"}
+WORKFLOWS = {
+    SD15: "custom-sd15-t2i.json",
+    SDXL: "sdxl-t2i.json",
+    SD3: "custom-sd3-t2i.json",
+    FLUX1: "custom-flux1-t2i.json",
+    CHROMA: "custom-chroma-t2i.json",
+    ANIMA: "anima-t2i.json",
+}
 
 # the separate files a family may need, in the order of its text encoder loader's inputs; each with the words a file name is
 # found by (all of them, in its base name, lower case) and the preferred ones first
@@ -187,10 +211,20 @@ FLUX_VAE, SD3_VAE, QWEN_VAE, SD15_VAE = "flux_vae", "sd3_vae", "qwen_image_vae",
 # funktionieren"). SDXL still needs a full checkpoint.
 ENCODERS = {SD15: (CLIP_L,), SD3: (CLIP_L, CLIP_G, T5XXL), FLUX1: (CLIP_L, T5XXL), CHROMA: (T5XXL,), ANIMA: (QWEN06B,)}
 VAES = {SD15: SD15_VAE, SD3: SD3_VAE, FLUX1: FLUX_VAE, CHROMA: FLUX_VAE, ANIMA: QWEN_VAE}
-PART_NAMES = {CLIP_L: "CLIP L text encoder (clip_l)", CLIP_G: "CLIP G text encoder (clip_g)",
-              T5XXL: "T5 XXL text encoder (t5xxl)", QWEN06B: "Qwen 3 0.6B text encoder (qwen_3_06b_base)",
-              FLUX_VAE: "Flux 1 VAE (ae.safetensors)", SD15_VAE: "SD 1.5 VAE (vae-ft-mse-840000)", SD3_VAE: "SD 3 VAE", QWEN_VAE: "Qwen Image VAE (qwen_image_vae)"}
-_PREFER = {T5XXL: ("fp16", "fp8_e4m3fn_scaled", "fp8"), SD15_VAE: ("ft-mse", "ft-ema")}       # a fuller T5 first; any t5xxl file still counts
+PART_NAMES = {
+    CLIP_L: "CLIP L text encoder (clip_l)",
+    CLIP_G: "CLIP G text encoder (clip_g)",
+    T5XXL: "T5 XXL text encoder (t5xxl)",
+    QWEN06B: "Qwen 3 0.6B text encoder (qwen_3_06b_base)",
+    FLUX_VAE: "Flux 1 VAE (ae.safetensors)",
+    SD15_VAE: "SD 1.5 VAE (vae-ft-mse-840000)",
+    SD3_VAE: "SD 3 VAE",
+    QWEN_VAE: "Qwen Image VAE (qwen_image_vae)",
+}
+_PREFER = {
+    T5XXL: ("fp16", "fp8_e4m3fn_scaled", "fp8"),
+    SD15_VAE: ("ft-mse", "ft-ema"),
+}  # a fuller T5 first; any t5xxl file still counts
 
 
 def _base(name: str) -> str:
@@ -199,16 +233,19 @@ def _base(name: str) -> str:
 
 def _matches(part: str, name: str) -> bool:
     b = _base(name)
-    if part == FLUX_VAE:          # Flux 1's VAE is ae.safetensors; a renamed one says flux and vae / ae (not Flux 2's)
-        return b == "ae.safetensors" or ("flux" in b and ("vae" in b or b.startswith("ae")) and "flux2" not in b
-                                         and "flux-2" not in b)
+    if part == FLUX_VAE:  # Flux 1's VAE is ae.safetensors; a renamed one says flux and vae / ae (not Flux 2's)
+        return b == "ae.safetensors" or (
+            "flux" in b and ("vae" in b or b.startswith("ae")) and "flux2" not in b and "flux-2" not in b
+        )
     if part == SD3_VAE:
         return "vae" in b and ("sd3" in b or "sd35" in b or "sd_3" in b)
-    if part == SD15_VAE:          # stabilityai's vae-ft-mse / -ema-840000 or one named for SD 1.5 (not SDXL's, not SD 3's)
+    if part == SD15_VAE:  # stabilityai's vae-ft-mse / -ema-840000 or one named for SD 1.5 (not SDXL's, not SD 3's)
         if "sdxl" in b or "xl_" in b or "sd3" in b or "flux" in b:
             return False
-        return "vae-ft-" in b or ("vae" in b and any(w in b for w in ("sd15", "sd1.5", "sd_1.5", "sd-v1", "v1-5", "sd1_5")))
-    if part == QWEN_VAE:          # Qwen Image's own VAE, not the 2.1 one
+        return "vae-ft-" in b or (
+            "vae" in b and any(w in b for w in ("sd15", "sd1.5", "sd_1.5", "sd-v1", "v1-5", "sd1_5"))
+        )
+    if part == QWEN_VAE:  # Qwen Image's own VAE, not the 2.1 one
         return b.startswith("qwen_image_vae")
     if part == QWEN06B:
         return b.startswith("qwen_3_06b")
@@ -259,7 +296,9 @@ def missing_for(info: Info, clips, vaes) -> list[str]:
 
 
 def _node(graph: dict, role: str) -> str | None:
-    return next((nid for nid, n in graph.items() if isinstance(n, dict) and n.get("_meta", {}).get("pc_custom") == role), None)
+    return next(
+        (nid for nid, n in graph.items() if isinstance(n, dict) and n.get("_meta", {}).get("pc_custom") == role), None
+    )
 
 
 def _relink(graph: dict, old: list, new: list) -> None:
@@ -281,15 +320,23 @@ def fill_loaders(graph: dict, folder: str, name: str, info: Info, parts: dict | 
     for the checkpoints folder, UNETLoader for diffusion_models); a text encoder or VAE the file brings replaces its separate
     loader, the others get the files of ``parts`` ({part: file}, find_parts) in the order of the family's encoders."""
     import json
+
     g = json.loads(json.dumps(graph))
     mid = _node(g, "model")
     if mid is None:
         return g
     if folder == "checkpoints":
-        g[mid] = {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": str(name)}, "_meta": dict(g[mid]["_meta"])}
+        g[mid] = {
+            "class_type": "CheckpointLoaderSimple",
+            "inputs": {"ckpt_name": str(name)},
+            "_meta": dict(g[mid]["_meta"]),
+        }
     else:
-        g[mid] = {"class_type": "UNETLoader", "inputs": {"unet_name": str(name), "weight_dtype": "default"},
-                  "_meta": dict(g[mid]["_meta"])}
+        g[mid] = {
+            "class_type": "UNETLoader",
+            "inputs": {"unet_name": str(name), "weight_dtype": "default"},
+            "_meta": dict(g[mid]["_meta"]),
+        }
     parts = dict(parts or {})
     cid, vid = _node(g, "clip"), _node(g, "vae")
     if cid is not None:
@@ -314,6 +361,7 @@ def set_guidance(graph: dict, value: float) -> dict:
     """The graph with FluxGuidance (the node marked `pc_custom: guidance`, Flux 1) at ``value`` (a copy; no such node:
     unchanged)."""
     import json
+
     g = json.loads(json.dumps(graph))
     nid = _node(g, "guidance")
     if nid is not None and value and float(value) > 0:
@@ -328,12 +376,20 @@ def set_guidance(graph: dict, value: float) -> dict:
 # SDXL's presets are those of pccomfy/sdxl.py (SX8), plus Pony. "Custom" of a family = its standard values; the user's own
 # ones come with "Save settings".
 def _p(sampler, scheduler, steps, cfg, clip_skip=-1, prediction="auto", **extra) -> dict:
-    return {"sampler": sampler, "scheduler": scheduler, "steps": steps, "cfg": float(cfg), "clip_skip": clip_skip,
-            "prediction": prediction, **extra}
+    return {
+        "sampler": sampler,
+        "scheduler": scheduler,
+        "steps": steps,
+        "cfg": float(cfg),
+        "clip_skip": clip_skip,
+        "prediction": prediction,
+        **extra,
+    }
 
 
 def _sdxl_presets() -> dict:
     from . import sdxl
+
     out = {f"{SDXL}:{k}": dict(v) for k, v in sdxl.PRESETS.items() if k != sdxl.CUSTOM}
     out[f"{SDXL}:pony"] = _p("euler_ancestral", "normal", 25, 7, -2)
     out[f"{SDXL}:custom"] = dict(sdxl.PRESETS[sdxl.STANDARD])
@@ -350,22 +406,33 @@ PRESETS = {
     f"{FLUX1}:schnell": _p("euler", "simple", 4, 1, guidance=3.5),
     f"{CHROMA}:standard": _p("euler", "beta", 26, 3.5),
     f"{ANIMA}:turbo": _p("euler", "simple", 10, 1),
-    f"{ANIMA}:standard": _p("euler_ancestral", "simple", 30, 4),     # estimated (no source for the base model's values)
+    f"{ANIMA}:standard": _p("euler_ancestral", "simple", 30, 4),  # estimated (no source for the base model's values)
 }
 STANDARD_OF = {SD15: "standard", SDXL: "standard", SD3: "standard", FLUX1: "dev", CHROMA: "standard", ANIMA: "turbo"}
 for _fam, _std in STANDARD_OF.items():
     PRESETS.setdefault(f"{_fam}:custom", dict(PRESETS[f"{_fam}:{_std}"]))
-_NAMES = {"standard": "Standard", "anime": "Anime", "fast": "Fast (few steps)", "illustration": "Illustration",
-          "illustration_v": "Illustration (v-prediction)", "pony": "Pony", "turbo": "Turbo", "dev": "Dev", "schnell": "Schnell",
-          "custom": "Custom"}
+_NAMES = {
+    "standard": "Standard",
+    "anime": "Anime",
+    "fast": "Fast (few steps)",
+    "illustration": "Illustration",
+    "illustration_v": "Illustration (v-prediction)",
+    "pony": "Pony",
+    "turbo": "Turbo",
+    "dev": "Dev",
+    "schnell": "Schnell",
+    "custom": "Custom",
+}
 
 
 # Not tested with PxC (user 4.12.: "diese werden als experimentell ausgewiesen"; choice "SD 3.5, Flux 1, Chroma, Pony +
 # Anima Standard", shown with a sign of its own): a file of these families, or one run with these presets
 EXPERIMENTAL_FAMILIES = frozenset({SD3, FLUX1, CHROMA})
 EXPERIMENTAL_PRESETS = frozenset({f"{SDXL}:pony", f"{ANIMA}:standard"})
-EXPERIMENTAL_TIP = ("Experimental: PxC has not tested this model type yet. It may work well or give poor pictures; "
-                    "if it does, try another preset.")      # user 5.12.: "B"
+EXPERIMENTAL_TIP = (
+    "Experimental: PxC has not tested this model type yet. It may work well or give poor pictures; "
+    "if it does, try another preset."
+)  # user 5.12.: "B"
 
 
 def is_experimental(family: str, preset: str = "") -> bool:
@@ -395,6 +462,7 @@ def _words(name: str) -> str:
 def _has_word(base: str, words) -> bool:
     """A word of ``words`` in the file name on its own ("hyperreal" is no "hyper"); "xl" / "sdxl" may stick to its end."""
     import re
+
     return re.search(r"(?<![a-z])(?:" + "|".join(words) + r")(?:sdxl|xl)?(?![a-z])", base) is not None
 
 

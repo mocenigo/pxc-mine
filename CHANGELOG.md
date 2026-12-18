@@ -6,6 +6,55 @@ entry here.
 
 ## [Unreleased]
 
+## [1.3.8] - 2026-12-18
+
+Cut out can grow or shrink its area, Kandinsky ImageSR uses the FLUX.1 VAE you already have, PxC finds models in the folders of your own `extra_model_paths.yaml`, and many small fixes.
+
+### Updating from 1.3.7
+- **Installed with git:** press **Update now** in gear ▸ Other settings, then restart PxC.
+- **Installed from the ZIP:** download **Source code (zip)** below, open it, go into its folder `pxc-<version>` and copy
+  everything in it over your PxC folder (replace the files), then restart PxC. Your settings stay; the setup script
+  need not run again.
+- **Portable ZIP** (`pxc-1.3.8-windows-portable.zip`): copy what is in its folder `PxC` over your PxC folder. New
+  installs on Windows can take it too; it starts with its own, fresh settings.
+- **macOS (beta):** download `pxc-1.3.8-macos.zip` below and copy what is in its folder `pxc` over your PxC folder.
+
+### Added
+
+- Extra model folders: PxC also reads the extra_model_paths.yaml your ComfyUI is started with (`--extra-model-paths-config`), and gear ▸ Other settings ▸ "Extra model folders (yaml)" lets you choose one by hand. The line under it shows which files are in use.
+- Cut out: a "Grow" field with arrows at the bottom right makes the blue area wider (plus) or narrower (minus) by whole pixels; Refresh shows it, and Use as selection and Create layer with mask take the changed area. Works in every tab; grey while nothing is selected.
+- Choose a variant (Fill and Remove): click the shown variant again to hide it and see your picture as it was before the run.
+- Draw layout: drag the corner to make the window any size. The canvas keeps the shape of the picture and sits in the middle, with empty space beside or above and below it.
+- Kandinsky ImageSR uses the FLUX.1 VAE you already have (`ae.safetensors`): PxC makes Kandinsky's VAE from it, no second download. It is found by itself; gear ▸ Model Links ▸ Kandinsky ImageSR also lists it.
+
+### Changed
+
+- The Cut out symbol closes the Cut out window when it is open.
+- The icons are drawn as a font: sharp on a Mac with a Retina screen and at every display scaling.
+- Custom LoRAs: the list is in alphabetical order. The folder or file name no longer moves a LoRA to the top.
+- Other settings: while the ComfyUI address is another computer, the "Start ComfyUI" section shows one line instead of the start file: start ComfyUI on that computer.
+- Fill Selection always opens with an empty prompt field. The prompt you typed in another function waits and comes back there.
+- Typing @ in the prompt: the picture in PhotoCraft is now listed as "canvas".
+- Turbo (Qwen) and the size (MiniMax) now stand above the reference images instead of below them.
+- The description under the reference images takes two lines at most. Its tooltip shows all of it, and the copy icon copies it.
+- Describe on a reference image no longer writes into the prompt field. The description stands under the reference images; copy it into the prompt with the copy icon.
+- macOS: a Prompt Template in Fill Selection puts the cursor at the end of the sentence instead of selecting a word.
+- macOS: resizing a layout box shows the system's resize cursors, easy to see on the dark canvas.
+- Queue: the lines between the columns are one light grey line from the heading to the bottom.
+- Draw layout: the order and delete icons sit at the bottom of the box list, and the background row spans canvas and list, so both start on one line.
+- Draw layout: Opacity stays right after Load canvas as background, the box list is narrower, and the tags for the whole picture wrap and grow like the box fields. With no box chosen, the box fields are greyed out.
+- Show feather without a selection says what to do as a hint, no longer as a red error.
+
+### Fixed
+
+- Queue: the column lines below the heading no longer show the resize arrows for a moment.
+- Draw layout: a box description typed with Enter no longer leaves an empty row in the box list.
+- Small windows: the title keeps its distance from the ✕, and the grey buttons have no border line now.
+- Save prompt opens in front of the settings window and stays there.
+- The file list of the chain symbol in Model Links is only as high as its files; one file no longer stands in a tall empty list.
+- Kandinsky ImageSR: when only its VAE is missing and you have ae.safetensors, the blue button says "Use ae.safetensors" instead of "Download missing files · 0 MB".
+- Trigger words from LoRA Manager: an instruction with a colon, such as "Next Scene:", goes in front of the prompt, where the LoRA expects it. After a full stop the next word follows a space instead of ", ".
+
 ## [1.3.7] - 2026-12-17
 
 A fix for macOS: Fill Selection and Remove Selection with several variants no longer hang at "Waiting for results…".

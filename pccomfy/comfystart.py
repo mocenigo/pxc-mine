@@ -7,6 +7,7 @@ Easy Install ``.bat``, his own ``.sh``). PxC runs exactly that file in its own f
 Only a ComfyUI on this computer is started (never with an address of another PC), and a second start is refused while the first
 one is still running. Closing ComfyUI is not done here: only the user closes what PxC started.
 """
+
 from __future__ import annotations
 
 import os
@@ -20,9 +21,9 @@ from .hostos import IS_WINDOWS
 KEY_FILE = "comfyui_start_file"
 KEY_AUTO = "comfyui_autostart"
 WIN_SUFFIXES = (".bat", ".cmd", ".exe", ".lnk")
-LOG_NAME = "comfyui-start.log"           # Linux and macOS: what the start file printed (Windows: its own console window)
+LOG_NAME = "comfyui-start.log"  # Linux and macOS: what the start file printed (Windows: its own console window)
 
-_proc = None                             # the process PxC started last (a Popen), so a second click does not start a second ComfyUI
+_proc = None  # the process PxC started last (a Popen), so a second click does not start a second ComfyUI
 
 
 def start_file() -> str:
@@ -62,8 +63,13 @@ def is_running() -> bool:
     return _proc is not None and _proc.poll() is None
 
 
-def start(path: str | None = None, url: str | None = None, popen=subprocess.Popen, windows: bool = IS_WINDOWS,
-          log_dir: Path | None = None) -> tuple[bool, str]:
+def start(
+    path: str | None = None,
+    url: str | None = None,
+    popen=subprocess.Popen,
+    windows: bool = IS_WINDOWS,
+    log_dir: Path | None = None,
+) -> tuple[bool, str]:
     """Starts the start file (the setting when ``path`` is None). (True, what happened) or (False, why not).
     Nothing is started for an address of another computer, for a missing file or while the last start still runs."""
     global _proc
@@ -81,7 +87,7 @@ def start(path: str | None = None, url: str | None = None, popen=subprocess.Pope
     if windows:
         kw["creationflags"] = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
     else:
-        kw["start_new_session"] = True      # stays alive when PxC closes, like a ComfyUI started in a terminal
+        kw["start_new_session"] = True  # stays alive when PxC closes, like a ComfyUI started in a terminal
         try:
             d = Path(log_dir or cfgmod.EXCHANGE_DIR)
             d.mkdir(parents=True, exist_ok=True)
@@ -102,4 +108,3 @@ def start(path: str | None = None, url: str | None = None, popen=subprocess.Pope
 def should_autostart(url: str, up: bool) -> bool:
     """True when PxC opens with nothing answering on a local address and the user switched the automatic start on."""
     return (not up) and autostart_on() and bool(start_file()) and comfyaddr.is_local(url) and not is_running()
-

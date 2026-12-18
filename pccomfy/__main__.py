@@ -50,9 +50,11 @@ def cmd_probe(cfg: dict, keys: list[str] | None = None) -> int:
         for k in keys:
             print(f"{k}: " + json.dumps(res.get(k), ensure_ascii=False)[:3000])
         return 0
-    for label, fn in (("ui.inspect", lambda: b.pc.call("ui.inspect")),
-                      ("session.inspect", lambda: b.pc.execute("session.inspect")),
-                      ("document.inspect", lambda: b.pc.execute("document.inspect"))):
+    for label, fn in (
+        ("ui.inspect", lambda: b.pc.call("ui.inspect")),
+        ("session.inspect", lambda: b.pc.execute("session.inspect")),
+        ("document.inspect", lambda: b.pc.execute("document.inspect")),
+    ):
         try:
             res = fn()
             text = json.dumps(res, ensure_ascii=False)
@@ -66,6 +68,7 @@ def cmd_probe(cfg: dict, keys: list[str] | None = None) -> int:
 def cmd_layers(cfg: dict) -> int:
     """Debug: the layers of the active document exactly as PhotoCraft reports them (does it say which are switched off?)."""
     from .bridge import layer_visible
+
     b = make(cfg)
     doc = b.pc.document()
     for i, layer in enumerate(doc.get("layers", [])):
@@ -76,6 +79,7 @@ def cmd_layers(cfg: dict) -> int:
 def cmd_commands(cfg: dict, pattern: str) -> int:
     """Debug: look for PhotoCraft commands whose name matches `pattern` (e.g. "history|undo|group")."""
     import re
+
     b = make(cfg)
     found = None
     for method in ("engine.commands", "engine.list", "engine.listCommands", "commands.list", "engine.describe", "help"):
@@ -96,6 +100,7 @@ def cmd_commands(cfg: dict, pattern: str) -> int:
             elif isinstance(x, list):
                 for v in x:
                     walk(v)
+
         walk(res)
         found = names
         print(f"{method}: OK, {len(names)} names")
@@ -108,6 +113,7 @@ def cmd_commands(cfg: dict, pattern: str) -> int:
             print(f"{probe}: {str(e)[:100]}")
     if found is not None:
         rx = re.compile(pattern, re.I)
+
         # show the full entry (usage text) of every matching command
         def entries(x, key=None):
             if isinstance(x, dict):
@@ -121,6 +127,7 @@ def cmd_commands(cfg: dict, pattern: str) -> int:
             elif isinstance(x, list):
                 for v in x:
                     entries(v, key)
+
         entries(res)
         for n in sorted({n for n in found if rx.search(n) and len(n) < 80}):
             print("  " + n)
@@ -138,8 +145,20 @@ def cmd_viewtest(cfg: dict) -> int:
     print("current:", json.dumps(cur))
     z, c = cur["zoom"], cur["center"]
     tries = []
-    for method in ("ui.view.set", "ui.view.setZoom", "ui.view.zoom", "ui.zoom", "ui.setZoom", "ui.view.center",
-                   "ui.viewport.set", "view.set", "view.setZoom", "view.zoom", "ui.view.pan", "ui.view.restore"):
+    for method in (
+        "ui.view.set",
+        "ui.view.setZoom",
+        "ui.view.zoom",
+        "ui.zoom",
+        "ui.setZoom",
+        "ui.view.center",
+        "ui.viewport.set",
+        "view.set",
+        "view.setZoom",
+        "view.zoom",
+        "ui.view.pan",
+        "ui.view.restore",
+    ):
         for params in ({"zoom": z, "center": c}, {"zoom": z}, {"view": 0, "zoom": z, "center": c}):
             tries.append((method, params))
     seen = set()
@@ -158,14 +177,35 @@ def cmd_viewtest(cfg: dict) -> int:
 
 def cmd_run(cfg: dict, a) -> int:
     d = cfg["defaults"]
-    p = GenParams(prompt=a.prompt, negative=a.negative if a.negative is not None else d["negative"],
-                  checkpoint=a.checkpoint or d["checkpoint"], steps=a.steps or d["steps"],
-                  cfg=a.cfg or d["cfg"], sampler=d["sampler"], scheduler=d["scheduler"], seed=a.seed,
-                  denoise=a.denoise if a.denoise is not None else (1.0 if a.mode in ("inpaint", "remove", "outpaint") else d["denoise"]))
-    req = Request(mode=a.mode, params=p, workflow=a.workflow, base_res=a.res or d["base_res"],
-                  context=d["context"], mask_grow=d["mask_grow"], mask_blur=d["mask_blur"],
-                  outpaint=tuple(a.expand), overlap=d["overlap"], variants=a.variants,
-                  layer_mask=a.layer_mask, enhance=not a.no_enhance, turbo=not a.no_turbo, scale=a.scale)
+    p = GenParams(
+        prompt=a.prompt,
+        negative=a.negative if a.negative is not None else d["negative"],
+        checkpoint=a.checkpoint or d["checkpoint"],
+        steps=a.steps or d["steps"],
+        cfg=a.cfg or d["cfg"],
+        sampler=d["sampler"],
+        scheduler=d["scheduler"],
+        seed=a.seed,
+        denoise=a.denoise
+        if a.denoise is not None
+        else (1.0 if a.mode in ("inpaint", "remove", "outpaint") else d["denoise"]),
+    )
+    req = Request(
+        mode=a.mode,
+        params=p,
+        workflow=a.workflow,
+        base_res=a.res or d["base_res"],
+        context=d["context"],
+        mask_grow=d["mask_grow"],
+        mask_blur=d["mask_blur"],
+        outpaint=tuple(a.expand),
+        overlap=d["overlap"],
+        variants=a.variants,
+        layer_mask=a.layer_mask,
+        enhance=not a.no_enhance,
+        turbo=not a.no_turbo,
+        scale=a.scale,
+    )
     b = make(cfg)
     if not p.checkpoint and not a.workflow:
         try:
@@ -194,13 +234,25 @@ def main(argv=None) -> int:
     sub.add_parser("gui", help="PxC window (default)")
     sub.add_parser("check", help="check connections and list models")
     w = sub.add_parser("windows", help="debug: list PhotoCraft's windows (what the PxC window is tied to)")
-    w.add_argument("--watch", type=int, metavar="SECONDS", default=0,
-                   help="for N seconds print every window that appears (open a PhotoCraft menu meanwhile)")
-    sub.add_parser("scale", help="debug (Linux): what each source says about the display scale and which one the window uses")
+    w.add_argument(
+        "--watch",
+        type=int,
+        metavar="SECONDS",
+        default=0,
+        help="for N seconds print every window that appears (open a PhotoCraft menu meanwhile)",
+    )
+    sub.add_parser(
+        "scale", help="debug (Linux): what each source says about the display scale and which one the window uses"
+    )
     c = sub.add_parser("commands", help="debug: list PhotoCraft commands matching a pattern")
     c.add_argument("pattern", nargs="?", default="history|undo|group|transaction|step")
-    sc = sub.add_parser("shortcut", help="a desktop shortcut (Windows) or menu entry (Linux) that starts PhotoCraft and the PxC window (no console)")
-    sc.add_argument("--photocraft", help="path to photocraft.exe / photocraft (default: search the usual places, else ask)")
+    sc = sub.add_parser(
+        "shortcut",
+        help="a desktop shortcut (Windows) or menu entry (Linux) that starts PhotoCraft and the PxC window (no console)",
+    )
+    sc.add_argument(
+        "--photocraft", help="path to photocraft.exe / photocraft (default: search the usual places, else ask)"
+    )
     sc.add_argument("--name", default=APP_NAME, help="name of the shortcut")
     sub.add_parser("layers", help="debug: print the layers of the active document as PhotoCraft reports them")
     sub.add_parser("viewtest", help="debug: find the call that sets zoom and position")
@@ -218,22 +270,39 @@ def main(argv=None) -> int:
     r.add_argument("--seed", type=int, default=-1)
     r.add_argument("--res", type=int, help="base resolution (e.g. 512, 768, 1024)")
     r.add_argument("--variants", type=int, default=1)
-    r.add_argument("--layer-mask", choices=("auto", "soft", "selection", "none"), default="auto",
-                   help="layer mask of the new layer: auto (default: none for Fill with a Fibo-type editor, else soft), "
-                        "soft, hard from the selection, or none")
-    r.add_argument("--no-enhance", action="store_true",
-                   help="text-model workflows: send the prompt as typed, without the text model writing it")
+    r.add_argument(
+        "--layer-mask",
+        choices=("auto", "soft", "selection", "none"),
+        default="auto",
+        help="layer mask of the new layer: auto (default: none for Fill with a Fibo-type editor, else soft), "
+        "soft, hard from the selection, or none",
+    )
+    r.add_argument(
+        "--no-enhance",
+        action="store_true",
+        help="text-model workflows: send the prompt as typed, without the text model writing it",
+    )
     r.add_argument("--scale", type=float, default=2.0, help="upscale mode: factor per side (default 2)")
-    r.add_argument("--no-turbo", action="store_true",
-                   help="workflows with a turbo LoRA (Qwen Image 2.1): run without it, at the full step count")
-    r.add_argument("--expand", type=int, nargs=4, default=[0, 0, 0, 0], metavar=("L", "T", "R", "B"),
-                   help="outpaint: pixels to add on the left/top/right/bottom")
+    r.add_argument(
+        "--no-turbo",
+        action="store_true",
+        help="workflows with a turbo LoRA (Qwen Image 2.1): run without it, at the full step count",
+    )
+    r.add_argument(
+        "--expand",
+        type=int,
+        nargs=4,
+        default=[0, 0, 0, 0],
+        metavar=("L", "T", "R", "B"),
+        help="outpaint: pixels to add on the left/top/right/bottom",
+    )
     a = ap.parse_args(argv)
     cfg = cfgmod.load(a.config)
     if a.cmd == "check":
         return cmd_check(cfg)
     if a.cmd == "windows":
         from . import winlink
+
         if not winlink.available():
             print("Only on Windows.")
         elif a.watch:
@@ -243,8 +312,10 @@ def main(argv=None) -> int:
         return 0
     if a.cmd == "scale":
         from . import uiscale
+
         try:
             import tkinter
+
             root = tkinter.Tk()
             root.withdraw()
             dpi = float(root.winfo_fpixels("1i"))
@@ -258,6 +329,7 @@ def main(argv=None) -> int:
         return 0
     if a.cmd == "shortcut":
         from . import launcher
+
         return launcher.main_shortcut(a.photocraft, a.name)
     if a.cmd == "viewtest":
         return cmd_viewtest(cfg)
@@ -270,6 +342,7 @@ def main(argv=None) -> int:
     if a.cmd == "run":
         return cmd_run(cfg, a)
     from .gui import run_gui
+
     return run_gui(cfg)
 
 

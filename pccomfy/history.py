@@ -4,6 +4,7 @@ new seed and starts nothing; when the text model wrote the prompt, that text com
 
 Pure data, no Tk: the window (gui_run.py) collects the settings and puts them back. Kept in data/history.json, apart from
 runs.jsonl (which is for finding faults)."""
+
 from __future__ import annotations
 
 import json
@@ -11,7 +12,7 @@ import time
 from pathlib import Path
 
 KEEP = 20
-TEXT_W = 44         # characters of the prompt shown in the menu
+TEXT_W = 44  # characters of the prompt shown in the menu
 
 
 def load(path: Path) -> list[dict]:
@@ -20,7 +21,11 @@ def load(path: Path) -> list[dict]:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
-    return [e for e in data if isinstance(e, dict) and isinstance(e.get("settings"), dict)] if isinstance(data, list) else []
+    return (
+        [e for e in data if isinstance(e, dict) and isinstance(e.get("settings"), dict)]
+        if isinstance(data, list)
+        else []
+    )
 
 
 def add(path: Path, entry: dict, keep: int = KEEP) -> list[dict]:
@@ -45,8 +50,13 @@ def clear(path: Path) -> None:
 
 def entry(title: str, model: str, settings: dict, llm: str = "", now: float | None = None) -> dict:
     """One run: when, its name as in PhotoCraft ("Fill Selection 3"), the model, every setting and the text model's prompt."""
-    return {"time": time.strftime("%Y-%m-%d %H:%M", time.localtime(now)), "title": title, "model": model,
-            "settings": dict(settings), "llm": (llm or "").strip()}
+    return {
+        "time": time.strftime("%Y-%m-%d %H:%M", time.localtime(now)),
+        "title": title,
+        "model": model,
+        "settings": dict(settings),
+        "llm": (llm or "").strip(),
+    }
 
 
 def label(e: dict, today: str | None = None) -> str:
@@ -61,7 +71,7 @@ def label(e: dict, today: str | None = None) -> str:
             pass
     text = " ".join(str(e.get("llm") or e["settings"].get("prompt") or "").split())
     if len(text) > TEXT_W:
-        text = text[:TEXT_W - 1].rstrip() + "…"
+        text = text[: TEXT_W - 1].rstrip() + "…"
     name = " · ".join(x for x in (str(e.get("title") or ""), str(e.get("model") or "")) if x)
     return f"{clock}  {name}" + (f": {text}" if text else "")
 
@@ -70,8 +80,11 @@ def settings_to_load(e: dict) -> dict:
     """What a click puts into the window: every setting of the run, a new seed (-1), and the text model's prompt with
     Enhance off when there was one."""
     from . import models
+
     s = dict(e["settings"])
-    s["mode"] = models.legacy_sketch_mode(str(s.get("mode", "")), str(s.get("prompt", "")), s.get("edit_tabs"))   # own tab (10.11.)
+    s["mode"] = models.legacy_sketch_mode(
+        str(s.get("mode", "")), str(s.get("prompt", "")), s.get("edit_tabs")
+    )  # own tab (10.11.)
     s["seed"] = -1
     if e.get("llm"):
         s["prompt"], s["enhance"] = e["llm"], False

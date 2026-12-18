@@ -4,6 +4,7 @@
 interrupted download goes on where it ended (HTTP Range); a cancel keeps the ``.part`` file for that. A Hugging Face token is
 sent only to huggingface.co and dropped when a redirect leaves the host (the files come from a CDN).
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -17,7 +18,7 @@ from pathlib import Path
 from typing import Callable
 
 CHUNK = 1 << 20
-SPACE_MARGIN = 100 * 1_000_000          # bytes that stay free besides the file itself
+SPACE_MARGIN = 100 * 1_000_000  # bytes that stay free besides the file itself
 TOKEN_HOSTS = ("huggingface.co",)
 
 
@@ -81,12 +82,13 @@ def _sha256(path: Path, progress: Callable | None, cancel: Callable | None) -> s
                 progress(done, total, "verifying")
 
 
-CHECK_STATES = ("ok", "damaged", "missing", "unknown")      # the result of a file in "Check files" (user 17.11.)
+CHECK_STATES = ("ok", "damaged", "missing", "unknown")  # the result of a file in "Check files" (user 17.11.)
 
 
-def check_files(entries: list, progress: Callable[[int, int, str], None] | None = None,
-                cancel: Callable[[], bool] | None = None) -> list[dict]:
-    """"Check files" of the settings window (user 17.11.): each entry is {"name", "path" (Path or None = not on the disk),
+def check_files(
+    entries: list, progress: Callable[[int, int, str], None] | None = None, cancel: Callable[[], bool] | None = None
+) -> list[dict]:
+    """ "Check files" of the settings window (user 17.11.): each entry is {"name", "path" (Path or None = not on the disk),
     "sha256" (of models.json, "" = none known), "size" (0 = unknown), "note" (why no checksum applies, optional)}.
     Returns one dict per entry with "state" (CHECK_STATES) and "text". A file whose size already differs is damaged without
     hashing it; a file without a known checksum is not read at all. ``progress(done, total, name)`` counts bytes over all files
@@ -102,29 +104,43 @@ def check_files(entries: list, progress: Callable[[int, int, str], None] | None 
     done, out = 0, []
     for e, n in todo:
         name, p, want = e["name"], e.get("path"), (e.get("sha256") or "").lower()
-        if e.get("note") and not want:         # the user's own file (linked): ComfyUI has it, its checksum is not known
+        if e.get("note") and not want:  # the user's own file (linked): ComfyUI has it, its checksum is not known
             out.append({"name": name, "path": p, "state": "unknown", "text": e["note"]})
             continue
         if p is None or not Path(p).is_file():
             out.append({"name": name, "path": p, "state": "missing", "text": "missing"})
             continue
         if not want:
-            out.append({"name": name, "path": p, "state": "unknown",
-                        "text": e.get("note") or "no checksum known, not checked"})
+            out.append(
+                {"name": name, "path": p, "state": "unknown", "text": e.get("note") or "no checksum known, not checked"}
+            )
             continue
         if e.get("size") and n != e["size"]:
-            out.append({"name": name, "path": p, "state": "damaged",
-                        "text": f"damaged: {n:,} bytes instead of {e['size']:,}".replace(",", ".")})
+            out.append(
+                {
+                    "name": name,
+                    "path": p,
+                    "state": "damaged",
+                    "text": f"damaged: {n:,} bytes instead of {e['size']:,}".replace(",", "."),
+                }
+            )
             continue
         base = done
 
         def step(d, _t, _phase, base=base, name=name):
             if progress is not None:
                 progress(base + d, total, name)
+
         got = _sha256(Path(p), step, cancel).lower()
         done = base + n
-        out.append({"name": name, "path": p, "state": "ok" if got == want else "damaged",
-                    "text": "ok" if got == want else "damaged: the checksum does not match"})
+        out.append(
+            {
+                "name": name,
+                "path": p,
+                "state": "ok" if got == want else "damaged",
+                "text": "ok" if got == want else "damaged: the checksum does not match",
+            }
+        )
     return out
 
 
@@ -136,9 +152,17 @@ def _http_message(e: urllib.error.HTTPError) -> str:
     return "The server answered HTTP %d." % e.code
 
 
-def download(url: str, dest: str | Path, size: int = 0, sha256: str = "", token: str = "",
-             progress: Callable[[int, int, str], None] | None = None, cancel: Callable[[], bool] | None = None,
-             token_hosts: tuple = TOKEN_HOSTS, timeout: float = 30.0) -> Path:
+def download(
+    url: str,
+    dest: str | Path,
+    size: int = 0,
+    sha256: str = "",
+    token: str = "",
+    progress: Callable[[int, int, str], None] | None = None,
+    cancel: Callable[[], bool] | None = None,
+    token_hosts: tuple = TOKEN_HOSTS,
+    timeout: float = 30.0,
+) -> Path:
     """Fetch ``url`` to ``dest``. ``progress(done, total, phase)`` with phase "downloading" or "verifying" (total 0 = unknown);
     ``cancel()`` returning True stops it (Cancelled). Returns ``dest``; a file that is already there is left alone."""
     dest = Path(dest)
@@ -152,8 +176,10 @@ def download(url: str, dest: str | Path, size: int = 0, sha256: str = "", token:
         have = 0
     need = max(size - have, 0)
     if need + SPACE_MARGIN > free_space(dest.parent):
-        raise DownloadError(f"Not enough free space: {need / 1e9:.1f} GB needed on this drive, "
-                            f"{free_space(dest.parent) / 1e9:.1f} GB free.")
+        raise DownloadError(
+            f"Not enough free space: {need / 1e9:.1f} GB needed on this drive, "
+            f"{free_space(dest.parent) / 1e9:.1f} GB free."
+        )
     headers = {"User-Agent": "photocraft-comfyui-bridge"}
     if token and _host_ok(url, token_hosts):
         headers["Authorization"] = "Bearer " + token
@@ -163,7 +189,7 @@ def download(url: str, dest: str | Path, size: int = 0, sha256: str = "", token:
     try:
         resp = opener.open(urllib.request.Request(url, headers=headers), timeout=timeout)
     except urllib.error.HTTPError as e:
-        if e.code == 416 and have and (not size or have == size):      # the part file is already complete
+        if e.code == 416 and have and (not size or have == size):  # the part file is already complete
             resp = None
         else:
             if e.code == 416:
@@ -172,14 +198,16 @@ def download(url: str, dest: str | Path, size: int = 0, sha256: str = "", token:
     except (urllib.error.URLError, OSError) as e:
         reason = getattr(e, "reason", e)
         if isinstance(reason, ssl.SSLCertVerificationError):
-            raise DownloadError("The secure connection could not be verified (certificate of "
-                                f"{urllib.parse.urlsplit(url).hostname}). Open the page in your browser instead.") from e
+            raise DownloadError(
+                "The secure connection could not be verified (certificate of "
+                f"{urllib.parse.urlsplit(url).hostname}). Open the page in your browser instead."
+            ) from e
         raise DownloadError("No connection to the server: " + str(reason)) from e
     if resp is not None:
         with resp:
             resume = resp.status == 206 and have > 0
             if not resume:
-                have = 0                          # the server sent the whole file again
+                have = 0  # the server sent the whole file again
             length = int(resp.headers.get("Content-Length") or 0)
             total = have + length if length else size
             if not resume and length and length + SPACE_MARGIN > free_space(dest.parent):

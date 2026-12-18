@@ -5,6 +5,7 @@ itself and the "Models" page stay in ui_settings.py.
 
 The names of ui_settings.py these methods use are imported at the end of this file: ui_settings.py imports this module just
 before its class SettingsMixin, so the class must already stand here then (the methods look the names up only when they run)."""
+
 from __future__ import annotations
 
 import threading
@@ -12,9 +13,18 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import ttk
 
-from . import comfyaddr, comfystart, jobqueue, savefile, spacing
+from . import comfyaddr, comfydir, comfystart, jobqueue, savefile, spacing
 from .gui_common import *  # noqa: F401,F403
 from .gui_common import __all__ as _ALL  # noqa: F401
+
+YAML_TIP = (
+    "Only if your ComfyUI reads an extra_model_paths.yaml that PxC does not find by itself. PxC finds the one next to "
+    "the models folder and the one given with --extra-model-paths-config."
+)
+START_TIP = "Runs the start file now. PxC connects as soon as ComfyUI answers. Only for ComfyUI on this computer."
+START_TIP_REMOTE = (
+    "The ComfyUI address is another computer. PxC can only start a ComfyUI on this one: start it there by hand."
+)
 
 
 class OtherSettingsMixin:
@@ -22,38 +32,44 @@ class OtherSettingsMixin:
         """The tab "Other settings" (user 1.11.; sections since 20.11.): the section PxC version (user 29.11.: the version line,
         "Check for updates" and "Check now" with the answer beside it, then "Update X available" while one is known), then
         Connection, Start ComfyUI, Save image, Appearance & Maintenance (one section, user 28.11.), one line between two sections."""
-        self._other_head(parent, "PxC version", first=True)     # its own section (user 29.11.; the tick and Check now sat in the chip row)
-        self._versions_row(parent)            # "Current version: PxC 1.2.0 · PhotoCraft 0.23.1" (user 28.11., choice A)
-        self._update_check_row(parent)        # Check for updates, Check now and its answer right beside it (user 29.11.)
-        self._update_note_row(parent)         # "Update X available" under it, only while one is known (user 19.11., H2)
+        self._other_head(
+            parent, "PxC version", first=True
+        )  # its own section (user 29.11.; the tick and Check now sat in the chip row)
+        self._versions_row(parent)  # "Current version: PxC 1.2.0 · PhotoCraft 0.23.1" (user 28.11., choice A)
+        self._update_check_row(parent)  # Check for updates, Check now and its answer right beside it (user 29.11.)
+        self._update_note_row(parent)  # "Update X available" under it, only while one is known (user 19.11., H2)
         self._other_sep(parent)
         self._other_head(parent, "Connection")
         self._comfy_address_row(parent)
         self._owner_name_row(parent)
         self._other_sep(parent)
-        self._other_head(parent, "Start ComfyUI")      # its own section (user 12.12.), was under Connection
+        self._other_head(parent, "Start ComfyUI")  # its own section (user 12.12.), was under Connection
         self._comfy_start_row(parent)
         self._other_sep(parent)
-        self._fill_variants_row(parent)       # Fill / Remove with several variants: the choice window or layers (user 7.12.)
+        self._fill_variants_row(parent)  # Fill / Remove with several variants: the choice window or layers (user 7.12.)
         self._other_sep(parent)
-        self._other_head(parent, "Appearance & Maintenance")      # one section (user 28.11.)
+        self._other_head(parent, "Appearance & Maintenance")  # one section (user 28.11.)
         self._ui_scale_row(parent)
         self._tips_setting_row(parent, pady=(10, 0))
         self._maintenance_row(parent)
         self._other_sep(parent)
         self._save_image_row(parent)
         self._other_sep(parent)
-        self._other_head(parent, "Custom LoRAs")      # user 12.12.: "ermögliche eine option disable custom loras in pxc"
+        self._other_head(parent, "Custom LoRAs")  # user 12.12.: "ermögliche eine option disable custom loras in pxc"
         self._loras_off_row(parent)
         self._other_sep(parent)
-        self._other_head(parent, "LoRA Manager")      # user 3.12.: status, the auto tick, Open LoRA Manager; at the bottom (G44, user 7.12.)
+        self._other_head(
+            parent, "LoRA Manager"
+        )  # user 3.12.: status, the auto tick, Open LoRA Manager; at the bottom (G44, user 7.12.)
         self._lora_manager_rows(parent)
 
     def versions_text(self) -> str:
         """The line on top of Other settings (user 28.11., choice A): this PxC and the PhotoCraft it talks to; the PhotoCraft
         version is the one the last connection read (gui_state.refresh), "unknown" before that or when PhotoCraft does not say."""
-        from . import __version__
-        return f"Current version: PxC {__version__} · PhotoCraft {getattr(self, '_pc_version_seen', None) or 'unknown'}"
+        from .appinfo import shown_version
+
+        pc = getattr(self, "_pc_version_seen", None) or "unknown"
+        return f"Current version: PxC {shown_version()} · PhotoCraft {pc}"
 
     def _versions_row(self, parent):
         self.lbl_versions = ttk.Label(parent, text=self.versions_text(), style=SET_STYLES["note"])
@@ -76,16 +92,30 @@ class OtherSettingsMixin:
     @staticmethod
     def _other_head(parent, text: str, first: bool = False):
         """The name of a section of Other settings, in the style of "Save image" (user 20.11.)."""
-        ttk.Label(parent, text=text, style=SET_STYLES["head"]).pack(side="top", anchor="w", padx=14, pady=(10 if first else 12, 0))
+        ttk.Label(parent, text=text, style=SET_STYLES["head"]).pack(
+            side="top", anchor="w", padx=14, pady=(10 if first else 12, 0)
+        )
 
     MAINTENANCE = (
-        ("Show all hidden models", "Brings back every model chip that was hidden (right-click menu of a chip or the tick in the model tab).",
-         "_show_hidden_models"),
-        ("Reset all modes to default settings", "Forgets every page you saved with “Save settings” (bottom of the Advanced settings): "
-         "all models and functions start with the PxC standard settings again. Asks first.", "_reset_all_modes"),
-        ("Copy report", "Copies a report to the clipboard for a bug report: PxC version, where it is installed, Python, "
-         "which config files it reads and what they change, the ComfyUI address, which model files are missing. No prompts, "
-         "no passwords; your user folder is shown as ~.", "_copy_report"))
+        (
+            "Show all hidden models",
+            "Brings back every model chip that was hidden (right-click menu of a chip or the tick in the model tab).",
+            "_show_hidden_models",
+        ),
+        (
+            "Reset all modes to default settings",
+            "Forgets every page you saved with “Save settings” (bottom of the Advanced settings): "
+            "all models and functions start with the PxC standard settings again. Asks first.",
+            "_reset_all_modes",
+        ),
+        (
+            "Copy report",
+            "Copies a report to the clipboard for a bug report: PxC version, where it is installed, Python, "
+            "which config files it reads and what they change, the ComfyUI address, which model files are missing. No prompts, "
+            "no passwords; your user folder is shown as ~.",
+            "_copy_report",
+        ),
+    )
 
     def _maintenance_row(self, parent):
         """The buttons of Maintenance side by side; one that does not fit any more goes into the next line (user 20.11.)."""
@@ -108,6 +138,7 @@ class OtherSettingsMixin:
                 b.place(x=x, y=y)
                 x, line_h = x + w + gap, max(line_h, h)
             box.configure(height=y + line_h)
+
         box.bind("<Configure>", flow, add="+")
         flow()
 
@@ -138,27 +169,39 @@ class OtherSettingsMixin:
         # the three buttons under the path, else a long path makes the window too narrow (user 5.12.)
         btns = ttk.Frame(folder)
         btns.pack(anchor="w", pady=(4, 0))
-        b = self.b_save_folder = ttk.Button(btns, text="Change…", style="SetSmall.TButton", command=self._save_folder_pick)
+        b = self.b_save_folder = ttk.Button(
+            btns, text="Change…", style="SetSmall.TButton", command=self._save_folder_pick
+        )
         b.pack(side="left")
         Tooltip(b, "Where Save image puts the files.")
-        b = self.b_save_default = ttk.Button(btns, text="Default", style="SetSmall.TButton", command=self._save_folder_default)
+        b = self.b_save_default = ttk.Button(
+            btns, text="Default", style="SetSmall.TButton", command=self._save_folder_default
+        )
         b.pack(side="left", padx=(6, 0))
         Tooltip(b, "Back to your Downloads folder.")
-        b = self.b_save_comfy = ttk.Button(btns, text=SAVE_COMFY_OUTPUT, style="SetSmall.TButton", command=self._save_folder_comfy)
+        b = self.b_save_comfy = ttk.Button(
+            btns, text=SAVE_COMFY_OUTPUT, style="SetSmall.TButton", command=self._save_folder_comfy
+        )
         b.pack(side="left", padx=(6, 0))
         Tooltip(b, "Use ComfyUI's own output folder.")
         ttk.Label(grid, text="Format", style="SetText.TLabel").grid(row=1, column=0, sticky="w", padx=(0, 8), pady=2)
         fmt = cur.fmt if cur.fmt in savefile.FORMATS else savefile.DEFAULT_FORMAT
         self.v_save_fmt = tk.StringVar(value=self.SAVE_FORMATS[fmt])
-        cb = self.cb_save_fmt = ttk.Combobox(grid, textvariable=self.v_save_fmt, values=list(self.SAVE_FORMATS.values()),
-                                             state="readonly", width=8)
+        cb = self.cb_save_fmt = ttk.Combobox(
+            grid, textvariable=self.v_save_fmt, values=list(self.SAVE_FORMATS.values()), state="readonly", width=8
+        )
         cb.grid(row=1, column=1, sticky="w", pady=2)
         cb.bind("<<ComboboxSelected>>", lambda e: self._save_format_pick())
         ttk.Label(grid, text="File name", style="SetText.TLabel").grid(row=2, column=0, sticky="w", padx=(0, 8), pady=2)
         custom = cur.pattern not in savefile.PATTERNS
         self.v_save_pattern = tk.StringVar(value=self.SAVE_CUSTOM if custom else cur.pattern)
-        cb = self.cb_save_pattern = ttk.Combobox(grid, textvariable=self.v_save_pattern,
-                                                 values=list(savefile.PATTERNS) + [self.SAVE_CUSTOM], state="readonly", width=34)
+        cb = self.cb_save_pattern = ttk.Combobox(
+            grid,
+            textvariable=self.v_save_pattern,
+            values=list(savefile.PATTERNS) + [self.SAVE_CUSTOM],
+            state="readonly",
+            width=34,
+        )
         cb.grid(row=2, column=1, sticky="w", pady=2)
         cb.bind("<<ComboboxSelected>>", lambda e: self._save_pattern_pick())
         Tooltip(cb, "How the file is called. The extension follows the format.")
@@ -168,12 +211,16 @@ class OtherSettingsMixin:
         self.e_save_custom = ttk.Entry(self.f_save_custom, textvariable=self.v_save_custom, width=44)
         self.e_save_custom.pack(anchor="w", pady=(2, 0))
         self.v_save_custom.trace_add("write", lambda *a: self._save_custom_changed())
-        self.e_save_custom.bind("<ButtonPress-1>", lambda e: idle(self.e_save_custom, self._force_focus, self.e_save_custom), add="+")
+        self.e_save_custom.bind(
+            "<ButtonPress-1>", lambda e: idle(self.e_save_custom, self._force_focus, self.e_save_custom), add="+"
+        )
         chips = ttk.Frame(self.f_save_custom)
         chips.pack(anchor="w", pady=(4, 0))
         self.b_save_chips = []
         for name in savefile.PLACEHOLDERS:
-            b = ttk.Button(chips, text="{" + name + "}", style="SetSmall.TButton", command=lambda n=name: self._save_insert(n))
+            b = ttk.Button(
+                chips, text="{" + name + "}", style="SetSmall.TButton", command=lambda n=name: self._save_insert(n)
+            )
             b.pack(side="left", padx=(0, 4))
             self.b_save_chips.append(b)
         self.lbl_save_example = ttk.Label(box, text="", style=SET_STYLES["muted"])
@@ -197,8 +244,12 @@ class OtherSettingsMixin:
         for n, (key, label, _modes) in enumerate(savefile.AUTO_GROUPS):
             var = self.v_save_auto[key] = tk.BooleanVar(value=key in on)
             cb = self.cb_save_auto[key] = ttk.Checkbutton(
-                grid, text=label, variable=var, style="SetText.TCheckbutton",
-                command=lambda k=key, v=var: savefile.set_auto_group(k, bool(v.get())))
+                grid,
+                text=label,
+                variable=var,
+                style="SetText.TCheckbutton",
+                command=lambda k=key, v=var: savefile.set_auto_group(k, bool(v.get())),
+            )
             cb.grid(row=n // 2, column=n % 2, sticky="w", padx=(0, 16), pady=1)
             tip = SAVE_AUTO_TIP
             if key == "edit":
@@ -217,22 +268,28 @@ class OtherSettingsMixin:
         return next((k for k, v in self.SAVE_FORMATS.items() if v == shown), savefile.DEFAULT_FORMAT)
 
     def _save_example_update(self):
-        """"Example: beach-upscale-…png", or the error in its place while the pattern is invalid."""
+        """ "Example: beach-upscale-…png", or the error in its place while the pattern is invalid."""
         pattern = self._save_pattern_now()
         err = savefile.validate_pattern(pattern)
-        self.lbl_save_example.configure(text=err if err else "Example: " + savefile.example_name(pattern, self._save_format_now()),
-                                        style=SET_STYLES["red"] if err else SET_STYLES["muted"])
+        self.lbl_save_example.configure(
+            text=err if err else "Example: " + savefile.example_name(pattern, self._save_format_now()),
+            style=SET_STYLES["red"] if err else SET_STYLES["muted"],
+        )
 
     def _save_folder_pick(self):
         from tkinter import filedialog
-        chosen = filedialog.askdirectory(parent=self._settings_win or self.root, title="Folder for saved images",
-                                         initialdir=str(savefile.load_settings().folder))
+
+        chosen = filedialog.askdirectory(
+            parent=self._settings_win or self.root,
+            title="Folder for saved images",
+            initialdir=str(savefile.load_settings().folder),
+        )
         if chosen:
             cfgmod.set_setting(savefile.SAVE_FOLDER_KEY, str(Path(chosen)))
             self.lbl_save_folder.configure(text=str(savefile.load_settings().folder))
 
     def _save_folder_comfy(self):
-        """"Set to ComfyUI output folder": the folder "output" next to ComfyUI's "models" folder (user 4.12.)."""
+        """ "Set to ComfyUI output folder": the folder "output" next to ComfyUI's "models" folder (user 4.12.)."""
         models_dir = self._models_dir_now(True)
         if models_dir is None:
             self._status(SAVE_COMFY_UNKNOWN, error=True)
@@ -255,7 +312,7 @@ class OtherSettingsMixin:
         else:
             self.f_save_custom.pack_forget()
             cfgmod.set_setting(savefile.SAVE_PATTERN_KEY, self.v_save_pattern.get())
-            self.v_save_custom.set(self.v_save_pattern.get())       # "Custom…" later starts from the last pick
+            self.v_save_custom.set(self.v_save_pattern.get())  # "Custom…" later starts from the last pick
             self._save_example_update()
 
     def _save_custom_changed(self):
@@ -274,38 +331,64 @@ class OtherSettingsMixin:
     # ---- Fill and Remove with several variants: the choice window (gui_variants.py) or all as layers (user 7.12.) ----
 
     def _fill_variants_row(self, parent):
-        from .gui_variants import (CHOICE_HEAD, CHOICE_KEY, CHOICE_LABELS, CHOICE_MODES, CHOICE_ROW, CHOICE_START, CHOICE_START_KEY,
-                                   CHOICE_START_MAX, CHOICE_START_ROW, CHOICE_START_TIP, CHOICE_TIP, choice_start)
+        from .gui_variants import (
+            CHOICE_HEAD,
+            CHOICE_KEY,
+            CHOICE_LABELS,
+            CHOICE_MODES,
+            CHOICE_ROW,
+            CHOICE_START,
+            CHOICE_START_KEY,
+            CHOICE_START_MAX,
+            CHOICE_START_ROW,
+            CHOICE_START_TIP,
+            CHOICE_TIP,
+            choice_start,
+        )
+
         self._other_head(parent, CHOICE_HEAD)
         row = ttk.Frame(parent)
         row.pack(side="top", fill="x", padx=14, pady=(4, 0))
         ttk.Label(row, text=CHOICE_ROW, style="SetText.TLabel").grid(row=1, column=0, sticky="w", padx=(0, 8), pady=2)
         now = "layers" if cfgmod.get_setting(CHOICE_KEY) == "layers" else "window"
         self.v_fill_variants = tk.StringVar(value=CHOICE_LABELS[now])
-        cb = self.cb_fill_variants = ttk.Combobox(row, textvariable=self.v_fill_variants, values=list(CHOICE_LABELS.values()),
-                                                  state="readonly", width=22)
+        cb = self.cb_fill_variants = ttk.Combobox(
+            row, textvariable=self.v_fill_variants, values=list(CHOICE_LABELS.values()), state="readonly", width=22
+        )
         cb.grid(row=1, column=1, sticky="w", pady=2)
-        cb.bind("<<ComboboxSelected>>", lambda e: cfgmod.set_setting(
-            CHOICE_KEY, "layers" if self.v_fill_variants.get() == CHOICE_LABELS["layers"] else None))
+        cb.bind(
+            "<<ComboboxSelected>>",
+            lambda e: cfgmod.set_setting(
+                CHOICE_KEY, "layers" if self.v_fill_variants.get() == CHOICE_LABELS["layers"] else None
+            ),
+        )
         Tooltip(cb, CHOICE_TIP)
-        ttk.Label(row, text=CHOICE_START_ROW, style="SetText.TLabel").grid(row=0, column=0, sticky="w", padx=(0, 8), pady=2)
+        ttk.Label(row, text=CHOICE_START_ROW, style="SetText.TLabel").grid(
+            row=0, column=0, sticky="w", padx=(0, 8), pady=2
+        )
         self.v_fill_start = tk.StringVar(value=str(choice_start()))
-        st = self.cb_fill_start = ttk.Combobox(row, textvariable=self.v_fill_start, state="readonly", width=4,
-                                               values=[str(n) for n in range(1, CHOICE_START_MAX + 1)])
+        st = self.cb_fill_start = ttk.Combobox(
+            row,
+            textvariable=self.v_fill_start,
+            state="readonly",
+            width=4,
+            values=[str(n) for n in range(1, CHOICE_START_MAX + 1)],
+        )
         st.grid(row=0, column=1, sticky="w", pady=2)
 
         def start_pick(e=None):
             n = int(self.v_fill_start.get())
             cfgmod.set_setting(CHOICE_START_KEY, None if n == CHOICE_START else n)
-            if self.v_mode.get() in CHOICE_MODES:      # you are in Fill or Remove: at once
+            if self.v_mode.get() in CHOICE_MODES:  # you are in Fill or Remove: at once
                 self.v_variants.set(n)
+
         st.bind("<<ComboboxSelected>>", start_pick)
         Tooltip(st, CHOICE_START_TIP)
 
     # ---- the name on the batch jobs (the queue, jobqueue.py; 12.11.) ----
 
     def _owner_name_row(self, parent):
-        """"Name in the queue": the name other PCs on the same ComfyUI see on this plugin's runs, batch and Generate (setting owner_name);
+        """ "Name in the queue": the name other PCs on the same ComfyUI see on this plugin's runs, batch and Generate (setting owner_name);
         empty = the login name."""
         box = ttk.Frame(parent)
         box.pack(side="top", fill="x", padx=14, pady=(10, 0))
@@ -329,10 +412,10 @@ class OtherSettingsMixin:
         cfgmod.set_setting(jobqueue.OWNER_SETTING, name or None)
         runner = getattr(self, "runner", None)
         if runner is not None:
-            runner.owner = jobqueue.owner_name()      # the next batch carries it
+            runner.owner = jobqueue.owner_name()  # the next batch carries it
         comfy = getattr(getattr(self, "bridge", None), "comfy", None)
         if comfy is not None:
-            comfy.owner = jobqueue.owner_name()       # and the next Generate run (18.11.)
+            comfy.owner = jobqueue.owner_name()  # and the next Generate run (18.11.)
         self._owner_name_hint()
 
     def _owner_name_hint(self):
@@ -353,17 +436,24 @@ class OtherSettingsMixin:
         return "Not checked yet: pick a custom LoRA, then PxC asks ComfyUI."
 
     def _loras_off_row(self, parent):
-        """"Disable custom LoRAs in PxC" (user 12.12.: Settings, hides): the fold-out goes in every function and no custom
+        """ "Disable custom LoRAs in PxC" (user 12.12.: Settings, hides): the fold-out goes in every function and no custom
         LoRA is sent; each model's list stays saved and comes back when the tick is off."""
         from .gui_lora import LORAS_OFF
+
         self.v_loras_off = tk.BooleanVar(value=bool(cfgmod.get_setting(LORAS_OFF)))
-        cb = self.cb_loras_off = ttk.Checkbutton(parent, text="Disable custom LoRAs in PxC", variable=self.v_loras_off,
-                                                 style="SetText.TCheckbutton", command=self._loras_off_changed)
+        cb = self.cb_loras_off = ttk.Checkbutton(
+            parent,
+            text="Disable custom LoRAs in PxC",
+            variable=self.v_loras_off,
+            style="SetText.TCheckbutton",
+            command=self._loras_off_changed,
+        )
         cb.pack(side="top", anchor="w", padx=14, pady=(8, 0))
         Tooltip(cb, LORAS_OFF_TIP)
 
     def _loras_off_changed(self):
         from .gui_lora import LORAS_OFF
+
         cfgmod.set_setting(LORAS_OFF, True if self.v_loras_off.get() else None)
         self._show_loras()
         if getattr(self, "_sized", False):
@@ -371,40 +461,73 @@ class OtherSettingsMixin:
 
     def _lora_manager_rows(self, parent):
         from .gui_lora import LORA_WORDS_AUTO
+
         self.lbl_lm_status = ttk.Label(parent, text=self.lora_manager_status(), style=SET_STYLES["note"])
         self.lbl_lm_status.pack(side="top", anchor="w", padx=14, pady=(4, 0))
         self.v_lm_auto = tk.BooleanVar(value=bool(cfgmod.get_setting(LORA_WORDS_AUTO)))
-        cb = self.cb_lm_auto = ttk.Checkbutton(parent, text="Add trigger words when a LoRA is picked", variable=self.v_lm_auto,
-                                               style="SetText.TCheckbutton",
-                                               command=lambda: cfgmod.set_setting(LORA_WORDS_AUTO, True if self.v_lm_auto.get() else None))
+        cb = self.cb_lm_auto = ttk.Checkbutton(
+            parent,
+            text="Add trigger words when a LoRA is picked",
+            variable=self.v_lm_auto,
+            style="SetText.TCheckbutton",
+            command=lambda: cfgmod.set_setting(LORA_WORDS_AUTO, True if self.v_lm_auto.get() else None),
+        )
         cb.pack(side="top", anchor="w", padx=14, pady=(8, 0))
-        Tooltip(cb, "When you pick a custom LoRA from the list, its trigger words go into the prompt by themselves "
-                    "(you see and can edit them). Off: pick them from the tag icon in the LoRA's row.")
+        Tooltip(
+            cb,
+            "When you pick a custom LoRA from the list, its trigger words go into the prompt by themselves "
+            "(you see and can edit them). Off: pick them from the tag icon in the LoRA's row.",
+        )
         row = ttk.Frame(parent)
         row.pack(side="top", anchor="w", padx=14, pady=(8, 0))
-        b = self.b_lm_open = ttk.Button(row, text="Open LoRA Manager", style="SetSmall.TButton", command=self._lm_open_clicked)
+        b = self.b_lm_open = ttk.Button(
+            row, text="Open LoRA Manager", style="SetSmall.TButton", command=self._lm_open_clicked
+        )
         b.pack(side="left")
-        Tooltip(b, "Opens the LoRA Manager page in your browser: there you add or change the trigger words of your LoRAs.")
+        Tooltip(
+            b, "Opens the LoRA Manager page in your browser: there you add or change the trigger words of your LoRAs."
+        )
         h = ttk.Button(row, text="How to install", style="SetSmall.TButton", command=self._lm_help_clicked)
         h.pack(side="left", padx=(spacing.scale(6), 0))
-        Tooltip(h, "Opens the LoRA Manager's page on GitHub. It is installed into ComfyUI (ComfyUI Manager: search “lora-manager”).")
+        Tooltip(
+            h,
+            "Opens the LoRA Manager's page on GitHub. It is installed into ComfyUI (ComfyUI Manager: search “lora-manager”).",
+        )
 
     def _lm_open_clicked(self):
         import webbrowser
+
         comfy = getattr(self, "comfy", None)
         if comfy is not None:
             webbrowser.open(comfy.lora_manager_url())
 
     def _lm_help_clicked(self):
         import webbrowser
+
         webbrowser.open(self.LORA_MANAGER_HELP)
 
     # ---- the interface scale (user 4.11.; Linux and Windows) ----
 
-    UI_SCALE_CHOICES = ("Auto", "50 %", "60 %", "70 %", "80 %", "90 %", "100 %", "110 %", "120 %", "125 %", "150 %", "175 %", "200 %", "250 %", "300 %")
+    UI_SCALE_CHOICES = (
+        "Auto",
+        "50 %",
+        "60 %",
+        "70 %",
+        "80 %",
+        "90 %",
+        "100 %",
+        "110 %",
+        "120 %",
+        "125 %",
+        "150 %",
+        "175 %",
+        "200 %",
+        "250 %",
+        "300 %",
+    )
 
     def _ui_scale_row(self, parent):
-        """"Interface scale": Auto takes the scale from the system (Linux: the first source that names one, uiscale.py; Windows: the
+        """ "Interface scale": Auto takes the scale from the system (Linux: the first source that names one, uiscale.py; Windows: the
         display's own scale, as before). A value here sets the size of the whole window, also below 100 %, and wins over everything
         but the environment variable PCCOMFY_SCALE. The window is built once, so the value counts from the next start."""
         box = ttk.Frame(parent)
@@ -418,7 +541,10 @@ class OtherSettingsMixin:
         cb = ttk.Combobox(row, textvariable=self.v_ui_scale, values=self.UI_SCALE_CHOICES, state="readonly", width=8)
         cb.pack(side="left")
         cb.bind("<<ComboboxSelected>>", lambda e: self._ui_scale_pick())
-        Tooltip(cb, "Size of the PxC window, from 50 % to 300 %. Auto follows your system. Pick a value if the window is too big or too small. 100 % is the size your system gives; 120 % is a fifth bigger, 80 % a fifth smaller (on Windows). Counts from the next start.")
+        Tooltip(
+            cb,
+            "Size of the PxC window, from 50 % to 300 %. Auto follows your system. Pick a value if the window is too big or too small. 100 % is the size your system gives; 120 % is a fifth bigger, 80 % a fifth smaller (on Windows). Counts from the next start.",
+        )
         self.lbl_ui_scale = ttk.Label(row, text="", style=SET_STYLES["muted"])
         self.lbl_ui_scale.pack(side="left", padx=(8, 0))
 
@@ -434,10 +560,12 @@ class OtherSettingsMixin:
     # ---- the ComfyUI address (user 3.11.) ----
 
     def _comfy_address_row(self, parent):
-        """"ComfyUI address": the field, Refresh and, beside them, what the check found (green tick, red cross, or a yellow hint)."""
+        """ "ComfyUI address": the field, Refresh and, beside them, what the check found (green tick, red cross, or a yellow hint)."""
         box = ttk.Frame(parent)
         box.pack(side="top", fill="x", padx=14, pady=(10, 0))
-        ttk.Label(box, text="ComfyUI address", style="SetText.TLabel").pack(anchor="w")     # not bold, like "Name in the queue" (user 22.11.)
+        ttk.Label(box, text="ComfyUI address", style="SetText.TLabel").pack(
+            anchor="w"
+        )  # not bold, like "Name in the queue" (user 22.11.)
         row = ttk.Frame(box)
         row.pack(fill="x", pady=(4, 0))
         self.v_comfy_url = tk.StringVar(value=self.comfy.url)
@@ -454,11 +582,18 @@ class OtherSettingsMixin:
         # Refresh and Reset to default side by side, equally high (window test F, 11.11.); the refresh arrow at 90 %
         btns = ttk.Frame(row)
         btns.pack(side="left", fill="y", padx=(8, 0))
-        b = ttk.Button(btns, text="Refresh", image=self._icon("refresh", px=round(SET_ICON_PX * 0.9)), compound="left",
-                       style="SetSmall.TButton", command=self._comfy_address_check)
+        b = ttk.Button(
+            btns,
+            **self._icon_opts("refresh", px=round(SET_ICON_PX * 0.9), style="SetSmall.TButton", text="Refresh"),
+            command=self._comfy_address_check,
+        )
         b.pack(side="left", fill="y")
-        Tooltip(b, "Checks the address and, if it is ComfyUI, uses it from now on: PxC reads its models and nodes again.")
-        reset = ttk.Button(btns, text="Reset to default", style="SetSmall.TButton", command=self._comfy_address_reset)      # a button like the others (user 6.11.)
+        Tooltip(
+            b, "Checks the address and, if it is ComfyUI, uses it from now on: PxC reads its models and nodes again."
+        )
+        reset = ttk.Button(
+            btns, text="Reset to default", style="SetSmall.TButton", command=self._comfy_address_reset
+        )  # a button like the others (user 6.11.)
         reset.pack(side="left", fill="y", padx=(8, 0))
         Tooltip(reset, "Goes back to the standard address of ComfyUI on this PC.")
         self.b_comfy_refresh, self.b_comfy_reset = b, reset
@@ -469,16 +604,24 @@ class OtherSettingsMixin:
         self.lbl_comfy_mark.pack(side="left")
         self.lbl_comfy_msg = ttk.Label(found, text="", style=SET_STYLES["muted"])
         self.lbl_comfy_msg.pack(side="left", padx=(4, 0))
-        self.lbl_comfy_note = ttk.Label(box, text="", style=SET_STYLES["muted"], justify="left", wraplength=self._px(520))
-        self._comfy_seq = 0      # the note below is packed only while it has text (no empty line, user 6.11.)
-        self._comfy_address_check(apply=False)          # shows at once whether the address in use answers
+        self.lbl_comfy_note = ttk.Label(
+            box, text="", style=SET_STYLES["muted"], justify="left", wraplength=self._px(520)
+        )
+        self._comfy_seq = 0  # the note below is packed only while it has text (no empty line, user 6.11.)
+        self._comfy_address_check(apply=False)  # shows at once whether the address in use answers
 
     # ---- the ComfyUI start file (user 11.12., "A: Startdatei wählen") ----
 
     def _comfy_start_row(self, parent):
-        """"ComfyUI start file": the file the user starts ComfyUI with, Choose and Start, and the tick "Start ComfyUI when PxC starts"."""
-        box = ttk.Frame(parent)
-        box.pack(side="top", fill="x", padx=14, pady=(10, 0))
+        """ "ComfyUI start file": the file the user starts ComfyUI with, Choose and Start, and the tick "Start ComfyUI when PxC starts".
+        While the address in use is another computer all of it is hidden and one line says to start ComfyUI there: a
+        greyed button still showed the local start file, which has nothing to do with that computer."""
+        outer = ttk.Frame(parent)
+        outer.pack(side="top", fill="x", padx=14, pady=(10, 0))
+        box = self.f_comfy_start = ttk.Frame(outer)
+        self.lbl_comfy_remote = ttk.Label(
+            outer, text=START_TIP_REMOTE, style=SET_STYLES["muted"], justify="left", wraplength=self._px(520)
+        )
         ttk.Label(box, text="ComfyUI start file", style="SetText.TLabel").pack(anchor="w")
         row = ttk.Frame(box)
         row.pack(fill="x", pady=(4, 0))
@@ -490,19 +633,112 @@ class OtherSettingsMixin:
         ent.bind("<ButtonPress-1>", lambda e: idle(ent, self._force_focus, ent), add="+")
         b_pick = ttk.Button(row, text="Choose…", style="SetSmall.TButton", command=self._comfy_start_pick)
         b_pick.pack(side="left", padx=(8, 0))
-        Tooltip(b_pick, "The file you start ComfyUI with: for the portable ComfyUI e.g. run_nvidia_gpu.bat in its folder.")
-        self.b_comfy_start = ttk.Button(row, text="Start ComfyUI", style="SetSmall.TButton", command=self._comfy_start_now)
+        Tooltip(
+            b_pick, "The file you start ComfyUI with: for the portable ComfyUI e.g. run_nvidia_gpu.bat in its folder."
+        )
+        self.b_comfy_start = ttk.Button(
+            row, text="Start ComfyUI", style="SetSmall.TButton", command=self._comfy_start_now
+        )
         self.b_comfy_start.pack(side="left", padx=(8, 0))
-        Tooltip(self.b_comfy_start, "Runs the start file now. PxC connects as soon as ComfyUI answers. Only for ComfyUI on this computer.")
+        self._tip_comfy_start = Tooltip(self.b_comfy_start, START_TIP)
+        self._comfy_start_lock()
         self.v_comfy_auto = tk.BooleanVar(value=comfystart.autostart_on())
-        cb = self.cb_comfy_auto = ttk.Checkbutton(box, text="Start ComfyUI when PxC starts (if it is not running)",
-                                                  variable=self.v_comfy_auto, style="SetText.TCheckbutton",
-                                                  command=self._comfy_start_save)
+        cb = self.cb_comfy_auto = ttk.Checkbutton(
+            box,
+            text="Start ComfyUI when PxC starts (if it is not running)",
+            variable=self.v_comfy_auto,
+            style="SetText.TCheckbutton",
+            command=self._comfy_start_save,
+        )
         cb.pack(anchor="w", pady=(6, 0))
         # the note ("Start file found" …) right under the path row, over the tick (G88, user 14.12.), packed only while it
         # has text (G72, user 12.12.: no empty line)
-        self.lbl_comfy_start = ttk.Label(box, text="", style=SET_STYLES["muted"], justify="left", wraplength=self._px(520))
+        self.lbl_comfy_start = ttk.Label(
+            box, text="", style=SET_STYLES["muted"], justify="left", wraplength=self._px(520)
+        )
         self._comfy_start_show()
+        self._extra_yaml_row(box)  # in the start file box: hidden with it while ComfyUI is on another computer
+
+    # ---- extra model folders: an extra_model_paths.yaml chosen by hand ----
+
+    def _extra_yaml_row(self, parent):
+        """ "Extra model folders (yaml)": Choose and Clear for a yaml file PxC does not find by itself, and a
+        line with the yaml files in use."""
+        box = ttk.Frame(parent)
+        box.pack(side="top", fill="x", pady=(10, 0))
+        ttk.Label(box, text="Extra model folders (yaml)", style="SetText.TLabel").pack(anchor="w")
+        row = ttk.Frame(box)
+        row.pack(fill="x", pady=(4, 0))
+        b_pick = ttk.Button(row, text="Choose…", style="SetSmall.TButton", command=self._extra_yaml_pick)
+        b_pick.pack(side="left")
+        Tooltip(b_pick, YAML_TIP)
+        b_clear = ttk.Button(row, text="Clear", style="SetSmall.TButton", command=self._extra_yaml_clear)
+        b_clear.pack(side="left", padx=(8, 0))
+        Tooltip(b_clear, "Forgets the yaml file chosen here. The ones PxC finds by itself stay.")
+        self.lbl_extra_yaml = ttk.Label(
+            box, text="", style=SET_STYLES["muted"], justify="left", wraplength=self._px(520)
+        )
+        self.lbl_extra_yaml.pack(anchor="w", pady=(4, 0))
+        self._extra_yaml_show()
+
+    def _extra_yaml_text(self) -> str:
+        """ "In use: <files>" for the yaml files that exist, else "No extra_model_paths.yaml found." """
+        models_dir = self.models_dir(ask=False)
+        manual = cfgmod.get_setting(comfydir.YAML_KEY)
+        files = comfydir.yaml_files(models_dir) if models_dir is not None else ([Path(manual)] if manual else [])
+        found = [str(f) for f in files if f.is_file()]
+        if manual and not Path(manual).is_file():
+            return "The chosen file is missing: " + manual
+        return "In use: " + ", ".join(found) if found else "No extra_model_paths.yaml found."
+
+    def _extra_yaml_show(self):
+        try:
+            text = self._extra_yaml_text()
+            bad = text.startswith("The chosen file is missing")
+            self.lbl_extra_yaml.configure(text=text, style=SET_STYLES["red" if bad else "muted"])
+        except (tk.TclError, AttributeError):
+            pass
+
+    def _extra_yaml_pick(self):
+        # tests run this module with a stand-in tkinter that has no filedialog
+        from tkinter import filedialog  # pylint: disable=import-outside-toplevel
+
+        cur = cfgmod.get_setting(comfydir.YAML_KEY) or ""
+        path = self._dialog(
+            filedialog.askopenfilename,
+            title="Your ComfyUI's extra_model_paths.yaml",
+            filetypes=[("YAML file", "*.yaml *.yml"), ("All files", "*")],
+            initialdir=str(Path(cur).parent) if cur and Path(cur).parent.is_dir() else None,
+        )
+        if path:
+            cfgmod.set_setting(comfydir.YAML_KEY, str(Path(path)))
+            self._extra_yaml_changed()
+
+    def _extra_yaml_clear(self):
+        cfgmod.set_setting(comfydir.YAML_KEY, None)
+        self._extra_yaml_changed()
+
+    def _extra_yaml_changed(self):
+        """Shows the new line and draws the model pages again: their disk checks read the yaml folders."""
+        self._extra_yaml_show()
+        if getattr(self, "_settings_win", None) is not None and hasattr(self, "_settings_fill"):
+            self._settings_fill()
+
+    def _comfy_start_lock(self):
+        """The start file row and its tick show only for an address on this computer; for another one a line says to
+        start ComfyUI there. The button is also disabled then, so nothing local starts even if it were reached."""
+        local = comfyaddr.is_local(self.comfy.url)
+        try:
+            self.b_comfy_start.configure(state="normal" if local else "disabled")
+            self._tip_comfy_start.text = START_TIP if local else START_TIP_REMOTE
+            show, hide = (
+                (self.f_comfy_start, self.lbl_comfy_remote) if local else (self.lbl_comfy_remote, self.f_comfy_start)
+            )
+            hide.pack_forget()
+            if not show.winfo_manager():
+                show.pack(anchor="w", fill="x")
+        except (tk.TclError, AttributeError):
+            pass
 
     def _comfy_start_show(self, text: str = "", bad: bool = False):
         try:
@@ -526,10 +762,19 @@ class OtherSettingsMixin:
 
     def _comfy_start_pick(self):
         from tkinter import filedialog
+
         cur = self.v_comfy_start.get().strip().strip('"')
-        types = [("Start file", "*.bat *.cmd *.exe")] if comfystart.IS_WINDOWS else [("Start file", "*.sh"), ("All files", "*")]
-        path = self._dialog(filedialog.askopenfilename, title="The file you start ComfyUI with", filetypes=types,
-                            initialdir=str(Path(cur).parent) if cur and Path(cur).parent.is_dir() else None)
+        types = (
+            [("Start file", "*.bat *.cmd *.exe")]
+            if comfystart.IS_WINDOWS
+            else [("Start file", "*.sh"), ("All files", "*")]
+        )
+        path = self._dialog(
+            filedialog.askopenfilename,
+            title="The file you start ComfyUI with",
+            filetypes=types,
+            initialdir=str(Path(cur).parent) if cur and Path(cur).parent.is_dir() else None,
+        )
         if path:
             self.v_comfy_start.set(str(Path(path)))
             self._comfy_start_save()
@@ -552,7 +797,7 @@ class OtherSettingsMixin:
     def _url_remember(self, url: str):
         """Puts an address that answered as ComfyUI at the top of the history (once, at most URL_HISTORY_MAX)."""
         hist = [url] + [u for u in self._url_history() if u != url]
-        cfgmod.set_setting("comfyui_url_history", hist[:self.URL_HISTORY_MAX])
+        cfgmod.set_setting("comfyui_url_history", hist[: self.URL_HISTORY_MAX])
         try:
             self.cb_comfy_url.configure(values=self._url_history())
         except (tk.TclError, AttributeError):
@@ -570,7 +815,9 @@ class OtherSettingsMixin:
         try:
             self.lbl_comfy_mark.configure(text=mark, style=SET_STYLES["green" if mark == "✓" else "red"])
             self.lbl_comfy_msg.configure(text=msg, style=SET_STYLES[style])
-            self.lbl_comfy_note.configure(text=note, style=SET_STYLES["warn" if note.startswith("Unencrypted") else "muted"])
+            self.lbl_comfy_note.configure(
+                text=note, style=SET_STYLES["warn" if note.startswith("Unencrypted") else "muted"]
+            )
             if note:
                 self.lbl_comfy_note.pack(anchor="w", pady=(4, 0))
             else:
@@ -592,13 +839,16 @@ class OtherSettingsMixin:
         def work():
             ok, msg = comfyaddr.probe(url)
             self.events.put(("comfyaddr", (seq, url, ok, msg, warn, apply)))
+
         threading.Thread(target=work, daemon=True).start()
 
     def _comfy_address_done(self, data):
         seq, url, ok, msg, warn, apply = data
         if seq != self._comfy_seq:
-            return              # a newer check is on its way
-        note = (f"Unencrypted: {warn.split(': ', 1)[1]}. " if warn else "") + (comfyaddr.REMOTE_NOTE if not comfyaddr.is_local(url) else "")
+            return  # a newer check is on its way
+        note = (f"Unencrypted: {warn.split(': ', 1)[1]}. " if warn else "") + (
+            comfyaddr.REMOTE_NOTE if not comfyaddr.is_local(url) else ""
+        )
         if not ok:
             self._comfy_address_show("✗", msg, "bad", note)
             return
@@ -608,6 +858,7 @@ class OtherSettingsMixin:
         if apply and url != self.comfy.url:
             cfgmod.set_setting("comfyui_url", None if url == comfyaddr.DEFAULT_URL else url)
             self.comfy.set_url(url)
+            self._comfy_start_lock()
             self._comfy_root_reset()
             self.v_comfy_url.set(url)
             self.refresh()

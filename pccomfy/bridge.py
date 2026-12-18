@@ -33,25 +33,46 @@ from typing import Callable
 import numpy as np
 from PIL import Image
 
-from . import __version__, config, custom_model, fillmask, imaging, inventory, kandinsky, manifest, models, refslots, scribble, variants, workflows
+from . import (
+    __version__,
+    config,
+    custom_model,
+    fillmask,
+    imaging,
+    inventory,
+    kandinsky,
+    manifest,
+    models,
+    refslots,
+    scribble,
+    variants,
+    workflows,
+)
 from .comfy import Cancelled, ComfyError, ComfyUI
+from .enums import JobStatus
 from .photocraft import CROP_PENDING, MODAL_OPEN, PhotoCraft, PhotoCraftError
 
 MODES = ("inpaint", "remove", "outpaint", "img2img", "edit", "txt2img", "upscale", "refine")
-REF_MODES = ("edit", "inpaint")      # the bridge modes that take reference images: Multi Image Edit runs as a whole-image edit; Fill Selection with one image (FR2, user 7.12.)
-SCALE_MODES = ("upscale", "refine")   # the picture goes to the workflow at its own size; the workflow sets the result's size
-MAX_RESULT_MP = 24.0                  # Original size: refuse pictures above this many megapixels
-MAX_SCALE_MP = 16.0                   # Upscale and Refine: their graphs size the result with ComfyUI's ImageScaleToTotalPixels,
-                                      # which refuses more than 16 megapixels (found in the upscale stage round, 9.11.; user 10.11.)
+REF_MODES = (
+    "edit",
+    "inpaint",
+)  # the bridge modes that take reference images: Multi Image Edit runs as a whole-image edit; Fill Selection with one image (FR2, user 7.12.)
+SCALE_MODES = (
+    "upscale",
+    "refine",
+)  # the picture goes to the workflow at its own size; the workflow sets the result's size
+MAX_RESULT_MP = 24.0  # Original size: refuse pictures above this many megapixels
+MAX_SCALE_MP = 16.0  # Upscale and Refine: their graphs size the result with ComfyUI's ImageScaleToTotalPixels,
+# which refuses more than 16 megapixels (found in the upscale stage round, 9.11.; user 10.11.)
 LAYER_MASKS = ("auto", "soft", "selection", "none")
 # Free the GPU memory (ComfyUI /free) before a Fibo run (user 13.11., choice C of 2a): only when other models may still be
 # loaded (the run before used model files Fibo does not, or no run of this window is known yet) AND the job is large.
 # Found in the Original size test (docs/tests/original-size-testlauf.md, part E and H): Fibo Refine 6 MP and Multi Image
 # Edit with 3 slots ran out of memory with Qwen / Flux still loaded, and went through after /free.
-FREE_BEFORE = ("fibo",)               # workflow file names starting with this
-FREE_MIN_MP = 3.0                     # Refine / Upscale (also Fibo Refine run as Edit): result from this many megapixels
-FREE_MIN_REFS = 2                     # Multi Image Edit: from this many reference images (3 slots with the picture)
-FREE_PAUSE_S = 5.0                    # ComfyUI unloads in its worker loop: wait before the next job is queued (as in part H)
+FREE_BEFORE = ("fibo",)  # workflow file names starting with this
+FREE_MIN_MP = 3.0  # Refine / Upscale (also Fibo Refine run as Edit): result from this many megapixels
+FREE_MIN_REFS = 2  # Multi Image Edit: from this many reference images (3 slots with the picture)
+FREE_PAUSE_S = 5.0  # ComfyUI unloads in its worker loop: wait before the next job is queued (as in part H)
 MODEL_EXTS = (".safetensors", ".gguf", ".ckpt", ".pt", ".pth", ".bin", ".sft")
 
 
@@ -65,7 +86,7 @@ def graph_models(graph: dict) -> frozenset:
     return frozenset(out)
 
 
-OOM_RETRY = "Out of GPU memory: freeing it and trying again"     # the status line before the one new try (user 25.11.)
+OOM_RETRY = "Out of GPU memory: freeing it and trying again"  # the status line before the one new try (user 25.11.)
 
 
 def is_oom(err: BaseException) -> bool:
@@ -91,13 +112,19 @@ def frees_memory(wf) -> bool:
     return bool(wf) and Path(wf).name.lower().startswith(FREE_BEFORE)
 
 
-STAGE_AFTER_S = 2.0       # a step other than sampling gets its own word in the status line only when it takes this long
-STAGE_LABELS = (          # (class name prefix, word); the first match wins
+STAGE_AFTER_S = 2.0  # a step other than sampling gets its own word in the status line only when it takes this long
+STAGE_LABELS = (  # (class name prefix, word); the first match wins
     ("SeedVR2", "Restoring detail"),
-    ("VAEEncode", "Encoding"), ("VAEDecode", "Decoding"),
+    ("VAEEncode", "Encoding"),
+    ("VAEDecode", "Decoding"),
     (kandinsky.LOADER, "Loading models"),
-    ("UNETLoader", "Loading models"), ("UnetLoaderGGUF", "Loading models"), ("CLIPLoader", "Loading models"), ("VAELoader", "Loading models"),
-    ("CheckpointLoader", "Loading models"), ("LoraLoader", "Loading models"), ("AUSBOSS_NODES_LoraLoader", "Loading models"),
+    ("UNETLoader", "Loading models"),
+    ("UnetLoaderGGUF", "Loading models"),
+    ("CLIPLoader", "Loading models"),
+    ("VAELoader", "Loading models"),
+    ("CheckpointLoader", "Loading models"),
+    ("LoraLoader", "Loading models"),
+    ("AUSBOSS_NODES_LoraLoader", "Loading models"),
     ("AUSBOSS_NODES_TiledUpscale", "Cutting tiles"),
 )
 
@@ -105,6 +132,7 @@ STAGE_LABELS = (          # (class name prefix, word); the first match wins
 def _accepts(func, name: str) -> bool:
     """True when `func` takes the keyword argument `name` (or any keyword)."""
     import inspect
+
     try:
         params = inspect.signature(func).parameters.values()
     except (TypeError, ValueError):
@@ -131,128 +159,180 @@ class BridgeError(RuntimeError):
     pass
 
 
-SAME_RUN = "Same as the last run. Change something, or click Generate again."      # G30, user 4.12.
+SAME_RUN = "Same as the last run. Change something, or click Generate again."  # G30, user 4.12.
 
 
 class SameRun(BridgeError):
     """G30: the run would give the picture of the last run again; nothing was sent to ComfyUI (no error: a hint)."""
 
 
+FEATHER_NO_SELECTION = "Select an area first to preview its soft edge."
+
+
+class SelectFirst(BridgeError):
+    """Nothing went wrong, there is no selection yet: shown as a hint, not as an error (G127)."""
+
+
+@dataclass
+class FillWay:  # pylint: disable=too-many-instance-attributes  # one flag per Fill way, kept together on purpose
+    """The way a Fill (or Remove) run takes: which marks, masks and fixes (one group of Request)."""
+
+    box: bool = False  # Fill (Flux 3): the selection's box is <obj_1> in the crop, no red mark (BOX_FILL_PROMPT)
+    flat: bool = False  # Fill with a text (Ideogram 4.6, models.Mode.fill_flat): the selection flat, no red mark
+    strips: bool = (
+        False  # Fill with an empty field near the picture edge: way ST (models.Mode.fill_edge_strips, FILL_STRIP)
+    )
+    edit_ref: bool = False  # Fill "Edit what's there" with a reference image runs way E1 (models.Mode.fill_edit_ref)
+    k: bool = False  # Fill "Add something new" with a text, way K (Ideogram 4.6, models.Mode.fill_add_box, user
+    #                                      13.12.): Edit of a crop 2x around the selection, the box in PxC's own caption (fill_k_caption)
+    plain: bool = False  # Fill with a text, way of probe P3 (user 12.12., behind a switch, FILL_PLAIN_ENV): no mark,
+    #                                      the typed sentence as it is, laid back over the selection with the soft edge outside, shift and tone fixed
+    mask: str = ""  # Flux 3 Fill (probe 8.12., tests/live_flux3_mask.py): "qwen" = Qwen's soft mask (opaque
+    # over the selection, then a fade to the crop's sides) instead of the box; off in the window
+    fix: bool = False  # Fill Selection with a text or an image (G45, user 8.12.): the same shift and tone fix as
+    # Remove; off, only the probe tests/live_g45.py sets it (with an image: 24/24 good either way)
+    follow_object: bool = (
+        False  # Fill: the layer mask also covers the object where it reaches past the selection (Qwen)
+    )
+    black: bool = False  # set by black_request: paint the selection black and grow it (Bridge._plan)
+    empty: str = ""  # Fill with an empty field (7.12., models.Mode.fill_empty): "flat" (Qwen) or "denoise"
+    #                                      (Flux 3) = blend into the surroundings, "black" (Flux 2); "" = the field needs a text
+    blend_context: float = (
+        0.0  # Fill with an empty field, Flux 3: another Context than the slider's (probe 8.12.); 0 = it
+    )
+    blend_outside: bool = (
+        False  # Fill with an empty field, Flux 3 (models.Mode.blend_outside): the edge outside like Qwen's
+    )
+    blend_blur: bool = False  # "flat" with the selection blurred, BLEND_BLUR_PROMPT (Fibo, G85 14.12.)
+    blend_grey: bool = False  # "flat" as way M3 (MiniMax, models.Mode.blend_grey): grey, the LoRA, a noise mask
+    remove_fix: bool = (
+        False  # Remove (kanten-1B, models.Mode.remove_fix): take back the shift and tone around the selection
+    )
+
+
 @dataclass
 class Request:
     mode: str = "inpaint"
     params: workflows.GenParams = field(default_factory=workflows.GenParams)
-    workflow: str | None = None          # None = built-in graph, else path to an API-format JSON
-    base_res: int = 1024                 # side of a square with the generation's area (SD1.5: 512–768, SDXL/Flux: 1024)
-    native: bool = False                 # "Original size": a crop larger than base_res² goes to the model as it is (up to native_mp)
-    full_size: bool = False              # Refine that runs as Edit (Fibo): the picture goes in at its own size, never scaled down
-    native_mp: float = 4.0               # megapixels: the most that "Original size" sends to the model
-    gen_mp: float = 0.0                  # Text to image with MiniMax H3 Image (PLAN 2.0b): the area the model draws, in megapixels,
-                                         # in the canvas' aspect ratio (larger or smaller than the canvas); 0 = the usual canvas rule
-    new_document: bool = False           # Text to image with gen_mp: the result opens as a new document in its full size (the tick
-                                         # "Downsize to canvas" off); False = a layer scaled down to the canvas (LANCZOS, the official rule)
-    context: float = 0.4                 # context around the mask (fraction of the selection's longer side)
-    mask_grow: int = 8                   # px (document scale) the model mask is grown by
-    mask_blur: int = 8                   # px the model mask is blurred by
+    workflow: str | None = None  # None = built-in graph, else path to an API-format JSON
+    base_res: int = 1024  # side of a square with the generation's area (SD1.5: 512–768, SDXL/Flux: 1024)
+    native: bool = False  # "Original size": a crop larger than base_res² goes to the model as it is (up to native_mp)
+    full_size: bool = False  # Refine that runs as Edit (Fibo): the picture goes in at its own size, never scaled down
+    native_mp: float = 4.0  # megapixels: the most that "Original size" sends to the model
+    gen_mp: float = 0.0  # Text to image with MiniMax H3 Image (PLAN 2.0b): the area the model draws, in megapixels,
+    # in the canvas' aspect ratio (larger or smaller than the canvas); 0 = the usual canvas rule
+    new_document: bool = (
+        False  # Text to image with gen_mp: the result opens as a new document in its full size (the tick
+    )
+    # "Downsize to canvas" off); False = a layer scaled down to the canvas (LANCZOS, the official rule)
+    context: float = 0.4  # context around the mask (fraction of the selection's longer side)
+    mask_grow: int = 8  # px (document scale) the model mask is grown by
+    mask_blur: int = 8  # px the model mask is blurred by
     outpaint: tuple[int, int, int, int] = (0, 0, 0, 0)  # left, top, right, bottom (px)
-    overlap: int = 48                    # outpaint overlap onto the existing image (px)
+    overlap: int = 48  # outpaint overlap onto the existing image (px)
     variants: int = 1
-    one_by_one: bool = False             # ×n one picture after the other, not one batch (Sketch, Scribble, Multi Edit; user
+    one_by_one: bool = False  # ×n one picture after the other, not one batch (Sketch, Scribble, Multi Edit; user
     #                                      24.11.: a batch needs the VRAM of n pictures at once)
-    remove: bool = False                 # "Remove" (the bridge runs it as an inpaint with the removal instruction)
-    remove_tries: int = 1                # tries (new seed each) until the object is really gone; 1 = never again by
+    remove: bool = False  # "Remove" (the bridge runs it as an inpaint with the removal instruction)
+    remove_tries: int = 1  # tries (new seed each) until the object is really gone; 1 = never again by
     #                                      itself (decision of the user 28.10.: generate again by hand, see REMOVE_AGAIN)
-    remove_target: str = ""              # Remove Selection (Flux Klein): the name of what to remove ("the dog"); empty = the whole selection
-    remove_style: str = ""               # Remove with a named object (16.11.): "E" = the writer writes the instruction for the
+    remove_target: str = (
+        ""  # Remove Selection (Flux Klein): the name of what to remove ("the dog"); empty = the whole selection
+    )
+    remove_style: str = ""  # Remove with a named object (16.11.): "E" = the writer writes the instruction for the
     #                                      typed words (Flux 3), "F" = the typed words as the name in sentence D (Flux 2, Fibo);
     #                                      both: an empty field = the writer names the object. "" = remove_prompt (Qwen)
-    remove_writer: str = ""              # the text model file (as ComfyUI lists it) that names the object or writes E
-    enhance: bool = True                 # text-model workflows: let the text model write the prompt (off = typed text as is)
-    turbo: bool = True                   # workflows with a speed (turbo) LoRA, nodes titled pc:lora: off = cut it out, full steps
-    layer_mask: str = "auto"             # "auto" = none for Fill with an editor that ignores the mask, else soft;
-                                         # "soft" = same mask the model got, "selection" = hard selection, "none"
-    feather_pct: float = 2.0             # soft layer mask for editors that ignore the mask: % of the selection's shorter side
-    scale: float = 2.0                   # Upscale: factor per side (Refine always runs at 1.0)
-    creativity: int = kandinsky.CREATIVITY_START    # Upscale with Kandinsky ImageSR: 0 (true to the picture) to 8 (the most new detail)
-    lora_strength: float | None = None   # strength of the workflow's pc:lora loader (None = what the workflow has)
-    stage_on: bool = True                # workflows with a switchable stage (pc_stage_off, e.g. SeedVR2): False = skip the first one
-    stage_strengths: dict = field(default_factory=dict)   # stage node id -> LoRA strength (a stage with a slider, e.g. MOSS' Lenovo LoRA)
-    stages_off: list = field(default_factory=list)   # node ids of more stages (pc_stage_off) to skip: an optional LoRA, SLG ...
-    detail: float = 1.0                  # Upscale/Refine: share of the new result mixed with the plainly scaled original (1 = all new)
-    ref_side: int = refslots.MAX_SIDE   # Multi Image Edit: the longest side of a reference image (the model's value)
-    tag_style: str = ""                  # Multi Image Edit: the model's image names (Model.tag_style); "" = leave the text as is
-    ref_native: bool = False             # "Send reference images in original size": each one keeps its size, up to ref_mp megapixels
+    remove_writer: str = ""  # the text model file (as ComfyUI lists it) that names the object or writes E
+    enhance: bool = True  # text-model workflows: let the text model write the prompt (off = typed text as is)
+    turbo: bool = True  # workflows with a speed (turbo) LoRA, nodes titled pc:lora: off = cut it out, full steps
+    layer_mask: str = "auto"  # "auto" = none for Fill with an editor that ignores the mask, else soft;
+    # "soft" = same mask the model got, "selection" = hard selection, "none"
+    feather_pct: float = 2.0  # soft layer mask for editors that ignore the mask: % of the selection's shorter side
+    scale: float = 2.0  # Upscale: factor per side (Refine always runs at 1.0)
+    creativity: int = (
+        kandinsky.CREATIVITY_START
+    )  # Upscale with Kandinsky ImageSR: 0 (true to the picture) to 8 (the most new detail)
+    lora_strength: float | None = None  # strength of the workflow's pc:lora loader (None = what the workflow has)
+    stage_on: bool = True  # workflows with a switchable stage (pc_stage_off, e.g. SeedVR2): False = skip the first one
+    stage_strengths: dict = field(
+        default_factory=dict
+    )  # stage node id -> LoRA strength (a stage with a slider, e.g. MOSS' Lenovo LoRA)
+    stages_off: list = field(
+        default_factory=list
+    )  # node ids of more stages (pc_stage_off) to skip: an optional LoRA, SLG ...
+    detail: float = 1.0  # Upscale/Refine: share of the new result mixed with the plainly scaled original (1 = all new)
+    ref_side: int = refslots.MAX_SIDE  # Multi Image Edit: the longest side of a reference image (the model's value)
+    tag_style: str = ""  # Multi Image Edit: the model's image names (Model.tag_style); "" = leave the text as is
+    ref_native: bool = (
+        False  # "Send reference images in original size": each one keeps its size, up to ref_mp megapixels
+    )
     ref_mp: float = 2.0
-    refs: list = field(default_factory=list)     # Multi Image Edit: the reference images (PIL, RGB or RGBA); image 1 is the picture, these are 2, 3 ...
-    loras: list = field(default_factory=list)   # extra LoRAs [(file name, strength), ...] chained in front of the samplers
-    seam: bool = False                   # Fill / Remove / Expand: seam correction as an A/B test, each result twice
+    refs: list = field(
+        default_factory=list
+    )  # Multi Image Edit: the reference images (PIL, RGB or RGBA); image 1 is the picture, these are 2, 3 ...
+    loras: list = field(
+        default_factory=list
+    )  # extra LoRAs [(file name, strength), ...] chained in front of the samplers
+    seam: bool = False  # Fill / Remove / Expand: seam correction as an A/B test, each result twice
     #                                      ("[seam fix]" on top, "[raw]" hidden below it; imaging.seam_correct)
-    seam_fixed: bool = False             # the same correction always on (Fibo, user 29.10.): one corrected layer, no A/B
-    sampler_override: dict = field(default_factory=dict)   # {"steps": .., "cfg": .., "denoise": .., "sampler": .., "scheduler": ..} typed over the workflow's sampler
-    start_denoise: float = 1.0           # Text to image: below 1.0 the whole picture is the start (image to image; user 26.11.,
+    seam_fixed: bool = False  # the same correction always on (Fibo, user 29.10.): one corrected layer, no A/B
+    sampler_override: dict = field(
+        default_factory=dict
+    )  # {"steps": .., "cfg": .., "denoise": .., "sampler": .., "scheduler": ..} typed over the workflow's sampler
+    start_denoise: float = 1.0  # Text to image: below 1.0 the whole picture is the start (image to image; user 26.11.,
     #                                      issue pxc #2, docs/plan/image-to-image.md); 1.0 = an empty latent, as always
-    variant: str = ""                    # the file of a known model variant the run uses (pccomfy/variants.py, set by the window)
-    doc_tag: str = ""                    # Upscale: model and options in the new document's name ("Flux3Klein x1.5 SeedVR2")
-    label: str = ""                      # added to the layer names (a comparison run: "res 1024")
-    preset: str = ""                     # name of the preset used: the layers are named "<preset> #<run_no>"
-    preview: bool = False                # live preview: ComfyUI sends the sampler's frames to Bridge.on_preview (T3a)
-    preview_method: str = "taesd"        # the model's preview method (models.Model.preview): "taesd" or "latent2rgb"
-    run_no: int = 0                      # running number of this preset's runs (kept by the window)
-    bbox: bool = False                   # Multi Image Edit (Flux 3): the selection is the box <obj_1> (BBOX switch); no selection = no run (user 23.11.)
-    choose: bool = False                 # Fill / Remove with ×n: no layers after the run; the picker window shows one variant at
+    variant: str = ""  # the file of a known model variant the run uses (pccomfy/variants.py, set by the window)
+    doc_tag: str = ""  # Upscale: model and options in the new document's name ("Flux3Klein x1.5 SeedVR2")
+    label: str = ""  # added to the layer names (a comparison run: "res 1024")
+    preset: str = ""  # name of the preset used: the layers are named "<preset> #<run_no>"
+    preview: bool = False  # live preview: ComfyUI sends the sampler's frames to Bridge.on_preview (T3a)
+    preview_method: str = "taesd"  # the model's preview method (models.Model.preview): "taesd" or "latent2rgb"
+    run_no: int = 0  # running number of this preset's runs (kept by the window)
+    bbox: bool = False  # Multi Image Edit (Flux 3): the selection is the box <obj_1> (BBOX switch); no selection = no run (user 23.11.)
+    choose: bool = False  # Fill / Remove with ×n: no layers after the run; the picker window shows one variant at
     #                                      a time and Apply keeps it (user 5.12., Bridge.variant_show / variant_apply / variant_discard)
-    fill_box: bool = False               # Fill (Flux 3): the selection's box is <obj_1> in the crop, no red mark (BOX_FILL_PROMPT)
-    fill_flat: bool = False              # Fill with a text (Ideogram 4.6, models.Mode.fill_flat): the selection flat, no red mark
-    fill_strips: bool = False            # Fill with an empty field near the picture edge: way ST (models.Mode.fill_edge_strips, FILL_STRIP)
-    fill_edit_ref: bool = False          # Fill "Edit what's there" with a reference image runs way E1 (models.Mode.fill_edit_ref)
-    fill_k: bool = False                 # Fill "Add something new" with a text, way K (Ideogram 4.6, models.Mode.fill_add_box, user
-    #                                      13.12.): Edit of a crop 2x around the selection, the box in PxC's own caption (fill_k_caption)
-    fill_plain: bool = False             # Fill with a text, way of probe P3 (user 12.12., behind a switch, FILL_PLAIN_ENV): no mark,
-    #                                      the typed sentence as it is, laid back over the selection with the soft edge outside, shift and tone fixed
-    remove_fix: bool = False             # Remove (kanten-1B, models.Mode.remove_fix): take back the shift and tone around the selection
-    blend_context: float = 0.0           # Fill with an empty field, Flux 3: another Context than the slider's (probe 8.12.); 0 = it
-    blend_outside: bool = False          # Fill with an empty field, Flux 3 (models.Mode.blend_outside): the edge outside like Qwen's
-    fill_mask: str = ""                  # Flux 3 Fill (probe 8.12., tests/live_flux3_mask.py): "qwen" = Qwen's soft mask (opaque
-                                         # over the selection, then a fade to the crop's sides) instead of the box; off in the window
-    fill_fix: bool = False               # Fill Selection with a text or an image (G45, user 8.12.): the same shift and tone fix as
-                                         # Remove; off, only the probe tests/live_g45.py sets it (with an image: 24/24 good either way)
-    fill_empty: str = ""                 # Fill with an empty field (7.12., models.Mode.fill_empty): "flat" (Qwen) or "denoise"
-    #                                      (Flux 3) = blend into the surroundings, "black" (Flux 2); "" = the field needs a text
-    blend_blur: bool = False             # "flat" with the selection blurred, BLEND_BLUR_PROMPT (Fibo, G85 14.12.)
-    blend_grey: bool = False             # "flat" as way M3 (MiniMax, models.Mode.blend_grey): grey, the LoRA, a noise mask
-    fill_black: bool = False             # set by black_request: paint the selection black and grow it (Bridge._plan)
-    group_name: str = ""                 # several results: the name of the layer group they go into ("Fill Selection 3");
-                                         # empty = "<mode> variants"
-    scribble: bool = False               # Sketch, "Scribble on photo" (runs as edit): find the scribble, generate only a crop
-                                         # around it and put it back there with a fading layer mask (scribble.py)
-    scribble_object: bool = False        # ... with the layer mask following the drawn object (Mode.scribble_object_mask, MiniMax)
-    fill_object: bool = False            # Fill: the layer mask also covers the object where it reaches past the selection (Qwen)
-    box_layout: dict | None = None       # Layout to Image (LB1, user 30.11.): the drawn boxes (pccomfy/layout.py); None = none
-    clip_skip: int = -1                  # SDXL (SX1): CLIPSetLastLayer of the checkpoint's settings; -1 = off
-    prediction: str = "auto"             # SDXL (SX1): "auto" (ComfyUI reads the file) or "v-prediction" (ModelSamplingDiscrete)
-    rescale: float = 0.0                 # SDXL (SX8): RescaleCFG multiplier of the checkpoint's preset; 0 = no node
-    hires: float = 0.0                   # SD 1.5 / SDXL Text to image (user 9.12.): Hires fix factor (1.5 or 2); 0 = off. The result
+    fill: FillWay = field(default_factory=FillWay)  # the way of Fill (and Remove's shift fix): see FillWay
+    group_name: str = ""  # several results: the name of the layer group they go into ("Fill Selection 3");
+    # empty = "<mode> variants"
+    scribble: bool = False  # Sketch, "Scribble on photo" (runs as edit): find the scribble, generate only a crop
+    # around it and put it back there with a fading layer mask (scribble.py)
+    scribble_object: bool = (
+        False  # ... with the layer mask following the drawn object (Mode.scribble_object_mask, MiniMax)
+    )
+    box_layout: dict | None = (
+        None  # Layout to Image (LB1, user 30.11.): the drawn boxes (pccomfy/layout.py); None = none
+    )
+    clip_skip: int = -1  # SDXL (SX1): CLIPSetLastLayer of the checkpoint's settings; -1 = off
+    prediction: str = "auto"  # SDXL (SX1): "auto" (ComfyUI reads the file) or "v-prediction" (ModelSamplingDiscrete)
+    rescale: float = 0.0  # SDXL (SX8): RescaleCFG multiplier of the checkpoint's preset; 0 = no node
+    hires: float = 0.0  # SD 1.5 / SDXL Text to image (user 9.12.): Hires fix factor (1.5 or 2); 0 = off. The result
     #                                      opens as a new document in the larger size (opens_new_document)
-    hires_denoise: float = workflows.HIRES_DENOISE    # ... the denoise of its second pass
-    hires_method: str = "pixel"          # ... "pixel" (Lanczos) or "model" (4x-UltraSharp, the window's start, user 9.12.)
-    custom: dict | None = None           # Custom model (CM4): {"folder", "name", "family", "encoders", "vae", "parts",
+    hires_denoise: float = workflows.HIRES_DENOISE  # ... the denoise of its second pass
+    hires_method: str = "pixel"  # ... "pixel" (Lanczos) or "model" (4x-UltraSharp, the window's start, user 9.12.)
+    custom: dict | None = None  # Custom model (CM4): {"folder", "name", "family", "encoders", "vae", "parts",
     #                                      "guidance"} of the file; the workflow is its family's graph (custom_model.WORKFLOWS)
-    layout_builder: str = ""             # ... the KJNodes prompt builder of the model that turns them into its prompt
-    layout_compact: bool = True          # ... its output as compact JSON (Output ▾ of the Layout window, user 1.12. evening)
-    autosave: dict | None = None         # "Save every image from these modes automatically" (user 4.12.): the run's settings
+    layout_builder: str = ""  # ... the KJNodes prompt builder of the model that turns them into its prompt
+    layout_compact: bool = True  # ... its output as compact JSON (Output ▾ of the Layout window, user 1.12. evening)
+    autosave: dict | None = None  # "Save every image from these modes automatically" (user 4.12.): the run's settings
     #                                      for the file (imagemeta.make without the seed; the window sends it only for Text to
     #                                      image and Layout to image when the switch is on); None = no automatic save
 
 
 BBOX_MARGIN = 0.15  # BBOX layer mask: the box grown by this share of its size on every side (user 30.10.: 50 % was far too big; big test: 40 % kept nearly every object whole, 0 % cut larger ones)
-BBOX_NO_SELECTION = "Insert reference needs a selection: draw a rectangle where the object goes."   # no run without one (user 23.11.)
+BBOX_NO_SELECTION = (
+    "Insert reference needs a selection: draw a rectangle where the object goes."  # no run without one (user 23.11.)
+)
 NO_SELECTION = "Select the area to fill first."
-SELECTION_EMPTY = "The selection is empty."           # G95 16-18 (user 15.12.): one place for each text that came up more than once
+SELECTION_EMPTY = (
+    "The selection is empty."  # G95 16-18 (user 15.12.): one place for each text that came up more than once
+)
 NO_DOCUMENT = "Open a document in PhotoCraft first."
 NO_PICK_PICTURE = "No picture to pick in: open Cut out again."
 # Quick Mask was on and switching it off left no selection (a marquee drawn in Quick Mask is lost; user 24.11., choice A)
-QUICK_MASK_NO_SELECTION = "Quick Mask mode was active in PhotoCraft but held no selection. Select an area and start again."   # his words, 15.12. (G98)
-BBOX_SENTENCE = "Place the result in <obj_1>."   # added to the prompt when BBOX is on and the text has no <obj_1> (user 30.10.)
+QUICK_MASK_NO_SELECTION = "Quick Mask mode was active in PhotoCraft but held no selection. Select an area and start again."  # his words, 15.12. (G98)
+BBOX_SENTENCE = (
+    "Place the result in <obj_1>."  # added to the prompt when BBOX is on and the text has no <obj_1> (user 30.10.)
+)
 
 
 def bbox_prompt(text: str) -> str:
@@ -261,10 +341,17 @@ def bbox_prompt(text: str) -> str:
     if t and t[-1] not in ".!?":
         t += "."
     return (t + " " + BBOX_SENTENCE).strip()
+
+
 # Fill with Flux 3 (plan B step 4, Fill round 5, 11.11.: crop + "Place" 8 of 8 good, all five hard cases; the user's choice):
 # no red mark, the selection's box is the layout box <obj_1> (its description = the typed text), this sentence names it
 BOX_FILL_PROMPT = "Place {text} in <obj_1>. Keep everything else unchanged."
-_FILL_VERBS = ("add ", "place ", "put ", "insert ")     # "add a red flower" (the Fill tip's example) must not become "Place add ..."
+_FILL_VERBS = (
+    "add ",
+    "place ",
+    "put ",
+    "insert ",
+)  # "add a red flower" (the Fill tip's example) must not become "Place add ..."
 PLACEHOLDER = "<DESCRIBE THE IMAGE>"
 
 
@@ -281,7 +368,7 @@ def box_fill_text(text: str) -> str:
     t = " ".join(text.split()).rstrip(".!")
     for verb in _FILL_VERBS:
         if t.lower().startswith(verb):
-            t = t[len(verb):].lstrip()
+            t = t[len(verb) :].lstrip()
             break
     return t
 
@@ -295,7 +382,7 @@ def sketch_text(text: str) -> str:
     prompt is always visible and editable). Left in, it becomes the generic sentence of the test rounds: "Turn this sketch
     into ...", "Replace the coloured scribbles with what they show, ..."; anywhere else it is dropped."""
     mark = models.SKETCH_MARK
-    for old in models.OLD_SKETCH_MARKS:      # a prompt saved before 21.11.
+    for old in models.OLD_SKETCH_MARKS:  # a prompt saved before 21.11.
         text = (text or "").replace(old, mark)
     if mark not in (text or ""):
         return text
@@ -307,14 +394,20 @@ def ref_scribble_object(request: str) -> str:
     """The object typed after "scribbles with" (without a leading a / an / the), "" when the text was rewritten."""
     m = re.search(r"scribbles with (.+?)(?:,|\.|$)", request or "")
     name = re.sub(r"^(a|an|the)\s+", "", m.group(1).strip(), flags=re.I) if m else ""
-    return "" if any(k in name for k in (models.REF_MARK,) + models.OLD_REF_MARKS) or refslots.mentions_reference(name) else name
+    return (
+        ""
+        if any(k in name for k in (models.REF_MARK,) + models.OLD_REF_MARKS) or refslots.mentions_reference(name)
+        else name
+    )
 
 
 def _drop_tags(sentence: str) -> str:
     """The sentence without its reference tags ("the book from <ref_image_1>" -> "the book")."""
     for t in refslots.reference_tags(sentence):
-        sentence = re.sub(r"\bwith\s+(?:the\s+)?" + re.escape(t), "with the object", sentence)     # the tag was the object
-        sentence = re.sub(r"\s*(?:\b(?:as shown in|shown in|as in|from|in|of|like)\s+)?(?:the\s+)?" + re.escape(t), "", sentence)
+        sentence = re.sub(r"\bwith\s+(?:the\s+)?" + re.escape(t), "with the object", sentence)  # the tag was the object
+        sentence = re.sub(
+            r"\s*(?:\b(?:as shown in|shown in|as in|from|in|of|like)\s+)?(?:the\s+)?" + re.escape(t), "", sentence
+        )
     return re.sub(r"\s+([,.!?])", r"\1", re.sub(r"[ 	]{2,}", " ", sentence)).strip()
 
 
@@ -334,13 +427,13 @@ def ref_scribble_split(text: str) -> tuple[str, str]:
     for x in parts:
         if not refslots.mentions_reference(x):
             keep.append(x)
-        elif re.search(r"\bscribbles?\b", x, re.I):           # the request itself
+        elif re.search(r"\bscribbles?\b", x, re.I):  # the request itself
             cut += refslots.reference_tags(x)
             keep.append(_drop_tags(x))
         else:
             past.append(x)
     name = ref_scribble_object(" ".join(x for x in keep if x))
-    if name:      # "It fills the scribbled area ..." (the size sentence) and "It looks exactly like ..."
+    if name:  # "It fills the scribbled area ..." (the size sentence) and "It looks exactly like ..."
         keep = [re.sub(r"^It\b", "The " + name, x) for x in keep]
     rest = " ".join(x for x in keep if x)
     if name:
@@ -383,10 +476,15 @@ def prompt_phase_nodes(graph: dict) -> set[str]:
 def mask_is_used(graph: dict) -> bool:
     """True when a pc:mask node feeds another node. Instruction-based editors (Fibo) load the mask but ignore it."""
     import re
-    ids = {nid for nid, n in graph.items()
-           if "mask" in re.findall(r"pc:\s*([a-z]+)", n.get("_meta", {}).get("title", "").lower())}
-    return any(isinstance(v, list) and v and str(v[0]) in ids
-               for n in graph.values() for v in n.get("inputs", {}).values())
+
+    ids = {
+        nid
+        for nid, n in graph.items()
+        if "mask" in re.findall(r"pc:\s*([a-z]+)", n.get("_meta", {}).get("title", "").lower())
+    }
+    return any(
+        isinstance(v, list) and v and str(v[0]) in ids for n in graph.values() for v in n.get("inputs", {}).values()
+    )
 
 
 def drop_layer(pc, lid) -> None:
@@ -419,7 +517,10 @@ def layer_visible(layer: dict) -> bool | None:
 def has_tag(graph: dict, tag: str) -> bool:
     """True when a node of the workflow is titled pc:<tag> (e.g. an image node: an instruction editor that needs a picture)."""
     import re
-    return any(tag in re.findall(r"pc:\s*([a-z]+)", n.get("_meta", {}).get("title", "").lower()) for n in graph.values())
+
+    return any(
+        tag in re.findall(r"pc:\s*([a-z]+)", n.get("_meta", {}).get("title", "").lower()) for n in graph.values()
+    )
 
 
 def effective_layer_mask(choice: str, mode: str, editor: bool, has_sel: bool) -> str:
@@ -433,7 +534,9 @@ def effective_layer_mask(choice: str, mode: str, editor: bool, has_sel: bool) ->
     return choice
 
 
-def flat_layer_mask(req: "Request", mask: "Image.Image", region: "imaging.Box", bbox: "imaging.Box | None") -> "Image.Image":
+def flat_layer_mask(
+    req: "Request", mask: "Image.Image", region: "imaging.Box", bbox: "imaging.Box | None"
+) -> "Image.Image":
     """Qwen Fill with an empty field, the size of `region`: opaque over the selection, then a short soft edge just outside it,
     as wide as Edge feather says (user 7.12.: inside, it showed where the picture has a clear line; out to the sides of the
     crop, it covered too much of the picture around a small selection)."""
@@ -442,8 +545,9 @@ def flat_layer_mask(req: "Request", mask: "Image.Image", region: "imaging.Box", 
     return imaging.outer_feather(mask.crop(region.pil()), radius)
 
 
-def soft_layer_mask(req: "Request", wf_paths: list, mask: "Image.Image", region: "imaging.Box",
-                    bbox: "imaging.Box | None") -> "Image.Image":
+def soft_layer_mask(
+    req: "Request", wf_paths: list, mask: "Image.Image", region: "imaging.Box", bbox: "imaging.Box | None"
+) -> "Image.Image":
     """The soft layer mask of a result, the size of `region` (the run and the feather preview use this one function)."""
     if is_editor(wf_paths):
         # an editor that regenerated the whole crop and never saw the mask (Qwen, Fibo): feather by a share of
@@ -491,7 +595,9 @@ def opens_new_document(req: "Request") -> bool:
     (gen_mp with new_document) and the Hires fix (user 9.12.: "dann wäre ein neues dokument besser")."""
     if req.mode == "upscale" or hires_on(req):
         return True
-    return req.mode in ("txt2img", "edit") and getattr(req, "gen_mp", 0) > 0 and bool(getattr(req, "new_document", False))
+    return (
+        req.mode in ("txt2img", "edit") and getattr(req, "gen_mp", 0) > 0 and bool(getattr(req, "new_document", False))
+    )
 
 
 def saves_at_run(req: "Request") -> bool:
@@ -501,17 +607,25 @@ def saves_at_run(req: "Request") -> bool:
     return req.mode in ("txt2img", "layout", "upscale") or opens_new_document(req)
 
 
-def placed_picture(src: "Image.Image", im: "Image.Image", place: "imaging.Box", layer_mask: "Image.Image | None") -> "Image.Image":
+def placed_picture(
+    src: "Image.Image", im: "Image.Image", place: "imaging.Box", layer_mask: "Image.Image | None"
+) -> "Image.Image":
     """The picture an automatic save of a kept layer writes (user 13.12., way B: "dann B"): the original with the layer PxC
     put into PhotoCraft (seam fix, drift, tone and colour match already in it) pasted at its place through its layer
     mask, 1:1 as the document shows it without the other layers. A layer with real transparency (Edit) keeps it."""
     base = imaging.to_rgb(src).copy()
     m = layer_mask.convert("L") if layer_mask is not None else None
     if m is not None and m.size != im.size:
-        m = m.resize(im.size, Image.BILINEAR)
+        m = m.resize(im.size, Image.Resampling.BILINEAR)
     if im.mode == "RGBA":
         alpha = im.getchannel("A")
-        m = alpha if m is None else Image.fromarray((np.asarray(alpha, dtype=np.uint16) * np.asarray(m, dtype=np.uint16) // 255).astype(np.uint8))
+        m = (
+            alpha
+            if m is None
+            else Image.fromarray(
+                (np.asarray(alpha, dtype=np.uint16) * np.asarray(m, dtype=np.uint16) // 255).astype(np.uint8)
+            )
+        )
     base.paste(im.convert("RGB"), (place.x, place.y), m)
     return base
 
@@ -534,7 +648,14 @@ def _where(sel: "imaging.Box", crop: "imaging.Box") -> tuple[str, int]:
     cy = (sel.center[1] - crop.y) / max(1, crop.h)
     horiz = "left" if cx < 0.38 else "right" if cx > 0.62 else "centre"
     vert = "upper" if cy < 0.38 else "lower" if cy > 0.62 else "middle"
-    where = "centre" if (horiz == "centre" and vert == "middle") else f"{vert} {horiz}".replace("middle left", "left").replace("middle right", "right").replace("upper centre", "top centre").replace("lower centre", "bottom centre")
+    where = (
+        "centre"
+        if (horiz == "centre" and vert == "middle")
+        else f"{vert} {horiz}".replace("middle left", "left")
+        .replace("middle right", "right")
+        .replace("upper centre", "top centre")
+        .replace("lower centre", "bottom centre")
+    )
     return where, round(100 * sel.w * sel.h / max(1, crop.w * crop.h))
 
 
@@ -550,24 +671,32 @@ def placement_hint(sel: "imaging.Box", crop: "imaging.Box") -> str:
 # frame and kept the subject). What works is a command to erase and to paint the scenery behind.
 # Multi-part figure (knight with weapon, tight frame): "Erase the main subject ..." left head-less legs standing; naming
 # "every part of it, its limbs, clothing, accessories and anything it holds" removed all of it in one pass (2 seeds).
-REMOVE_PROMPT = ("Erase everything inside the red {shape} completely: the whole subject from top to bottom, including "
-                 "every part of it, its limbs, clothing, accessories and anything it holds. Paint the empty scenery "
-                 "behind it. Also remove the red {shape} itself.")
+REMOVE_PROMPT = (
+    "Erase everything inside the red {shape} completely: the whole subject from top to bottom, including "
+    "every part of it, its limbs, clothing, accessories and anything it holds. Paint the empty scenery "
+    "behind it. Also remove the red {shape} itself."
+)
 
 
 # Second wording, used for the second try: on a big table with food on it (tight frame) the first one changed nothing,
 # this one removed the table and most of what stood on it (but it left the legs of a knight standing). Neither wording
 # works everywhere, so the tries alternate A, B, A.
-REMOVE_PROMPT_ALT = ("Erase everything inside the red {shape} completely: the whole object including everything standing "
-                     "or lying on it and everything attached to it. Paint the empty scenery behind it, continuing the "
-                     "surroundings. Also remove the red {shape} itself.")
+REMOVE_PROMPT_ALT = (
+    "Erase everything inside the red {shape} completely: the whole object including everything standing "
+    "or lying on it and everything attached to it. Paint the empty scenery behind it, continuing the "
+    "surroundings. Also remove the red {shape} itself."
+)
 
 
 # With a name for the object (an optional text, Flux Klein): the model is told WHAT to remove, not only where.
-REMOVE_TARGET_PROMPT = ("Remove {target} that is inside the red {shape}, including every part of it and anything it holds or "
-                        "stands on. Paint the empty scenery behind it, continuing the surroundings. Also remove the red {shape} itself.")
-REMOVE_TARGET_PROMPT_ALT = ("Delete {target} inside the red {shape} completely and fill that area with the background that would be "
-                            "behind it. Keep everything outside the red {shape} as it is. Also remove the red {shape} itself.")
+REMOVE_TARGET_PROMPT = (
+    "Remove {target} that is inside the red {shape}, including every part of it and anything it holds or "
+    "stands on. Paint the empty scenery behind it, continuing the surroundings. Also remove the red {shape} itself."
+)
+REMOVE_TARGET_PROMPT_ALT = (
+    "Delete {target} inside the red {shape} completely and fill that area with the background that would be "
+    "behind it. Keep everything outside the red {shape} as it is. Also remove the red {shape} itself."
+)
 
 
 def remove_prompt(mask: "Image.Image", attempt: int = 0, target: str = "") -> str:
@@ -583,21 +712,27 @@ def remove_prompt(mask: "Image.Image", attempt: int = 0, target: str = "") -> st
 
 # Remove with a named object, Flux 3 / Flux 2 / Fibo (user 16.11., docs/tests/remove-name-ergebnis.md; Qwen keeps
 # remove_prompt). Sentence D: objects that only partly reach into the selection stay (they were removed too with C).
-REMOVE_NAMED_PROMPT = ("Remove {target} inside the red {shape} completely, including every part of it and anything it holds. "
-                       "Paint the empty scenery behind it, continuing the surroundings. Keep every other object that only "
-                       "partly reaches into the red {shape} exactly as it is. Also remove the red {shape} itself.")
+REMOVE_NAMED_PROMPT = (
+    "Remove {target} inside the red {shape} completely, including every part of it and anything it holds. "
+    "Paint the empty scenery behind it, continuing the surroundings. Keep every other object that only "
+    "partly reaches into the red {shape} exactly as it is. Also remove the red {shape} itself."
+)
 # Empty field: the model's text model names the object inside the red outline (question a of the test, 2 to 5 words)
-REMOVE_NAME_QUESTION = ("What is the main object inside the red outline? Answer with 2 to 5 English words, like \"the brown goat\". "
-                        "Only the words, no sentence.")
+REMOVE_NAME_QUESTION = (
+    'What is the main object inside the red outline? Answer with 2 to 5 English words, like "the brown goat". '
+    "Only the words, no sentence."
+)
 # E (Flux 3): its upsampler writes the instruction for the user's words, with the crop Remove sends; a fixed end makes sure
 # the red line goes too (user 16.11.: "Ganzer Satz, fester Schluss"; E against F 5:0)
-REMOVE_WRITE_QUESTION = ("The user wants to remove this from the picture: \"{text}\". The object is marked with a red outline. "
-                         "Write one or two short English sentences for an image editor that remove exactly this object completely, "
-                         "with every part of it and anything it holds, and paint the empty scenery behind it. Describe the object "
-                         "precisely (kind, colour, position) so that no other object is confused with it, and name objects nearby "
-                         "that must stay. Only the sentences, no explanation.")
+REMOVE_WRITE_QUESTION = (
+    'The user wants to remove this from the picture: "{text}". The object is marked with a red outline. '
+    "Write one or two short English sentences for an image editor that remove exactly this object completely, "
+    "with every part of it and anything it holds, and paint the empty scenery behind it. Describe the object "
+    "precisely (kind, colour, position) so that no other object is confused with it, and name objects nearby "
+    "that must stay. Only the sentences, no explanation."
+)
 REMOVE_WRITE_END = " Also remove the red {shape} itself."
-REMOVE_NAME_WORDS = 8          # at most this many words of a name the text model gave
+REMOVE_NAME_WORDS = 8  # at most this many words of a name the text model gave
 
 
 _REMOVE_VERB = re.compile(r"^(please\s+)?(remove|delete|erase|get rid of|take out|take away)\b[\s:]*", re.I)
@@ -644,8 +779,13 @@ def clean_remove_name(text: str) -> str:
     t = re.sub(r"\s*\b(inside|within|in) the red(-| )?(outlined?|rectangle|frame|area)( area)?\b", "", t, flags=re.I)
     t = t.strip().strip("\"'“”,:").strip()
     t = re.sub(r"\s+(held|holding|carried|resting|lying|standing|placed)\b.*$", "", t, flags=re.I)
-    t = re.sub(r"\s+(in|on|at|across|under|next to) (the|a|an|his|her|their) (hands?|table|desk|floor|ground|foreground|"
-               r"background)\b.*$", "", t, flags=re.I)
+    t = re.sub(
+        r"\s+(in|on|at|across|under|next to) (the|a|an|his|her|their) (hands?|table|desk|floor|ground|foreground|"
+        r"background)\b.*$",
+        "",
+        t,
+        flags=re.I,
+    )
     t = re.sub(r"\s+on (table|desk|floor|ground)$", "", t, flags=re.I)
     if not t:
         return ""
@@ -661,7 +801,9 @@ def clean_remove_writing(text: str) -> str:
     """(E) The upsampler's answer as it goes to the image model: one line, no quotes, no talk about the task (sentences that
     start "Here", "Note", "The user", "Only", "Sure"), at most three sentences, ending in a full stop."""
     t = " ".join(text.replace("\n", " ").split()).strip().strip("\"'“”")
-    t = re.sub(r"^(here\b|sure\b|okay\b)[^:.!?]*:\s*", "", t, flags=re.I).strip("\"'“” ")   # "Here is the instruction: ..."
+    t = re.sub(r"^(here\b|sure\b|okay\b)[^:.!?]*:\s*", "", t, flags=re.I).strip(
+        "\"'“” "
+    )  # "Here is the instruction: ..."
     parts = [s.strip() for s in re.split(r"(?<=[.!?])\s+", t) if s.strip()]
     parts = [s for s in parts if not re.match(r"(here|note|the user|only|sure|okay|ok)\b", s, flags=re.I)][:3]
     t = " ".join(parts).strip("\"'“” ")
@@ -689,40 +831,55 @@ def _shape(mask: "Image.Image") -> str:
 # Fill Selection with an instruction editor (Fibo ignores the mask): the selection is drawn into the picture as a red
 # outline and this fixed sentence wraps the typed text. Live test (meadow + lake, "a red fox", "a campfire with a pot",
 # "a rowing boat", "a heron"): the objects appeared at the marked spot; without the outline they appeared anywhere.
-FILL_PROMPT = ("{text}. Place it only inside the red {shape}, scaled to fit it and blended into the scene "
-               "(light, shadows, perspective). Do not change anything outside the red {shape}. "
-               "Also remove the red {shape} itself.")
+FILL_PROMPT = (
+    "{text}. Place it only inside the red {shape}, scaled to fit it and blended into the scene "
+    "(light, shadows, perspective). Do not change anything outside the red {shape}. "
+    "Also remove the red {shape} itself."
+)
 
 
 # Qwen Image 2.1 Edit read "scaled to fit it" as "small enough to fit": in the test round of 28.10. its boat and shark
 # came out at a realistic size far inside the outline, where Fibo filled it. Qwen gets its own first sentence.
-FILL_PROMPT_LARGE = ("{text}. Make it as large as the red {shape}, filling it from edge to edge, and blend it into "
-                     "the scene (light, shadows, perspective). Do not change anything outside the red {shape}. "
-                     "Also remove the red {shape} itself.")
+FILL_PROMPT_LARGE = (
+    "{text}. Make it as large as the red {shape}, filling it from edge to edge, and blend it into "
+    "the scene (light, shadows, perspective). Do not change anything outside the red {shape}. "
+    "Also remove the red {shape} itself."
+)
 
 
 # Flux 2 Klein: Qwen's sentence plus "its natural shape" (approach C of the Flux Fill round 2, 10.11.: 8 of 8 good on the
 # eight harder cases, Qwen's sentence alone 6 of 8; the user chose C; docs/tests/fill-flux-ergebnis.md). The red line was
 # left in none of the pictures.
-FILL_PROMPT_NATURAL = ("{text}. Make it as large as the red {shape}, filling it from edge to edge, and blend it into the scene "
-                       "(light, shadows, perspective). Give it its natural shape: the red {shape} only marks the area, it is not "
-                       "the shape of the object. Do not change anything outside the red {shape}. Also remove the red {shape} itself.")
+FILL_PROMPT_NATURAL = (
+    "{text}. Make it as large as the red {shape}, filling it from edge to edge, and blend it into the scene "
+    "(light, shadows, perspective). Give it its natural shape: the red {shape} only marks the area, it is not "
+    "the shape of the object. Do not change anything outside the red {shape}. Also remove the red {shape} itself."
+)
 
 
 # MiniMax H3 Image "Add something new" (way V, user 15.12.: "weiter vorne ein satz im prompt steht, desto wichtiger ist er"):
 # the outline goes right after the place. Qwen's sentence with the keep sentence at the end left the red outline in the
 # armchair twice out of two; this one in none of six, all six usable (docs/plan-minimax-h3-image.md).
-FILL_PROMPT_MINIMAX = ("{text} inside the red {shape}, filling it from edge to edge. Then remove the red {shape} completely, no red "
-                       "line may remain in the result. Keep every object and person that is already there. Blend it into the scene "
-                       "(light, shadows, perspective). Do not change anything outside the red {shape}.")
+FILL_PROMPT_MINIMAX = (
+    "{text} inside the red {shape}, filling it from edge to edge. Then remove the red {shape} completely, no red "
+    "line may remain in the result. Keep every object and person that is already there. Blend it into the scene "
+    "(light, shadows, perspective). Do not change anything outside the red {shape}."
+)
 
 
 def fill_prompt(text: str, mask: "Image.Image", workflow: str | None = None) -> str:
     """The instruction for Fill with an instruction editor; Qwen's workflows get the wording that asks for the full size,
     Flux 2's that wording plus the natural shape, MiniMax its own (FILL_PROMPT_MINIMAX)."""
     name = Path(workflow).name if workflow else ""
-    tpl = (FILL_PROMPT_NATURAL if name.startswith("flux2-klein") else FILL_PROMPT_LARGE if name.startswith("qwen-image")
-           else FILL_PROMPT_MINIMAX if name.startswith("minimax-h3-image") else FILL_PROMPT)
+    tpl = (
+        FILL_PROMPT_NATURAL
+        if name.startswith("flux2-klein")
+        else FILL_PROMPT_LARGE
+        if name.startswith("qwen-image")
+        else FILL_PROMPT_MINIMAX
+        if name.startswith("minimax-h3-image")
+        else FILL_PROMPT
+    )
     return tpl.format(text=text.strip().rstrip(".!"), shape=_shape(mask))
 
 
@@ -739,11 +896,15 @@ def fill_plain_on() -> bool:
     return os.environ.get(FILL_PLAIN_ENV, "") == "1"
 
 
-FILL_FLAT_PROMPT = ("{text}. Place it in the empty area of one flat colour, filling that area, and blend it into the scene "
-                    "(light, shadows, perspective); no flat colour may remain. Do not change anything outside that area.")
+FILL_FLAT_PROMPT = (
+    "{text}. Place it in the empty area of one flat colour, filling that area, and blend it into the scene "
+    "(light, shadows, perspective); no flat colour may remain. Do not change anything outside that area."
+)
 # the same with a reference image (G68, user 10.12.: it left red boxes too): the text names the image, it is scaled to the area
-FILL_FLAT_REF_PROMPT = ("{text}. Place it in the empty area of one flat colour, scaled to fill that area and blended into the "
-                        "scene (light, shadows, perspective); no flat colour may remain. Do not change anything outside that area.")
+FILL_FLAT_REF_PROMPT = (
+    "{text}. Place it in the empty area of one flat colour, scaled to fill that area and blended into the "
+    "scene (light, shadows, perspective); no flat colour may remain. Do not change anything outside that area."
+)
 
 
 def fill_flat_prompt(text: str, ref: bool = False) -> str:
@@ -755,11 +916,15 @@ def fill_flat_prompt(text: str, ref: bool = False) -> str:
 # Fill Selection with a reference image (FR2, user 7.12.): the typed text names the image by its tag ("place the cup from
 # image 2 on the table"); the crop gets the red outline like Fill and this sentence follows the text. Qwen and Flux 2: the
 # form of FR0 (N7, red outline); Flux 3: the sentence of probe P2 (6 of 6 good, the place first, then the outline goes).
-FILL_REF_PROMPT = ("{text}. Place it inside the red {shape}, scaled and blended into the scene (light, shadows, perspective). "
-                   "Do not change anything outside the red {shape}. Also remove the red {shape} itself.")
-FILL_REF_PROMPT_P2 = ("{text}. Place it inside the red {shape}, exactly where the {shape} is, scaled and blended into the scene "
-                      "(light, shadows, perspective). Then remove the red {shape} completely, no red line may remain in the "
-                      "result. Do not change anything outside the red {shape}.")
+FILL_REF_PROMPT = (
+    "{text}. Place it inside the red {shape}, scaled and blended into the scene (light, shadows, perspective). "
+    "Do not change anything outside the red {shape}. Also remove the red {shape} itself."
+)
+FILL_REF_PROMPT_P2 = (
+    "{text}. Place it inside the red {shape}, exactly where the {shape} is, scaled and blended into the scene "
+    "(light, shadows, perspective). Then remove the red {shape} completely, no red line may remain in the "
+    "result. Do not change anything outside the red {shape}."
+)
 
 
 # Way K (Ideogram 4.6 Fill "Add something new", user 13.12.: "A für ideogram bauen wir es ein", parameters "A: S2cf, Option
@@ -767,19 +932,22 @@ FILL_REF_PROMPT_P2 = ("{text}. Place it inside the red {shape}, exactly where th
 # box around it, the box in a caption PxC writes itself (Magic Prompt off), sent at its own size up to 3 MP (the window's
 # "original size" tick allows up to 4 MP); back comes the box grown by 15 % with a soft edge, and the mask follows the new
 # object (way C). Probe: tests/live_ideogram_fill_ref.py, way s2cf (box_run, crop_around, box_back).
-FILL_K_CONTEXT = 0.5       # the probe's crop, twice the box's sides = Context 50 % (its start value; the slider works here too, user 15.12.: A)
-FILL_K_MIN_PX = 32         # at least this much around the box on every side (imaging.grow_box)
-FILL_K_MP = 3.1            # sent at the crop's own size up to this many megapixels (s2c)
-FILL_K_MP_HIGH = 4.0       # ... up to this with "Send selection in original size" on (user 13.12.: "Option 4 MP")
-FILL_K_BASE = 1024         # a small crop is drawn at least at Edit's size (the probe ran as Edit image)
-FILL_K_MARGIN = 0.15       # back: the box grown by this share of its size on every side
+FILL_K_CONTEXT = 0.5  # the probe's crop, twice the box's sides = Context 50 % (its start value; the slider works here too, user 15.12.: A)
+FILL_K_MIN_PX = 32  # at least this much around the box on every side (imaging.grow_box)
+FILL_K_MP = 3.1  # sent at the crop's own size up to this many megapixels (s2c)
+FILL_K_MP_HIGH = 4.0  # ... up to this with "Send selection in original size" on (user 13.12.: "Option 4 MP")
+FILL_K_BASE = 1024  # a small crop is drawn at least at Edit's size (the probe ran as Edit image)
+FILL_K_MARGIN = 0.15  # back: the box grown by this share of its size on every side
 
 
 def fill_k_region(bbox: "imaging.Box", canvas: tuple[int, int], context: float = FILL_K_CONTEXT) -> "imaging.Box":
     """K: the box with `context` times its width / height more on each side (50 % = twice its size), shifted and clipped to stay
     inside the picture."""
     W, H = canvas
-    cw, ch = (min(full, max(side + 2 * FILL_K_MIN_PX, round(side * (1 + 2 * context)))) for side, full in ((bbox.w, W), (bbox.h, H)))
+    cw, ch = (
+        min(full, max(side + 2 * FILL_K_MIN_PX, round(side * (1 + 2 * context))))
+        for side, full in ((bbox.w, W), (bbox.h, H))
+    )
     x = min(max(0, bbox.x + bbox.w // 2 - cw // 2), W - cw)
     y = min(max(0, bbox.y + bbox.h // 2 - ch // 2), H - ch)
     return imaging.Box(x, y, cw, ch)
@@ -794,19 +962,29 @@ def fill_k_caption(text: str, bbox: "imaging.Box", region: "imaging.Box") -> str
     """K: Ideogram's instruction caption from the typed text alone, with the box ([ymin, xmin, ymax, xmax] on 0-1000 of
     the crop); compact JSON as the probe sent it (tests/live_ideogram46_bbox.py own_caption, compact)."""
     l, t = bbox.x - region.x, bbox.y - region.y
-    box = [round(1000 * t / region.h), round(1000 * l / region.w),
-           round(1000 * (t + bbox.h) / region.h), round(1000 * (l + bbox.w) / region.w)]
+    box = [
+        round(1000 * t / region.h),
+        round(1000 * l / region.w),
+        round(1000 * (t + bbox.h) / region.h),
+        round(1000 * (l + bbox.w) / region.w),
+    ]
     text = text.strip()
-    cap = {"instruction_caption": {
-        "high_level_instruction": text,
-        "content_change_instructions": [{"type": "obj", "bbox": box, "desc": text}],
-        "content_that_stay_the_same": [], "style_change_instructions": [], "style_that_stay_the_same": []}}
+    cap = {
+        "instruction_caption": {
+            "high_level_instruction": text,
+            "content_change_instructions": [{"type": "obj", "bbox": box, "desc": text}],
+            "content_that_stay_the_same": [],
+            "style_change_instructions": [],
+            "style_that_stay_the_same": [],
+        }
+    }
     return json.dumps(cap, ensure_ascii=False, separators=(",", ":"))
 
 
 def fill_k_mask(bbox: "imaging.Box", region: "imaging.Box") -> "Image.Image":
     """K: the layer mask in the crop: the box grown by FILL_K_MARGIN on every side, with a soft edge (box_back)."""
     from PIL import ImageDraw, ImageFilter
+
     l, t = bbox.x - region.x, bbox.y - region.y
     r, b = l + bbox.w, t + bbox.h
     gx, gy = round(bbox.w * FILL_K_MARGIN), round(bbox.h * FILL_K_MARGIN)
@@ -832,33 +1010,48 @@ def fill_ref_prompt(text: str, mask: "Image.Image", workflow: str | None = None)
     """The instruction for Fill Selection with a reference image (FR2): Flux 3 the P2 sentence, MiniMax its Fill
     sentence (way V, 15.12.: 5 of 5 good with a reference image), the others FR0's."""
     name = Path(workflow).name if workflow else ""
-    tpl = (FILL_REF_PROMPT_P2 if name.startswith("flux3-klein") else FILL_PROMPT_MINIMAX if name.startswith("minimax-h3-image")
-           else FILL_REF_PROMPT)
+    tpl = (
+        FILL_REF_PROMPT_P2
+        if name.startswith("flux3-klein")
+        else FILL_PROMPT_MINIMAX
+        if name.startswith("minimax-h3-image")
+        else FILL_REF_PROMPT
+    )
     return tpl.format(text=text.strip().rstrip(".!"), shape=_shape(mask))
 
 
 # Fill Selection with an empty field: the selection continues its surroundings (user 7.12., docs/plan/fill-leer-neutral.md).
 # "flat" (Qwen, q-E0 / q-EP): the place goes out in one flat colour with the red outline and this sentence; every second
 # variant also asks for the blur and grain. "denoise" (Flux 3, I0): its Text to image graph as an inpaint from the photo.
-BLEND_PROMPT = ("The area inside the red {shape} is empty, a flat colour. Fill it with the same material and texture as its "
-                "surroundings, so that the background continues naturally; no new objects. Do not change anything outside "
-                "the red {shape}. Also remove the red {shape} itself.")
+BLEND_PROMPT = (
+    "The area inside the red {shape} is empty, a flat colour. Fill it with the same material and texture as its "
+    "surroundings, so that the background continues naturally; no new objects. Do not change anything outside "
+    "the red {shape}. Also remove the red {shape} itself."
+)
 BLEND_PRESERVE = " Preserve the blur, sharpness and grain of the surroundings."
 # G85 (user 14.12., follow-up probe 20261214-2105-nach): Fibo "flat" with the selection blurred (imaging.blurred_area, 12 of
 # 12), always this sentence; Flux 2 "black": the selection painted black, grown by FILL_BLACK_GROW, his sentence (9 of 12)
-BLEND_BLUR_PROMPT = ("The area inside the red {shape} is blurred. Fill it with the same material and texture as its "
-                     "surroundings, so that the background continues naturally; no new objects. Do not change anything "
-                     "outside the red {shape}. Also remove the red {shape} itself.")
+BLEND_BLUR_PROMPT = (
+    "The area inside the red {shape} is blurred. Fill it with the same material and texture as its "
+    "surroundings, so that the background continues naturally; no new objects. Do not change anything "
+    "outside the red {shape}. Also remove the red {shape} itself."
+)
 FILL_BLACK_PROMPT = "replace the black"
 FILL_BLACK_GROW = 0.10
 # way M3 (MiniMax, 15.12., docs/plan-minimax-h3-image.md: 12 of 12 at the edge and in the middle): the selection mid grey in
 # <Picture 1>, the outpaint LoRA's graph, its sentence and this scene; the crop starts from the photo with a noise mask
-MINIMAX_BLEND_PROMPT = ("Outpaint <Picture 1>: replace the solid gray areas with a seamless continuation of the scene, "
-                        "keeping the existing picture unchanged. Scene: the same surroundings continue naturally, no new objects.")
-BLEND_GREY_WORKFLOWS = {"minimax-h3-image-edit.json": "minimax-h3-image-outpaint.json"}    # way M3: the graph with the LoRA
-BLEND_PHOTO_PROMPT = ("A photograph. The same material and texture as the surroundings continues seamlessly across the whole "
-                      "picture; no objects.")
-BLEND_WORKFLOWS = {"flux3-klein-edit.json": "flux3-klein-t2i.json"}     # "denoise": the Text to image graph of the model
+MINIMAX_BLEND_PROMPT = (
+    "Outpaint <Picture 1>: replace the solid gray areas with a seamless continuation of the scene, "
+    "keeping the existing picture unchanged. Scene: the same surroundings continue naturally, no new objects."
+)
+BLEND_GREY_WORKFLOWS = {
+    "minimax-h3-image-edit.json": "minimax-h3-image-outpaint.json"
+}  # way M3: the graph with the LoRA
+BLEND_PHOTO_PROMPT = (
+    "A photograph. The same material and texture as the surroundings continues seamlessly across the whole "
+    "picture; no objects."
+)
+BLEND_WORKFLOWS = {"flux3-klein-edit.json": "flux3-klein-t2i.json"}  # "denoise": the Text to image graph of the model
 BLEND_DENOISE = 0.75
 BLEND_STATUS = "No prompt: blending into the surroundings"
 # way ST (G85, user 14.12.: "passt das bauen wir so ein"): Ideogram 4.6, Fill with an empty field, a selection near the
@@ -878,7 +1071,7 @@ def drift_wanted() -> bool:
 
 def is_blend(req: "Request") -> bool:
     """Fill Selection with an empty field, with a model that can blend into the surroundings."""
-    return bool(req.fill_empty and req.mode == "inpaint" and not req.remove and not (req.params.prompt or "").strip())
+    return bool(req.fill.empty and req.mode == "inpaint" and not req.remove and not (req.params.prompt or "").strip())
 
 
 def blend_prompt(mask: "Image.Image", k: int = 0) -> str:
@@ -890,31 +1083,41 @@ def black_request(req: "Request", p: "workflows.GenParams") -> "Request":
     """Flux 2's Fill with an empty field (G85, user 14.12.): runs as "Edit what's there" with FILL_BLACK_PROMPT on the
     picture with the selection painted black (Bridge._plan), exactly as the probe ran it: no writer, the mask follows."""
     p.prompt = FILL_BLACK_PROMPT
-    return dataclasses.replace(req, fill_empty="", fill_black=True, fill_plain=True, fill_object=True, enhance=False)
+    return dataclasses.replace(
+        req, fill=dataclasses.replace(req.fill, empty="", black=True, plain=True, follow_object=True), enhance=False
+    )
 
 
 def blend_request(req: "Request") -> "Request":
     """The request of a blend run with the values of the tests: no writer, box or object mask, the layer mask at full
     density, the variants one after the other (Qwen's sentences differ)."""
-    req = dataclasses.replace(req, enhance=False, fill_box=False, fill_object=False, one_by_one=True)
-    if req.fill_empty == "flat" and req.blend_grey:      # way M3 (MiniMax): the graph with the outpaint LoRA
+    req = dataclasses.replace(
+        req, fill=dataclasses.replace(req.fill, box=False, follow_object=False), enhance=False, one_by_one=True
+    )
+    if req.fill.empty == "flat" and req.fill.blend_grey:  # way M3 (MiniMax): the graph with the outpaint LoRA
         wf = Path(req.workflow or "")
         grey = wf.with_name(BLEND_GREY_WORKFLOWS[wf.name]) if wf.name in BLEND_GREY_WORKFLOWS else None
         if grey is None or not grey.is_file():
-            raise BridgeError(f"Fill Selection with an empty prompt needs the workflow {BLEND_GREY_WORKFLOWS.get(wf.name, 'with the outpaint LoRA')} "
-                              f"beside {wf.name}. Or describe what should appear in the selection.")
+            raise BridgeError(
+                f"Fill Selection with an empty prompt needs the workflow {BLEND_GREY_WORKFLOWS.get(wf.name, 'with the outpaint LoRA')} "
+                f"beside {wf.name}. Or describe what should appear in the selection."
+            )
         return dataclasses.replace(req, workflow=str(grey))
-    if req.fill_empty == "flat":          # the size follows "Send canvas in original size" like every Fill (user 7.12.; rated at 2 MP)
+    if (
+        req.fill.empty == "flat"
+    ):  # the size follows "Send canvas in original size" like every Fill (user 7.12.; rated at 2 MP)
         return req
     wf = Path(req.workflow or "")
     t2i = wf.with_name(BLEND_WORKFLOWS[wf.name]) if wf.name in BLEND_WORKFLOWS else None
     if t2i is None or not t2i.is_file():
-        raise BridgeError("Fill Selection with an empty prompt needs the workflow flux3-klein-t2i.json beside "
-                          "flux3-klein-edit.json. Or describe what should appear in the selection.")
+        raise BridgeError(
+            "Fill Selection with an empty prompt needs the workflow flux3-klein-t2i.json beside "
+            "flux3-klein-edit.json. Or describe what should appear in the selection."
+        )
     # way F (user 8.12.: "G ist schlecht, es macht zu harte übergänge, H hat zu wenig kontext. wir nehmen F"): the soft
     # edge outside, Edge feather 10 %, the mask at full density like every layer mask; its Context 0.5 is the start value of
     # Flux 3's whole Fill and the slider works here too (user 15.12.)
-    return dataclasses.replace(req, workflow=str(t2i), context=req.blend_context or req.context)
+    return dataclasses.replace(req, workflow=str(t2i), context=req.fill.blend_context or req.context)
 
 
 def cut_strips(job: "Job", results: list, crop_plain: "Image.Image | None") -> "tuple[list, Image.Image | None, Job]":
@@ -924,20 +1127,33 @@ def cut_strips(job: "Job", results: list, crop_plain: "Image.Image | None") -> "
     x0, y0 = max(r.x, k.x), max(r.y, k.y)
     x1, y1 = min(r.x + r.w, k.x + k.w), min(r.y + r.h, k.y + k.h)
     gw, gh = job.size
-    cut = (round((x0 - r.x) * gw / r.w), round((y0 - r.y) * gh / r.h),
-           round((x1 - r.x) * gw / r.w), round((y1 - r.y) * gh / r.h))
+    cut = (
+        round((x0 - r.x) * gw / r.w),
+        round((y0 - r.y) * gh / r.h),
+        round((x1 - r.x) * gw / r.w),
+        round((y1 - r.y) * gh / r.h),
+    )
     results = [(lb, [im.crop(cut) for im in ims]) for lb, ims in results]
     if crop_plain is not None:
         crop_plain = crop_plain.crop(cut)
     bbox = job.bbox and imaging.Box(job.bbox.x - k.x, job.bbox.y - k.y, job.bbox.w, job.bbox.h)
-    job = dataclasses.replace(job, src=job.src.crop(k.pil()), mask=job.mask.crop(k.pil()), canvas=(k.w, k.h),
-                              region=imaging.Box(x0 - k.x, y0 - k.y, x1 - x0, y1 - y0), bbox=bbox,
-                              size=(cut[2] - cut[0], cut[3] - cut[1]), strips=None)
+    job = dataclasses.replace(
+        job,
+        src=job.src.crop(k.pil()),
+        mask=job.mask.crop(k.pil()),
+        canvas=(k.w, k.h),
+        region=imaging.Box(x0 - k.x, y0 - k.y, x1 - x0, y1 - y0),
+        bbox=bbox,
+        size=(cut[2] - cut[0], cut[3] - cut[1]),
+        strips=None,
+    )
     return results, crop_plain, job
 
 
-FILL_OUTLINE_TRIES = 2     # Fill with the red outline: tries before FILL_OUTLINE_LEFT (user 15.12., MiniMax Add d4a)
-FILL_OUTLINE_LEFT = "The model left the red mark in the picture twice. Click Generate again, or select a slightly different area."
+FILL_OUTLINE_TRIES = 2  # Fill with the red outline: tries before FILL_OUTLINE_LEFT (user 15.12., MiniMax Add d4a)
+FILL_OUTLINE_LEFT = (
+    "The model left the red mark in the picture twice. Click Generate again, or select a slightly different area."
+)
 
 
 def outline_width(gen_w: int, gen_h: int) -> int:
@@ -948,15 +1164,25 @@ def outline_width(gen_w: int, gen_h: int) -> int:
 def _margin_sides(keep: "imaging.Box", canvas: tuple[int, int]) -> str:
     """Where the new canvas is: "left", "top and right", "left, top and bottom" ..."""
     W, H = canvas
-    sides = [name for name, added in (("left", keep.x > 0), ("top", keep.y > 0),
-                                      ("right", keep.x + keep.w < W), ("bottom", keep.y + keep.h < H)) if added]
+    sides = [
+        name
+        for name, added in (
+            ("left", keep.x > 0),
+            ("top", keep.y > 0),
+            ("right", keep.x + keep.w < W),
+            ("bottom", keep.y + keep.h < H),
+        )
+        if added
+    ]
     return ", ".join(sides[:-1]) + " and " + sides[-1] if len(sides) > 1 else (sides[0] if sides else "")
 
 
 def outpaint_hint(keep: "imaging.Box", canvas: tuple[int, int]) -> str:
     """For instruction-based editors (Qwen, Flux), which ignore the mask: say what the white margin is."""
-    return (f" (The white margin on the {_margin_sides(keep, canvas)} of the image is empty canvas. Extend the scene seamlessly into it, "
-            "continuing what is visible at its edge, and leave no white. Keep the existing picture unchanged.)")
+    return (
+        f" (The white margin on the {_margin_sides(keep, canvas)} of the image is empty canvas. Extend the scene seamlessly into it, "
+        "continuing what is visible at its edge, and leave no white. Keep the existing picture unchanged.)"
+    )
 
 
 # Fibo's own wording (A/B test 28.10., 80 runs: margin filled in 30 of 30 runs on every side and on two sides, the old
@@ -964,18 +1190,27 @@ def outpaint_hint(keep: "imaging.Box", canvas: tuple[int, int]) -> str:
 # Krea 2 / MOSS Expand: the question for the Describe button. A/B test 29.10. (docs/tests/krea-moss-expand-ab.md): with an
 # empty prompt ~22 of 24 margins got unrelated things, a description naming the main subject painted it twice in ~12 of 24,
 # this description of the surroundings only fitted in 24 of 24.
-SCENE_QUESTION = ("Describe only the setting and the background of this picture in one sentence: the place, the surfaces, "
-                  "the style and the light. Do not mention the main subject (people, animals or the central object).")
+SCENE_QUESTION = (
+    "Describe only the setting and the background of this picture in one sentence: the place, the surfaces, "
+    "the style and the light. Do not mention the main subject (people, animals or the central object)."
+)
 
 # Flux 3 Expand (flux3-klein-outpaint.json): the outpaint LoRA's own first sentence, the typed text after "Scene:"; the
 # margin is mid grey, the colour the LoRA was trained on (Pixaroma's "14. Flux 3 Klein - Outpaint")
-FLUX3_OUTPAINT_PROMPT = ("Outpaint the image: replace the solid gray areas with a seamless continuation of the scene, "
-                         "keeping the existing picture unchanged.")
+FLUX3_OUTPAINT_PROMPT = (
+    "Outpaint the image: replace the solid gray areas with a seamless continuation of the scene, "
+    "keeping the existing picture unchanged."
+)
 GREY_OUTPAINT = (128, 128, 128)
 # MiniMax Expand (minimax-h3-image-outpaint.json, user 4.12.): the sentence ausboss' MiniMax outpaint LoRA was trained on
-MINIMAX_OUTPAINT_PROMPT = ("Outpaint <Picture 1>: replace the solid gray areas with a seamless continuation of the scene, "
-                           "keeping the existing picture unchanged.")
-_GREY_OUTPAINT_GRAPHS = {"flux3-klein-outpaint": FLUX3_OUTPAINT_PROMPT, "minimax-h3-image-outpaint": MINIMAX_OUTPAINT_PROMPT}
+MINIMAX_OUTPAINT_PROMPT = (
+    "Outpaint <Picture 1>: replace the solid gray areas with a seamless continuation of the scene, "
+    "keeping the existing picture unchanged."
+)
+_GREY_OUTPAINT_GRAPHS = {
+    "flux3-klein-outpaint": FLUX3_OUTPAINT_PROMPT,
+    "minimax-h3-image-outpaint": MINIMAX_OUTPAINT_PROMPT,
+}
 
 
 def _grey_sentence(workflow: str | None) -> str:
@@ -988,11 +1223,15 @@ def grey_outpaint(workflow: str | None) -> bool:
     return bool(_grey_sentence(workflow))
 
 
-FIBO_OUTPAINT_PROMPT = ("Replace the white area on the {where} with a seamless continuation of the scene{text}. "
-                        "Keep the existing picture unchanged.")
+FIBO_OUTPAINT_PROMPT = (
+    "Replace the white area on the {where} with a seamless continuation of the scene{text}. "
+    "Keep the existing picture unchanged."
+)
 
 
-def outpaint_prompt(prompt: str, enhance: bool, keep: "imaging.Box", canvas: tuple[int, int], workflow: str | None = None) -> str:
+def outpaint_prompt(
+    prompt: str, enhance: bool, keep: "imaging.Box", canvas: tuple[int, int], workflow: str | None = None
+) -> str:
     """The instruction for an outpaint with an instruction editor: the typed description, "replace white" (live test:
     Fibo needs these words) and the explanation of what the white margin is. Live test, enhancement off: the short
     suffix alone did not fill the margin, the explanation has to stay. `enhance` is unused on purpose: both paths get
@@ -1032,31 +1271,32 @@ def after_prompt_nodes(graph: dict) -> set[str]:
 class Job:
     """What process_image works on and what placing the results needs (Bridge._plan): the picture, the crop that is
     generated and its size, and how a Fill / Remove / BBOX run is set up. All boxes in document pixels."""
-    src: "Image.Image | None"                 # the whole picture as the model should see it (Expand: margin white/grey/clear)
-    mask: "Image.Image | None"                # the selection (L, white = selected); None without one (and with BBOX)
-    canvas: tuple[int, int]                   # the document's width and height
-    region: "imaging.Box"                     # the crop that goes to the model and where the result goes back
-    size: tuple[int, int]                     # the size the model draws (gw, gh)
-    wf_paths: list                            # the workflow(s); [None] = the built-in graph
-    editor: bool = False                      # an instruction editor (no mask node used)
-    has_sel: bool = False                     # the selection counts in this mode
-    keep: "imaging.Box | None" = None         # Expand: where the original lies in the extended canvas
-    bbox: "imaging.Box | None" = None         # Fill / Expand: the selection's box
-    obj_box: "imaging.Box | None" = None      # BBOX: the selection's box (<obj_1>)
-    layout: "tuple | None" = None             # BBOX / Flux 3 Fill: the layout box for the graph
-    found: "scribble.Found | None" = None     # Scribble on photo: where the scribble is
-    removal: str = ""                         # "remove": Remove with an instruction editor (Bridge._kind)
-    fill: bool = False                        # Fill with an instruction editor: the marked area plus a wrapper around the text
-    fill_box: bool = False                    # Flux 3 Fill: the selection's box as <obj_1>, no red mark
-    fill_flat: bool = False                   # Ideogram 4.6 Fill with a text: the selection flat, no red mark (FILL_FLAT_PROMPT)
-    fill_plain: bool = False                  # Fill with a text, way P3 (Request.fill_plain): no mark, the sentence as it is
-    fill_k: bool = False                      # Fill "Add something new", way K (Request.fill_k): Edit of a crop 2x the box
-    fill_e1: bool = False                     # Fill "Edit what's there" with a reference image, way E1: no mark, the sentence
-    marked: bool = False                      # the crop gets the red outline
-    blend: str = ""                           # Fill with an empty field: "flat" or "denoise" (blend_request)
-    strips: "imaging.Box | None" = None       # way ST: where the document lies in the canvas widened by strips (FILL_STRIP);
+
+    src: "Image.Image | None"  # the whole picture as the model should see it (Expand: margin white/grey/clear)
+    mask: "Image.Image | None"  # the selection (L, white = selected); None without one (and with BBOX)
+    canvas: tuple[int, int]  # the document's width and height
+    region: "imaging.Box"  # the crop that goes to the model and where the result goes back
+    size: tuple[int, int]  # the size the model draws (gw, gh)
+    wf_paths: list  # the workflow(s); [None] = the built-in graph
+    editor: bool = False  # an instruction editor (no mask node used)
+    has_sel: bool = False  # the selection counts in this mode
+    keep: "imaging.Box | None" = None  # Expand: where the original lies in the extended canvas
+    bbox: "imaging.Box | None" = None  # Fill / Expand: the selection's box
+    obj_box: "imaging.Box | None" = None  # BBOX: the selection's box (<obj_1>)
+    layout: "tuple | None" = None  # BBOX / Flux 3 Fill: the layout box for the graph
+    found: "scribble.Found | None" = None  # Scribble on photo: where the scribble is
+    removal: str = ""  # "remove": Remove with an instruction editor (Bridge._kind)
+    fill: bool = False  # Fill with an instruction editor: the marked area plus a wrapper around the text
+    fill_box: bool = False  # Flux 3 Fill: the selection's box as <obj_1>, no red mark
+    fill_flat: bool = False  # Ideogram 4.6 Fill with a text: the selection flat, no red mark (FILL_FLAT_PROMPT)
+    fill_plain: bool = False  # Fill with a text, way P3 (Request.fill_plain): no mark, the sentence as it is
+    fill_k: bool = False  # Fill "Add something new", way K (Request.fill_k): Edit of a crop 2x the box
+    fill_e1: bool = False  # Fill "Edit what's there" with a reference image, way E1: no mark, the sentence
+    marked: bool = False  # the crop gets the red outline
+    blend: str = ""  # Fill with an empty field: "flat" or "denoise" (blend_request)
+    strips: "imaging.Box | None" = None  # way ST: where the document lies in the canvas widened by strips (FILL_STRIP);
     #                                           src, mask, canvas and the boxes are then in that canvas until cut_strips
-    orig: int = 0                             # the document's index and name when the picture was taken (_run_take)
+    orig: int = 0  # the document's index and name when the picture was taken (_run_take)
     orig_name: str = ""
 
 
@@ -1064,6 +1304,7 @@ class Job:
 class Processed:
     """What process_image gives back: the results per workflow [(label, [images])] in the size the model drew them (the
     Detail mix of Upscale / Refine / Edit already done), the crop as sent without a mark, and the plan and request used."""
+
     results: list
     crop_plain: "Image.Image | None"
     job: Job
@@ -1075,18 +1316,22 @@ from .bridge_tools import BridgeToolsMixin  # noqa: E402  (after the names it ta
 
 class Bridge(BridgeToolsMixin):
     def __init__(self, pc: PhotoCraft, comfy: ComfyUI, exchange_dir: str | Path, keep_files: bool = False):
-        self._seq_src = None     # (picture, mask) of the first variant while variants run one after the other
-        self._variant_no = None  # (k from 1, n) of the variant that runs now in that case; sent to ComfyUI (queue windows)
+        self._seq_src = None  # (picture, mask) of the first variant while variants run one after the other
+        self._variant_no = (
+            None  # (k from 1, n) of the variant that runs now in that case; sent to ComfyUI (queue windows)
+        )
         # the same run, one entry per variant (user 24.11. evening, choice C): {"status": waiting|running|done|cancelled|error,
         # "t0", "t1"}; the queue window shows a row for each, and its ✕ on a waiting one skips that variant (skip_variant)
         self.seq_rows: list[dict] = []
-        self._seq_written = ""   # what the writer wrote for variant 1: the later variants take it (user 24.11.: "nur 1x")
+        self._seq_written = (
+            ""  # what the writer wrote for variant 1: the later variants take it (user 24.11.: "nur 1x")
+        )
         # variant 1's selection state for the later ones (Fill, Remove, Expand ×n, user 28.11.): its result is placed by then,
         # Expand's empty area is covered and its selection gone: {"has_sel", "keep", "named"}
         self._seq_take: dict | None = None
         self.pc = pc
         self.comfy = comfy
-        try:     # the connection log (comfy.ComfyUI._log) lives next to runs.jsonl
+        try:  # the connection log (comfy.ComfyUI._log) lives next to runs.jsonl
             comfy.log_file = Path(exchange_dir).expanduser() / "comfy-net.log"
         except (AttributeError, TypeError):
             pass
@@ -1099,24 +1344,36 @@ class Bridge(BridgeToolsMixin):
         # send the kept text, so a run of another graph in between (ComfyUI keeps only the last graph's results) does not
         # make the writer write again; "Reroll prompt" (a new seed) gives a new key. Kept while the plugin runs.
         self._written: dict[str, str] = {}
-        self._scribble_layer = None      # Scribble on photo: the id of the scribble layer found on top (hidden after the run)
+        self._scribble_layer = (
+            None  # Scribble on photo: the id of the scribble layer found on top (hidden after the run)
+        )
         self._cancel = threading.Event()
         # one at a time talks to PhotoCraft's documents (docs/archiv/generate-queue.md): the run's export and placing, and the
         # queue's snapshot of a picture taken while a run is on (jobqueue.QueueRunner uses this lock); not held at ComfyUI
         self.pc_lock = threading.RLock()
-        self._cancel_all = threading.Event()    # "Cancel all": stops the variants and comparison runs that would follow too
-        self.on_preview = None                  # the window's callback for live preview frames (PIL images), see Request.preview
-        self.running_prompt: str | None = None  # the prompt id this bridge waits for at ComfyUI now (stop_at_comfy, user 25.11.)
-        self.on_taken = None                    # called once with (picture, index, name) when a run has exported its picture
+        self._cancel_all = (
+            threading.Event()
+        )  # "Cancel all": stops the variants and comparison runs that would follow too
+        self.on_preview = None  # the window's callback for live preview frames (PIL images), see Request.preview
+        self.running_prompt: str | None = (
+            None  # the prompt id this bridge waits for at ComfyUI now (stop_at_comfy, user 25.11.)
+        )
+        self.on_taken = None  # called once with (picture, index, name) when a run has exported its picture
         self._tmp: list[Path] = []
-        self._snap: dict | None = None          # history snapshot taken before the last generation (for "Undo AI edit")
+        self._snap: dict | None = None  # history snapshot taken before the last generation (for "Undo AI edit")
         self._snap_error = ""
-        self._redo: dict | None = None          # snapshot of the state before an undo, for "Redo AI edit"
-        self._batch_snaps: dict[str, dict] = {}  # document name -> snapshot before the latest batch that placed a result in it
-        self._last_expand: dict | None = None   # the last Expand: document, canvas size, where the original lies, result layers
-        self._preview: dict | None = None       # the feather preview while it is shown: document, saved selection, mask
-        self._last_models: frozenset | None = None   # model files of the last graph queued (None = none yet): see FREE_BEFORE
-        self.freed = 0                          # how often the GPU memory was freed before a run (tests, runs.jsonl)
+        self._redo: dict | None = None  # snapshot of the state before an undo, for "Redo AI edit"
+        self._batch_snaps: dict[
+            str, dict
+        ] = {}  # document name -> snapshot before the latest batch that placed a result in it
+        self._last_expand: dict | None = (
+            None  # the last Expand: document, canvas size, where the original lies, result layers
+        )
+        self._preview: dict | None = None  # the feather preview while it is shown: document, saved selection, mask
+        self._last_models: frozenset | None = (
+            None  # model files of the last graph queued (None = none yet): see FREE_BEFORE
+        )
+        self.freed = 0  # how often the GPU memory was freed before a run (tests, runs.jsonl)
 
     def cancel(self) -> None:
         """Cancel the run that is on now; variants / comparison runs that follow one after the other still go on."""
@@ -1126,8 +1383,8 @@ class Bridge(BridgeToolsMixin):
         """✕ on a waiting variant in the queue window (user 24.11. evening, choice C): variant k (from 1) of the run that
         goes one after the other does not start; the others go on. False when it is not waiting (any more)."""
         rows = getattr(self, "seq_rows", None) or []
-        if 1 <= k <= len(rows) and rows[k - 1]["status"] == "waiting":
-            rows[k - 1]["status"] = "cancelled"
+        if 1 <= k <= len(rows) and rows[k - 1]["status"] == JobStatus.WAITING:
+            rows[k - 1]["status"] = JobStatus.CANCELLED
             return True
         return False
 
@@ -1194,8 +1451,16 @@ class Bridge(BridgeToolsMixin):
         except (AttributeError, TypeError, ValueError):
             return None
         written = getattr(self, "_plan_written", "") or getattr(self, "last_vgl", "") or ""
-        return {"req": req, "p": p, "job": job, "doc": str(getattr(job, "orig_name", "") or ""), "size": size,
-                "first_seed": int(first_seed if first_seed is not None else p.seed), "n": max(1, int(n)), "written": written}
+        return {
+            "req": req,
+            "p": p,
+            "job": job,
+            "doc": str(getattr(job, "orig_name", "") or ""),
+            "size": size,
+            "first_seed": int(first_seed if first_seed is not None else p.seed),
+            "n": max(1, int(n)),
+            "written": written,
+        }
 
     def process_plan(self, plan: dict, k: int, tag: str, progress: Progress | None = None):
         """Variant k (from 0) of a run that ended, from its plan (_make_plan), ComfyUI only: its own seed (first + 7919 * k,
@@ -1220,24 +1485,30 @@ class Bridge(BridgeToolsMixin):
         if req.mode == "remove":
             req = dataclasses.replace(req, mode="inpaint", remove=True)
         p = req.params
-        for old in models.OLD_REF_MARKS:     # a prompt saved before 22.11.
+        for old in models.OLD_REF_MARKS:  # a prompt saved before 22.11.
             p.prompt = (p.prompt or "").replace(old, models.REF_MARK)
         if req.scribble and req.refs and models.REF_MARK in (p.prompt or ""):
             # Reference at scribble: the object was not typed in (user 15.11.); checked before sketch_text, which would turn
             # the mark (SUBJECT, the same as Scribble on photo since 22.11.) into "what they show"
             raise BridgeError(models.REF_MARK_LEFT)
-        p.prompt = strip_placeholder(sketch_text(p.prompt))   # the unedited "<DESCRIBE THE IMAGE>" of a preset is no instruction
+        p.prompt = strip_placeholder(
+            sketch_text(p.prompt)
+        )  # the unedited "<DESCRIBE THE IMAGE>" of a preset is no instruction
         if req.scribble and req.mode != "edit":
             raise BridgeError("Scribble on photo runs as a whole-picture edit.")
         if p.seed is None or p.seed < 0:
-            p.seed = random.randint(0, 10**8 - 1)      # at most 8 digits: it fits the seed field
+            p.seed = random.randint(0, 10**8 - 1)  # at most 8 digits: it fits the seed field
         if p.writer_seed is None or p.writer_seed < 0:
             p.writer_seed = random.randint(0, 10**8 - 1)
         p.batch = max(1, int(req.variants))
         tag = uuid.uuid4().hex[:8]
         if req.refs and req.mode == "inpaint" and not (p.prompt or "").strip():
-            raise BridgeError(refslots.to_style(models.FILL_EDIT_REF_SAY_WHAT if req.fill_plain else models.FILL_REF_SAY_WHAT, req.tag_style or ""))    # an image but no words: the window holds Generate back too (FR1)
-        if is_blend(req) and req.fill_empty == "black":
+            raise BridgeError(
+                refslots.to_style(
+                    models.FILL_EDIT_REF_SAY_WHAT if req.fill.plain else models.FILL_REF_SAY_WHAT, req.tag_style or ""
+                )
+            )  # an image but no words: the window holds Generate back too (FR1)
+        if is_blend(req) and req.fill.empty == "black":
             req = black_request(req, p)
         if is_blend(req):
             req = blend_request(req)
@@ -1247,20 +1518,27 @@ class Bridge(BridgeToolsMixin):
         if req.refs:
             if req.mode not in REF_MODES:
                 raise BridgeError("Reference images work in the mode Multi image edit.")
-            if req.tag_style:          # "image 2" typed for MiniMax becomes "<Picture 2>" (T1 5.12.)
+            if req.tag_style:  # "image 2" typed for MiniMax becomes "<Picture 2>" (T1 5.12.)
                 p.prompt = refslots.to_style(p.prompt, req.tag_style)
             slots = [workflows.ref_slot_count(workflows.load_template(w)) for w in _wfs if w]
             if not req.workflow or not slots or min(slots) < len(req.refs):
-                raise BridgeError(f"This model's workflow has room for {min(slots) if slots else 0} reference image(s), "
-                                  f"{len(req.refs)} are in the slots.")
+                raise BridgeError(
+                    f"This model's workflow has room for {min(slots) if slots else 0} reference image(s), "
+                    f"{len(req.refs)} are in the slots."
+                )
         if req.mode in SCALE_MODES:
             if not (req.workflow and all(workflows.has_upscale_slot(workflows.load_template(w)) for w in _wfs)):
-                raise BridgeError("Upscale and Refine Image need a workflow that sets the result's size (a node titled "
-                                  "pc:upscale), e.g. flux3-klein-upscale.json.")
+                raise BridgeError(
+                    "Upscale and Refine Image need a workflow that sets the result's size (a node titled "
+                    "pc:upscale), e.g. flux3-klein-upscale.json."
+                )
             if req.mode == "upscale" and not 1.0 <= float(req.scale) <= 8.0:
                 raise BridgeError("Upscale factor: between 1 and 8.")
-            if (req.mode == "upscale" and float(req.scale) not in kandinsky.SCALES
-                    and any(kandinsky.in_graph(workflows.load_template(w)) for w in _wfs)):
+            if (
+                req.mode == "upscale"
+                and float(req.scale) not in kandinsky.SCALES
+                and any(kandinsky.in_graph(workflows.load_template(w)) for w in _wfs)
+            ):
                 raise BridgeError(kandinsky.scale_error())
         if req.enhance and req.mode not in SCALE_MODES and not p.prompt.strip() and not self._kind(req, p, _wfs):
             for w in _wfs:
@@ -1282,80 +1560,98 @@ class Bridge(BridgeToolsMixin):
         self._seq_written = ""
         self._seq_take = None
         if req.choose:
-            self._choice = None         # the variants of this run gather here for the picker window (_place)
-        rows = self.seq_rows = [{"status": "waiting", "t0": None, "t1": None} for _ in range(n)]
+            self._choice = None  # the variants of this run gather here for the picker window (_place)
+        rows = self.seq_rows = [{"status": JobStatus.WAITING, "t0": None, "t1": None} for _ in range(n)]
         results: list[dict] = []
-        layers: list = []          # newest first (the top of the stack)
+        layers: list = []  # newest first (the top of the stack)
         try:
             skipped = 0
             for v in range(n):
                 if self._cancel_all.is_set():
                     for r in rows[v:]:
-                        if r["status"] == "waiting":
-                            r["status"] = "cancelled"
+                        if r["status"] == JobStatus.WAITING:
+                            r["status"] = JobStatus.CANCELLED
                     raise Cancelled()
-                if rows[v]["status"] == "cancelled":     # its ✕ in the queue window: this variant is left out
+                if rows[v]["status"] == JobStatus.CANCELLED:  # its ✕ in the queue window: this variant is left out
                     skipped += 1
                     if v == n - 1 and not results:
                         raise Cancelled()
                     continue
-                self._cancel.clear()      # "Cancel" only ends the variant that was on: the next one starts normally
+                self._cancel.clear()  # "Cancel" only ends the variant that was on: the next one starts normally
 
                 def sub(f, msg="", v=v, **kw):
-                    progress((v + min(max(float(f), 0.0), 1.0)) / n, f"Variant {v + 1}/{n}: {msg}" if msg else msg, **kw)
+                    progress(
+                        (v + min(max(float(f), 0.0), 1.0)) / n, f"Variant {v + 1}/{n}: {msg}" if msg else msg, **kw
+                    )
 
-                if v and orig_name:      # Upscale opened a new document: the next variant starts from the original one again
+                if (
+                    v and orig_name
+                ):  # Upscale opened a new document: the next variant starts from the original one again
                     self._activate_doc(orig_name)
                 pv = dataclasses.replace(p, seed=(first_seed + 7919 * v) % (2**31), batch=1)
-                self._variant_no = (v + 1, n)    # "variant k of n" in every queue window (process_image sends it)
-                rows[v].update(status="running", t0=time.time())
+                self._variant_no = (v + 1, n)  # "variant k of n" in every queue window (process_image sends it)
+                rows[v].update(status=JobStatus.RUNNING, t0=time.time())
                 try:
                     res = self._run(dataclasses.replace(req, variants=1), pv, f"{tag}{v}", sub, seq=(v, n))
                 except Cancelled:
-                    rows[v].update(status="cancelled", t1=time.time())
+                    rows[v].update(status=JobStatus.CANCELLED, t1=time.time())
                     if self._cancel_all.is_set() or v == n - 1 and not results:
                         raise
-                    skipped += 1          # this variant is dropped, the others go on
+                    skipped += 1  # this variant is dropped, the others go on
                     continue
                 except Exception:
-                    rows[v].update(status="error", t1=time.time())
+                    rows[v].update(status=JobStatus.ERROR, t1=time.time())
                     raise
-                rows[v].update(status="done", t1=time.time())
+                rows[v].update(status=JobStatus.DONE, t1=time.time())
                 if not self._seq_written:
                     self._seq_written = self.last_vgl or ""
                     self._plan_written = self._seq_written
                 results.append(res)
                 if v and layers and res["layers"]:
-                    self._try("layer.hideLayers", {"layer": layers[0]})    # the new result is the visible one on top
+                    self._try("layer.hideLayers", {"layer": layers[0]})  # the new result is the visible one on top
                 layers = list(res["layers"]) + layers
         finally:
             self._seq_src = None
             self._seq_written = ""
             self._seq_take = None
             self._variant_no = None
-            for r in rows:                  # an error ended the run: what had not started does not start any more
-                if r["status"] == "waiting":
-                    r["status"] = "cancelled"
+            for r in rows:  # an error ended the run: what had not started does not start any more
+                if r["status"] == JobStatus.WAITING:
+                    r["status"] = JobStatus.CANCELLED
             group = None
-            if len(layers) > 1 and req.mode != "upscale":        # Upscale: new documents, nothing to group
+            if len(layers) > 1 and req.mode != "upscale":  # Upscale: new documents, nothing to group
                 group = self._group(layers, group_title(req, f"AI {req.mode} variants"))
-            if req.mode == "outpaint" and getattr(self, "_last_expand", None) and layers:     # Expand again hides all of them, not the last one
+            if (
+                req.mode == "outpaint" and getattr(self, "_last_expand", None) and layers
+            ):  # Expand again hides all of them, not the last one
                 self._last_expand = dict(self._last_expand, layers=list(layers))
         last = results[-1] if results else {}
         choose = 0
         if req.choose:
             choose, layer = self.variant_finish()
             layers = [layer] if layer is not None else layers
-        out = dict(last, seed=first_seed, layers=layers, group=group, choose=choose or None,
-                   zoomed=[z for r in results for z in (r.get("zoomed") or [])])      # each variant's own (seq numbers)
+        out = dict(
+            last,
+            seed=first_seed,
+            layers=layers,
+            group=group,
+            choose=choose or None,
+            zoomed=[z for r in results for z in (r.get("zoomed") or [])],
+        )  # each variant's own (seq numbers)
         if req.mode == "upscale":
             out["documents"] = sum(r.get("documents", 0) for r in results)
-        progress(1.0, f"Done: {n - skipped} variants (seed {first_seed})" if skipped else f"Done: {n} variants (seed {first_seed})", phase="place")
+        progress(
+            1.0,
+            f"Done: {n - skipped} variants (seed {first_seed})"
+            if skipped
+            else f"Done: {n} variants (seed {first_seed})",
+            phase="place",
+        )
         return out
 
     @staticmethod
     def _kind(req: Request, p, wfs: list) -> str:
-        """"remove": Remove, only with an instruction editor (a workflow that does not use the mask, i.e. Fibo): the
+        """ "remove": Remove, only with an instruction editor (a workflow that does not use the mask, i.e. Fibo): the
         selection is drawn into the picture as a red outline and a fixed instruction says what to do. "" = a normal run.
         Fill Selection with an editor and no text is an error, unless the model blends into the surroundings (is_blend)."""
         if req.mode != "inpaint" or not wfs or not wfs[0]:
@@ -1365,10 +1661,14 @@ class Bridge(BridgeToolsMixin):
         editor = not any(mask_is_used(workflows.read_graph(w)) for w in wfs)
         if req.remove:
             if not editor:
-                raise BridgeError("Remove Selection needs an instruction-editor workflow, this one uses the mask to inpaint.")
+                raise BridgeError(
+                    "Remove Selection needs an instruction-editor workflow, this one uses the mask to inpaint."
+                )
             return "remove"
         if editor and not p.prompt.strip() and not is_blend(req):
-            raise BridgeError("This model needs a prompt for Fill. Click Add something new or Edit what's there and describe it.")
+            raise BridgeError(
+                "This model needs a prompt for Fill. Click Add something new or Edit what's there and describe it."
+            )
         return ""
 
     def _remove_named(self, req: Request, crop: "Image.Image", sel: "Image.Image", progress: Progress) -> str:
@@ -1381,12 +1681,20 @@ class Bridge(BridgeToolsMixin):
             return remove_named_prompt(sel, remove_user_name(typed), split_remove_text(typed)[1])
         if not req.remove_writer:
             return remove_named_prompt(sel, remove_user_name(typed), split_remove_text(typed)[1]) if typed else ""
-        say = (lambda f, m, **kw: progress(0.12, "Writing the removal instruction" if typed else "Naming the object", phase="prepare"))
-        if typed:          # E
-            text = clean_remove_writing(self._describe(crop, say, REMOVE_WRITE_QUESTION.format(text=typed.replace('"', "'")),
-                                                       clip=req.remove_writer))
-            return remove_written_prompt(sel, text) if text else remove_named_prompt(sel, remove_user_name(typed),
-                                                                                     split_remove_text(typed)[1])
+        say = lambda f, m, **kw: progress(
+            0.12, "Writing the removal instruction" if typed else "Naming the object", phase="prepare"
+        )
+        if typed:  # E
+            text = clean_remove_writing(
+                self._describe(
+                    crop, say, REMOVE_WRITE_QUESTION.format(text=typed.replace('"', "'")), clip=req.remove_writer
+                )
+            )
+            return (
+                remove_written_prompt(sel, text)
+                if text
+                else remove_named_prompt(sel, remove_user_name(typed), split_remove_text(typed)[1])
+            )
         name = clean_remove_name(self._describe(crop, say, REMOVE_NAME_QUESTION, clip=req.remove_writer))
         return remove_named_prompt(sel, name) if name else ""
 
@@ -1423,14 +1731,16 @@ class Bridge(BridgeToolsMixin):
     def _wait(self, prompt_id, graph, wf, start, span, suffix, progress, on_preview=None, ws=None, on_output=None):
         """comfy.wait with the work split in "prompt" (text model) and "image" (the image model), each with its
         own fraction, elapsed time and, once a run has been timed, an estimate for the text phase."""
-        self.running_prompt = prompt_id         # what stop_at_comfy stops when the window closes during the run
+        self.running_prompt = prompt_id  # what stop_at_comfy stops when the window closes during the run
         try:
             return self._wait_inner(prompt_id, graph, wf, start, span, suffix, progress, on_preview, ws, on_output)
         finally:
             if self.running_prompt == prompt_id:
                 self.running_prompt = None
 
-    def _wait_inner(self, prompt_id, graph, wf, start, span, suffix, progress, on_preview=None, ws=None, on_output=None):
+    def _wait_inner(
+        self, prompt_id, graph, wf, start, span, suffix, progress, on_preview=None, ws=None, on_output=None
+    ):
         writer = prompt_phase_nodes(graph)
         after = after_prompt_nodes(graph)
         key = (Path(wf).stem if wf else "builtin") + ":prompt"
@@ -1439,7 +1749,7 @@ class Bridge(BridgeToolsMixin):
         marks = {"phase": None, "since": t0, "prompt_secs": None, "node": None, "node_since": t0, "tiles": 0}
         sampler = workflows.main_sampler(graph)
 
-        trail = []          # the nodes ComfyUI reported, in order, with how often in a row: "403x40 8 10x21" (comfy-net.log)
+        trail = []  # the nodes ComfyUI reported, in order, with how often in a row: "403x40 8 10x21" (comfy-net.log)
 
         def on(f, msg, node=None):
             now = time.monotonic()
@@ -1447,7 +1757,7 @@ class Bridge(BridgeToolsMixin):
                 trail[-1][1] += 1
             else:
                 trail.append([node, 1])
-            if node != marks["node"]:                 # ComfyUI moved on to another node
+            if node != marks["node"]:  # ComfyUI moved on to another node
                 marks["node"], marks["node_since"] = node, now
             if f >= 0 and node is not None and sampler is not None and _root_id(node) == sampler:
                 # a new tile only when the sampler starts again from the beginning (its step falls back): every tile of
@@ -1474,12 +1784,20 @@ class Bridge(BridgeToolsMixin):
                 # between two sampler steps ComfyUI is silent: keep the last real value instead of flipping
                 # the bar back to "unknown" (that made it blink)
                 pf = marks.get("img_f", -1.0)
-                text = (marks.get("img_msg") or "Generating the image…") if pf >= 0 else f"Generating the image… {elapsed:.0f} s"
+                text = (
+                    (marks.get("img_msg") or "Generating the image…")
+                    if pf >= 0
+                    else f"Generating the image… {elapsed:.0f} s"
+                )
                 share = 0.3 if writer else 0.0
                 overall = start + span * (share + (1 - share) * pf) if pf >= 0 else -1
             if phase == "image" and pf >= 0 and marks["tiles"] > 1:
                 text = f"tile {marks['tiles']} · {text}"
-            if phase == "image" and stage and not (node is not None and sampler is not None and _root_id(node) == sampler):
+            if (
+                phase == "image"
+                and stage
+                and not (node is not None and sampler is not None and _root_id(node) == sampler)
+            ):
                 progress(-1, stage + suffix, phase="stage", phase_fraction=-1.0, elapsed=now - marks["node_since"])
                 return
             progress(overall, text + suffix, phase=phase, phase_fraction=pf, elapsed=elapsed)
@@ -1487,7 +1805,7 @@ class Bridge(BridgeToolsMixin):
         kw = {"on_preview": on_preview} if on_preview is not None else {}
         if ws is not None:
             kw["ws"] = ws
-        if on_output is not None and _accepts(self.comfy.wait, "on_output"):     # (a test's fake ComfyUI may not take it)
+        if on_output is not None and _accepts(self.comfy.wait, "on_output"):  # (a test's fake ComfyUI may not take it)
             kw["on_output"] = on_output
         try:
             return self.comfy.wait(prompt_id, on_progress=on, cancelled=self._cancel.is_set, **kw)
@@ -1497,8 +1815,13 @@ class Bridge(BridgeToolsMixin):
             log = getattr(self.comfy, "_log", None)
             if callable(log):
                 try:
-                    log("wait_nodes", prompt=str(prompt_id)[:8], sampler=sampler, tiles=marks["tiles"],
-                        nodes=" ".join(f"{n}x{c}" if c > 1 else str(n) for n, c in trail[-60:]))
+                    log(
+                        "wait_nodes",
+                        prompt=str(prompt_id)[:8],
+                        sampler=sampler,
+                        tiles=marks["tiles"],
+                        nodes=" ".join(f"{n}x{c}" if c > 1 else str(n) for n, c in trail[-60:]),
+                    )
                 except Exception:
                     pass
 
@@ -1515,7 +1838,9 @@ class Bridge(BridgeToolsMixin):
         off |= {st["id"] for st in info[1:] if st["id"] in auto["excludes"]}
         return dataclasses.replace(req, stage_on=stage_on, stages_off=sorted(off))
 
-    def _run(self, req: Request, p: workflows.GenParams, tag: str, progress: Progress, seq: tuple | None = None) -> dict:
+    def _run(
+        self, req: Request, p: workflows.GenParams, tag: str, progress: Progress, seq: tuple | None = None
+    ) -> dict:
         """seq = (k, n): this is variant k (from 0) of n that run one after the other (_run_sequence).
         Three parts (docs/archiv/speichern-queue-batch.md, step 2): the picture and the selection from PhotoCraft (here),
         process_image (ComfyUI only, also usable without PhotoCraft) and _place (the results back into PhotoCraft).
@@ -1525,7 +1850,7 @@ class Bridge(BridgeToolsMixin):
         with lock:
             req, p, job = self._run_take(req, p, tag, progress, seq)
         t0 = self._tlog("take", t0, seq=seq[0] if seq else "-")
-        if not seq or getattr(self, "_plan_take", None) is None:     # ↻ later: the first variant that took its picture
+        if not seq or getattr(self, "_plan_take", None) is None:  # ↻ later: the first variant that took its picture
             self._plan_take = (req, p, job)
         out = self.process_image(req, p, job.src, tag=tag, progress=progress, job=job)
         t0 = self._tlog("process", t0)
@@ -1547,41 +1872,58 @@ class Bridge(BridgeToolsMixin):
 
     def _pc_lock(self):
         lock = getattr(self, "pc_lock", None)
-        if lock is None:            # a Bridge made without __init__ (tests)
+        if lock is None:  # a Bridge made without __init__ (tests)
             lock = self.pc_lock = threading.RLock()
         return lock
 
     def _run_take(self, req: Request, p: workflows.GenParams, tag: str, progress: Progress, seq: tuple | None):
         """The first part of _run: the picture, the selection and the scribble from PhotoCraft, planned for process_image."""
         pc = self.pc.connect()
-        if self._preview:   # the feather preview is still shown: the user's own selection comes back before the run
+        if self._preview:  # the feather preview is still shown: the user's own selection comes back before the run
             self.hide_feather()
-        quick = self._quick_mask_off()      # before the snapshot and the selection checks: the selection is what the run uses
+        quick = (
+            self._quick_mask_off()
+        )  # before the snapshot and the selection checks: the selection is what the run uses
         sess = pc.session()
         orig = sess.get("active")
         if orig is None:
             raise BridgeError(NO_DOCUMENT)
         orig_name = sess["documents"][orig]["name"]
-        if req.mode != "upscale" and not (seq and seq[0]):   # Upscale only opens a new document: nothing to undo in this one; one snapshot for all variants
-            self._snapshot(orig_name)   # one click back to here, however many history steps the run adds
+        if req.mode != "upscale" and not (
+            seq and seq[0]
+        ):  # Upscale only opens a new document: nothing to undo in this one; one snapshot for all variants
+            self._snapshot(orig_name)  # one click back to here, however many history steps the run adds
         doc = pc.document()
         if req.bbox and req.mode == "edit" and not doc.get("hasSelection"):
-            raise BridgeError(BBOX_NO_SELECTION)       # Insert reference without a selection: no run (user 23.11.; was a plain edit)
-        box_sel = bool(req.bbox and req.mode == "edit" and doc.get("hasSelection"))   # BBOX: the selection stays, it is the box
+            raise BridgeError(
+                BBOX_NO_SELECTION
+            )  # Insert reference without a selection: no run (user 23.11.; was a plain edit)
+        box_sel = bool(
+            req.bbox and req.mode == "edit" and doc.get("hasSelection")
+        )  # BBOX: the selection stays, it is the box
         if req.mode in ("edit", "txt2img") and doc.get("hasSelection") and not box_sel:
-            pc.execute("select.all")     # these work on the whole picture: show it (the selection is then the whole canvas)
+            pc.execute(
+                "select.all"
+            )  # these work on the whole picture: show it (the selection is then the whole canvas)
 
-        later = bool(seq and seq[0] and getattr(self, "_seq_take", None) is not None)    # variant 2 and later of Fill, Remove, Expand ×n
+        later = bool(
+            seq and seq[0] and getattr(self, "_seq_take", None) is not None
+        )  # variant 2 and later of Fill, Remove, Expand ×n
         keep = None  # outpaint: where the original image lies in the extended canvas
         if req.mode == "outpaint" and later:
-            keep = self._seq_take["keep"]          # variant 1's result covers the empty area now
+            keep = self._seq_take["keep"]  # variant 1's result covers the empty area now
         elif req.mode == "outpaint":
             progress(0.02, "Finding the empty canvas area", phase="prepare")
             keep = self._select_new_area(req, orig, tag)
             doc = pc.document()
 
         W, H = doc["width"], doc["height"]
-        has_sel = bool(doc.get("hasSelection")) and req.mode not in ("edit", "txt2img", "refine", "upscale")   # these work on the whole canvas, a selection is ignored (Refine since 1.11., Upscale since 6.11., user)
+        has_sel = bool(doc.get("hasSelection")) and req.mode not in (
+            "edit",
+            "txt2img",
+            "refine",
+            "upscale",
+        )  # these work on the whole canvas, a selection is ignored (Refine since 1.11., Upscale since 6.11., user)
         if later:
             has_sel = self._seq_take["has_sel"]
         elif seq and req.mode in ("inpaint", "outpaint"):
@@ -1594,19 +1936,21 @@ class Bridge(BridgeToolsMixin):
         src = mask = found = None
         if req.mode != "txt2img" or has_sel or starts_from_image(req):
             if seq and seq[0] and self._seq_src is not None:
-                src, mask = self._seq_src[:2]  # variant 2 and later: the picture of variant 1, not one with its result in it
+                src, mask = self._seq_src[
+                    :2
+                ]  # variant 2 and later: the picture of variant 1, not one with its result in it
             else:
                 progress(0.05, "Exporting the image from PhotoCraft", phase="prepare")
                 src, mask = self._export(orig, tag, need_mask=has_sel or box_sel)
                 self._seq_src = (src, mask) if seq else None
                 taken, self.on_taken = getattr(self, "on_taken", None), None
-                if taken is not None:       # the variants of this run in the queue take this picture (no second export)
+                if taken is not None:  # the variants of this run in the queue take this picture (no second export)
                     try:
                         taken(src, orig, orig_name)
                     except Exception:
                         pass
             if req.scribble and seq and seq[0] and self._seq_src is not None and len(self._seq_src) > 2:
-                found = self._seq_src[2]       # variant 2 and later: variant 1's result is on top now, not the scribble
+                found = self._seq_src[2]  # variant 2 and later: variant 1's result is on top now, not the scribble
                 self._scribble_layer = self._seq_src[3]
             elif req.scribble:
                 progress(0.07, "Finding the scribble", phase="prepare")
@@ -1615,7 +1959,9 @@ class Bridge(BridgeToolsMixin):
                     raise BridgeError(models.NO_SCRIBBLE)
                 if seq and self._seq_src is not None:
                     self._seq_src = (*self._seq_src[:2], found, self._scribble_layer)
-        req, job = self._plan(req, p, src, mask, (W, H), wf_paths, editor, has_sel, box_sel=box_sel, keep=keep, found=found)
+        req, job = self._plan(
+            req, p, src, mask, (W, H), wf_paths, editor, has_sel, box_sel=box_sel, keep=keep, found=found
+        )
         job.orig, job.orig_name = orig, orig_name
         return req, p, job
 
@@ -1628,7 +1974,9 @@ class Bridge(BridgeToolsMixin):
         editor = is_editor(wf_paths)
 
         if req.mode == "edit" and not (wf_paths[0] and editor):
-            raise BridgeError("Edit Image needs an instruction-based edit workflow (Fibo, Qwen Image 2.1 Edit, Flux 2/3 Klein edit).")
+            raise BridgeError(
+                "Edit Image needs an instruction-based edit workflow (Fibo, Qwen Image 2.1 Edit, Flux 2/3 Klein edit)."
+            )
         if req.mode == "edit" and not p.prompt.strip():
             raise BridgeError("Describe the edit in the prompt (it applies to the whole picture).")
         if req.mode == "txt2img" and not p.prompt.strip():
@@ -1639,16 +1987,27 @@ class Bridge(BridgeToolsMixin):
             p.denoise = 1.0
         return editor
 
-    def _plan(self, req: Request, p: workflows.GenParams, src: "Image.Image | None", mask: "Image.Image | None",
-              canvas: tuple[int, int], wf_paths: list, editor: bool, has_sel: bool, box_sel: bool = False,
-              keep: "imaging.Box | None" = None, found: "scribble.Found | None" = None) -> "tuple[Request, Job]":
+    def _plan(
+        self,
+        req: Request,
+        p: workflows.GenParams,
+        src: "Image.Image | None",
+        mask: "Image.Image | None",
+        canvas: tuple[int, int],
+        wf_paths: list,
+        editor: bool,
+        has_sel: bool,
+        box_sel: bool = False,
+        keep: "imaging.Box | None" = None,
+        found: "scribble.Found | None" = None,
+    ) -> "tuple[Request, Job]":
         """From the picture and the selection (both in document size) to what process_image needs: the crop, the size the
         model draws, the kind of Fill / Remove, the BBOX layout. No PhotoCraft here. Sets p.width / p.height (and the
         megapixels of Upscale / Refine); the request comes back changed when a stage switches on by itself (_auto_stages)."""
         W, H = canvas
-        layout = obj_box = None      # BBOX: (box in document pixels, document size); the mask itself is not used further
-        if req.fill_black and req.mode == "inpaint" and src is not None and mask is not None:
-            src, mask = imaging.black_area(src, mask, FILL_BLACK_GROW)       # Flux 2, Fill with an empty field (G85)
+        layout = obj_box = None  # BBOX: (box in document pixels, document size); the mask itself is not used further
+        if req.fill.black and req.mode == "inpaint" and src is not None and mask is not None:
+            src, mask = imaging.black_area(src, mask, FILL_BLACK_GROW)  # Flux 2, Fill with an empty field (G85)
         if req.mode != "txt2img" or has_sel:
             if box_sel:
                 obj = imaging.mask_bbox(mask)
@@ -1669,9 +2028,15 @@ class Bridge(BridgeToolsMixin):
 
         bbox = strips = None
         # (the whole picture selected keeps its message, BLEND_WHOLE: the strips would only repeat what goes away)
-        if (req.fill_strips and req.fill_empty == "flat" and is_blend(req) and not p.prompt.strip() and src is not None
-                and mask is not None
-                and (np.asarray(mask.convert("L")) > 127).mean() <= 0.97):
+        if (
+            req.fill.strips
+            and req.fill.empty == "flat"
+            and is_blend(req)
+            and not p.prompt.strip()
+            and src is not None
+            and mask is not None
+            and (np.asarray(mask.convert("L")) > 127).mean() <= 0.97
+        ):
             got = imaging.edge_strips(src, mask, FILL_STRIP)
             if got is not None:
                 src, mask, strips = got
@@ -1685,85 +2050,160 @@ class Bridge(BridgeToolsMixin):
             region = imaging.mask_bbox(mask) or imaging.Box(0, 0, W, H)
         else:
             region = imaging.Box(0, 0, W, H)
-        if found is not None:       # Scribble on photo: only the crop around the scribble is generated (decided 9.11.)
+        if found is not None:  # Scribble on photo: only the crop around the scribble is generated (decided 9.11.)
             region = scribble.region(found, (W, H))
 
         removal = self._kind(req, p, wf_paths)
         # the whole picture selected = a fresh picture from the text, not a fill: the red outline would end up as a frame
-        whole = bool(mask is not None and req.mode == "inpaint" and not removal
-                     and (np.asarray(mask.convert("L").crop(region.pil())) > 127).mean() > 0.97)
-        blend = req.fill_empty if is_blend(req) else ""
+        whole = bool(
+            mask is not None
+            and req.mode == "inpaint"
+            and not removal
+            and (np.asarray(mask.convert("L").crop(region.pil())) > 127).mean() > 0.97
+        )
+        blend = req.fill.empty if is_blend(req) else ""
         if blend and whole:
             raise BridgeError(BLEND_WHOLE)
-        fill = bool(editor and req.mode == "inpaint" and has_sel and not removal and not whole
-                    and (p.prompt.strip() or blend == "flat"))
+        fill = bool(
+            editor
+            and req.mode == "inpaint"
+            and has_sel
+            and not removal
+            and not whole
+            and (p.prompt.strip() or blend == "flat")
+        )
         marked = bool(removal) or fill
-        if blend == "flat" and req.blend_grey:      # way M3 (MiniMax): the grey area is the mark, no red outline
+        if blend == "flat" and req.fill.blend_grey:  # way M3 (MiniMax): the grey area is the mark, no red outline
             marked = False
-        fill_box = bool(fill and req.fill_box and not req.refs)   # Flux 3: the selection's box is <obj_1> in the crop, no red mark; with a reference image the red outline (FR2)
+        fill_box = bool(
+            fill and req.fill.box and not req.refs
+        )  # Flux 3: the selection's box is <obj_1> in the crop, no red mark; with a reference image the red outline (FR2)
         # Ideogram 4.6 (user 10.12.): it left the red outline in the picture, Snapback even put half-painted red back;
         # the selection goes out flat as with an empty field, the flat area is the mark; with a reference image too (G68)
-        fill_flat = bool(fill and req.fill_flat and not blend and p.prompt.strip())
+        fill_flat = bool(fill and req.fill.flat and not blend and p.prompt.strip())
         # way P3 (user 12.12., behind a switch): every model, a text without a reference image: no mark of any kind
-        fill_plain = bool(fill and req.fill_plain and not req.refs and not blend and p.prompt.strip())
+        fill_plain = bool(fill and req.fill.plain and not req.refs and not blend and p.prompt.strip())
         if fill_plain:
             fill_box = fill_flat = marked = False
         # way E1 (Ideogram 4.6 "Edit what's there" with a reference image, user 14.12.: "e1 für ideogram kannst du einbauen"):
         # no mark, the sentence as it is, the usual soft layer mask (and way C), exactly as round 2 ran it
-        fill_e1 = bool(fill and req.fill_plain and req.refs and req.fill_edit_ref and not blend and p.prompt.strip())
+        fill_e1 = bool(fill and req.fill.plain and req.refs and req.fill.edit_ref and not blend and p.prompt.strip())
         if fill_e1:
             fill_box = fill_flat = marked = False
         # way K (Ideogram 4.6 "Add something new"): the crop around the box (Context, 50 % = 2x), no mark, its own caption, the Magic Prompt
         # off, the mask follows the new object
-        fill_k = bool(fill and req.fill_k and not fill_plain and not blend and p.prompt.strip())
+        fill_k = bool(fill and req.fill.k and not fill_plain and not blend and p.prompt.strip())
         if fill_k:
             fill_box = fill_flat = marked = False
             region = fill_k_region(bbox, (W, H), req.context)
-            req = dataclasses.replace(req, enhance=False, fill_object=True, native=True, native_mp=fill_k_mp(req),
-                                      base_res=FILL_K_BASE)
+            req = dataclasses.replace(
+                req,
+                fill=dataclasses.replace(req.fill, follow_object=True),
+                enhance=False,
+                native=True,
+                native_mp=fill_k_mp(req),
+                base_res=FILL_K_BASE,
+            )
         if fill_box or fill_flat:
             marked = False
-            layout = ((bbox.x - region.x, bbox.y - region.y, bbox.w, bbox.h), (region.w, region.h), box_fill_text(p.prompt))
-        if req.mode in SCALE_MODES:   # the picture goes in at its own size, the workflow sets the size of the result
+            layout = (
+                (bbox.x - region.x, bbox.y - region.y, bbox.w, bbox.h),
+                (region.w, region.h),
+                box_fill_text(p.prompt),
+            )
+        if req.mode in SCALE_MODES:  # the picture goes in at its own size, the workflow sets the size of the result
             gw, gh = region.w, region.h
             factor = float(req.scale) if req.mode == "upscale" else 1.0
             mp = region.w * region.h * factor * factor / 1e6
             if mp > MAX_SCALE_MP + 1e-9:
-                raise BridgeError(f"The result would be {mp:.1f} megapixels ({region.w * factor:.0f}×{region.h * factor:.0f}); "
-                                  f"the limit is {MAX_SCALE_MP:.0f}. Use a smaller factor or a smaller picture.")
+                raise BridgeError(
+                    f"The result would be {mp:.1f} megapixels ({region.w * factor:.0f}×{region.h * factor:.0f}); "
+                    f"the limit is {MAX_SCALE_MP:.0f}. Use a smaller factor or a smaller picture."
+                )
             p.extra.update(megapixels=mp, scale=factor, creativity=req.creativity)
             if req.mode == "upscale" and wf_paths[0]:
-                req = self._auto_stages(req, wf_paths[0], mp)       # a stage that takes over above a size (Fibo: Tiles above 3 MP)
+                req = self._auto_stages(
+                    req, wf_paths[0], mp
+                )  # a stage that takes over above a size (Fibo: Tiles above 3 MP)
         elif req.full_size:
-            mult = max(workflows.size_multiple(workflows.load_template(w)) for w in wf_paths if w) if wf_paths[0] else 16
-            gw, gh = (max(mult, round(v / mult) * mult) for v in (region.w, region.h))     # the nearest multiple, no scaling
+            mult = (
+                max(workflows.size_multiple(workflows.load_template(w)) for w in wf_paths if w) if wf_paths[0] else 16
+            )
+            gw, gh = (
+                max(mult, round(v / mult) * mult) for v in (region.w, region.h)
+            )  # the nearest multiple, no scaling
             mp = gw * gh / 1e6
             if mp > MAX_RESULT_MP:
-                raise BridgeError(f"The picture is {mp:.0f} megapixels; the limit is {MAX_RESULT_MP:.0f}. Select a smaller area.")
+                raise BridgeError(
+                    f"The picture is {mp:.0f} megapixels; the limit is {MAX_RESULT_MP:.0f}. Select a smaller area."
+                )
         else:
-            mult = max(workflows.size_multiple(workflows.load_template(w)) for w in wf_paths if w) if wf_paths[0] else 16
-            if req.mode in ("txt2img", "edit") and req.gen_mp > 0:     # MiniMax: the chosen area in the canvas' aspect ratio (PLAN 2.0b; Edit scales the picture to it)
+            mult = (
+                max(workflows.size_multiple(workflows.load_template(w)) for w in wf_paths if w) if wf_paths[0] else 16
+            )
+            if (
+                req.mode in ("txt2img", "edit") and req.gen_mp > 0
+            ):  # MiniMax: the chosen area in the canvas' aspect ratio (PLAN 2.0b; Edit scales the picture to it)
                 gw, gh = imaging.area_size(region.w, region.h, req.gen_mp, multiple=max(32, mult))
-            elif blend == "denoise":      # rated at about 1 MP, a small crop scaled up to it too (gen_size would stop earlier);
+            elif (
+                blend == "denoise"
+            ):  # rated at about 1 MP, a small crop scaled up to it too (gen_size would stop earlier);
                 # "Send selection in original size" on: the crop's own size, up to its limit, never above it (user 8.12.: test it)
-                mp = max(1.0, min(req.native_mp, region.w * region.h / 1e6) / 1.048576) if req.native else 1.0   # area_size: MP of 1024²
+                mp = (
+                    max(1.0, min(req.native_mp, region.w * region.h / 1e6) / 1.048576) if req.native else 1.0
+                )  # area_size: MP of 1024²
                 gw, gh = imaging.area_size(region.w, region.h, mp, multiple=mult)
-            elif req.mode == "txt2img" and (sizes := workflows.size_list(workflows.load_template(wf_paths[0])) if wf_paths[0] else []):
-                gw, gh = workflows.snap_size(region.w, region.h, sizes)     # SDXL (SX3): the trained size nearest the canvas shape
-            elif req.mode == "txt2img":      # always the canvas size, at most native_mp, never scaled up (user 4.11.)
+            elif req.mode == "txt2img" and (
+                sizes := workflows.size_list(workflows.load_template(wf_paths[0])) if wf_paths[0] else []
+            ):
+                gw, gh = workflows.snap_size(
+                    region.w, region.h, sizes
+                )  # SDXL (SX3): the trained size nearest the canvas shape
+            elif req.mode == "txt2img":  # always the canvas size, at most native_mp, never scaled up (user 4.11.)
                 gw, gh = imaging.canvas_size(region.w, region.h, req.native_mp, multiple=mult)
             else:
-                base = imaging.native_base(region.w, region.h, req.base_res, req.native_mp) if req.native else req.base_res
+                base = (
+                    imaging.native_base(region.w, region.h, req.base_res, req.native_mp) if req.native else req.base_res
+                )
                 gw, gh = imaging.gen_size(region.w, region.h, base, multiple=mult)
         p.width, p.height = gw, gh
-        return req, Job(src=src, mask=mask, canvas=(W, H), region=region, size=(gw, gh), wf_paths=wf_paths, editor=editor,
-                        has_sel=has_sel, keep=keep, bbox=bbox, obj_box=obj_box, layout=layout, found=found, removal=removal,
-                        fill=fill, fill_box=fill_box, marked=marked, blend=blend, fill_flat=fill_flat, fill_plain=fill_plain,
-                        fill_k=fill_k, fill_e1=fill_e1, strips=strips)
+        return req, Job(
+            src=src,
+            mask=mask,
+            canvas=(W, H),
+            region=region,
+            size=(gw, gh),
+            wf_paths=wf_paths,
+            editor=editor,
+            has_sel=has_sel,
+            keep=keep,
+            bbox=bbox,
+            obj_box=obj_box,
+            layout=layout,
+            found=found,
+            removal=removal,
+            fill=fill,
+            fill_box=fill_box,
+            marked=marked,
+            blend=blend,
+            fill_flat=fill_flat,
+            fill_plain=fill_plain,
+            fill_k=fill_k,
+            fill_e1=fill_e1,
+            strips=strips,
+        )
 
-    def process_image(self, req: Request, p: workflows.GenParams, src: "Image.Image | None", *,
-                      mask: "Image.Image | None" = None, tag: str | None = None, progress: Progress | None = None,
-                      job: "Job | None" = None) -> "Processed":
+    def process_image(
+        self,
+        req: Request,
+        p: workflows.GenParams,
+        src: "Image.Image | None",
+        *,
+        mask: "Image.Image | None" = None,
+        tag: str | None = None,
+        progress: Progress | None = None,
+        job: "Job | None" = None,
+    ) -> "Processed":
         """The middle part of a run, ComfyUI only: upload the crop (and mask, reference images), build the graph of every
         workflow, queue it, wait, fetch the results. Nothing here talks to PhotoCraft, so a picture from a file can go
         through it too (the queue and batch of docs/archiv/speichern-queue-batch.md).
@@ -1774,7 +2214,9 @@ class Bridge(BridgeToolsMixin):
         tag = tag or uuid.uuid4().hex[:8]
         if job is None:
             if req.mode == "outpaint" or req.scribble:
-                raise BridgeError("Expand Image and Scribble on photo find their area in the PhotoCraft document: they run from PhotoCraft only.")
+                raise BridgeError(
+                    "Expand Image and Scribble on photo find their area in the PhotoCraft document: they run from PhotoCraft only."
+                )
             if src is None:
                 raise BridgeError("process_image needs a picture.")
             wf_paths = workflows.resolve(req.workflow) if req.workflow else [None]
@@ -1785,7 +2227,14 @@ class Bridge(BridgeToolsMixin):
             box_sel = bool(req.bbox and req.mode == "edit" and mask is not None)
             mask = mask.convert("L") if (mask is not None and (has_sel or box_sel)) else None
             req, job = self._plan(req, p, src, mask, src.size, wf_paths, editor, has_sel, box_sel=box_sel)
-        src, mask, region, wf_paths, editor, has_sel = job.src, job.mask, job.region, job.wf_paths, job.editor, job.has_sel
+        src, mask, region, wf_paths, editor, has_sel = (
+            job.src,
+            job.mask,
+            job.region,
+            job.wf_paths,
+            job.editor,
+            job.has_sel,
+        )
         (W, H), (gw, gh), keep, bbox, layout = job.canvas, job.size, job.keep, job.bbox, job.layout
         removal, fill, fill_box, marked = job.removal, job.fill, job.fill_box, job.marked
         blend = job.blend
@@ -1799,49 +2248,69 @@ class Bridge(BridgeToolsMixin):
         start_name = None
         if starts_from_image(req) and src is not None:
             # image to image: the whole picture, at the size the model draws, is the start (user 26.11.)
-            first = imaging.to_rgb(src.crop(region.pil())).resize((gw, gh), Image.LANCZOS)
+            first = imaging.to_rgb(src.crop(region.pil())).resize((gw, gh), Image.Resampling.LANCZOS)
             start_name = self.comfy.upload_image(first, f"pcc-{tag}-start.png")
         elif starts_from_image(req):
             raise BridgeError(NO_START_IMAGE)
         crop_full = crop_plain = None
         if req.mode != "txt2img":
             crop_full = src.crop(region.pil())
-            crop = imaging.to_rgb(crop_full).resize((gw, gh), Image.LANCZOS)
+            crop = imaging.to_rgb(crop_full).resize((gw, gh), Image.Resampling.LANCZOS)
             crop_plain = crop
-            if blend == "flat" and req.blend_grey:      # way M3 (MiniMax): the selection mid grey, not grown
-                crop = imaging.covered_area(src, mask, GREY_OUTPAINT).crop(region.pil()).resize((gw, gh), Image.LANCZOS)
+            if blend == "flat" and req.fill.blend_grey:  # way M3 (MiniMax): the selection mid grey, not grown
+                crop = (
+                    imaging.covered_area(src, mask, GREY_OUTPAINT)
+                    .crop(region.pil())
+                    .resize((gw, gh), Image.Resampling.LANCZOS)
+                )
             elif blend == "flat" or job.fill_flat:
-                area = imaging.blurred_area if (blend == "flat" and req.blend_blur) else imaging.empty_area    # Fibo (G85)
-                crop = area(src, mask).crop(region.pil()).resize((gw, gh), Image.LANCZOS)
+                area = (
+                    imaging.blurred_area if (blend == "flat" and req.fill.blend_blur) else imaging.empty_area
+                )  # Fibo (G85)
+                crop = area(src, mask).crop(region.pil()).resize((gw, gh), Image.Resampling.LANCZOS)
             if marked:
-                crop = imaging.mark_outline(crop, mask.crop(region.pil()).resize((gw, gh), Image.NEAREST), outline_width(gw, gh))
+                crop = imaging.mark_outline(
+                    crop, mask.crop(region.pil()).resize((gw, gh), Image.Resampling.NEAREST), outline_width(gw, gh)
+                )
             image_name = self.comfy.upload_image(crop, f"pcc-{tag}-image.png")
-        take = getattr(self, "_seq_take", None)
+        take = self.__dict__.get("_seq_take")
         if removal and req.remove_style and take is not None and take.get("named") is not None:
-            named = take["named"]       # Remove ×n: variant 1 named the object, the others take it
+            named = take["named"]  # Remove ×n: variant 1 named the object, the others take it
         else:
-            named = self._remove_named(req, crop, mask.crop(region.pil()), progress) if (removal and req.remove_style) else ""
+            named = (
+                self._remove_named(req, crop, mask.crop(region.pil()), progress)
+                if (removal and req.remove_style)
+                else ""
+            )
             if take is not None and removal and req.remove_style:
                 take["named"] = named
         ref_name = None
         if req.refs:
             mult = max(workflows.size_multiple(workflows.load_template(w)) for w in wf_paths if w)
-            ref_mp = req.ref_mp if req.ref_native else None       # original size: each image on its own, up to ref_mp megapixels
-            ref_name = [self.comfy.upload_image(refslots.prepare_image(im, mult, req.ref_side, max_mp=ref_mp), f"pcc-{tag}-ref{n + 1}.png")
-                        for n, im in enumerate(req.refs)]
+            ref_mp = (
+                req.ref_mp if req.ref_native else None
+            )  # original size: each image on its own, up to ref_mp megapixels
+            ref_name = [
+                self.comfy.upload_image(
+                    refslots.prepare_image(im, mult, req.ref_side, max_mp=ref_mp), f"pcc-{tag}-ref{n + 1}.png"
+                )
+                for n, im in enumerate(req.refs)
+            ]
         # a workflow without a pc:mask node (the Flux 2/3 Klein edit ones) gets the instruction only, no mask
         wf_mask_node = (not wf_paths[0]) or any(has_tag(workflows.read_graph(w), "mask") for w in wf_paths if w)
         if req.mode in ("inpaint", "outpaint") and wf_mask_node:
             m = imaging.prepare_mask(mask.crop(region.pil()), req.mask_grow, req.mask_blur)
-            m = m.resize((gw, gh), Image.BILINEAR)
+            m = m.resize((gw, gh), Image.Resampling.BILINEAR)
             mask_name = self.comfy.upload_image(m.convert("RGB"), f"pcc-{tag}-mask.png")
 
         noise_name = None
-        if blend == "denoise":        # the crop is the start picture, the selection with a soft ramp the noise mask
+        if blend == "denoise":  # the crop is the start picture, the selection with a soft ramp the noise mask
             nm = imaging.blend_noise_mask(mask.crop(region.pil()), (gw, gh))
             start_name, noise_name = image_name, self.comfy.upload_image(nm.convert("RGB"), f"pcc-{tag}-noise.png")
-            image_name = None         # its Text to image graph has no picture input of its own
-        elif blend == "flat" and req.blend_grey:      # way M3 (MiniMax): from the untouched crop, only the selection anew
+            image_name = None  # its Text to image graph has no picture input of its own
+        elif (
+            blend == "flat" and req.fill.blend_grey
+        ):  # way M3 (MiniMax): from the untouched crop, only the selection anew
             nm = imaging.blend_noise_mask(mask.crop(region.pil()), (gw, gh))
             start_name = self.comfy.upload_image(crop_plain, f"pcc-{tag}-start.png")
             noise_name = self.comfy.upload_image(nm.convert("RGB"), f"pcc-{tag}-noise.png")
@@ -1859,75 +2328,134 @@ class Bridge(BridgeToolsMixin):
                 gp = dataclasses.replace(p, prompt=bbox_prompt(p.prompt))
             if keep is not None and editor:
                 gp = dataclasses.replace(p, prompt=outpaint_prompt(p.prompt, req.enhance, keep, (W, H), wf))
-            if removal:   # fixed instruction, the text model is bypassed
-                gp = dataclasses.replace(p, prompt=named or remove_prompt(mask.crop(region.pil()), 0, req.remove_target))
-            elif blend == "flat" and req.blend_grey:      # MiniMax (way M3): the LoRA's sentence and the scene, every variant
+            if removal:  # fixed instruction, the text model is bypassed
+                gp = dataclasses.replace(
+                    p, prompt=named or remove_prompt(mask.crop(region.pil()), 0, req.remove_target)
+                )
+            elif (
+                blend == "flat" and req.fill.blend_grey
+            ):  # MiniMax (way M3): the LoRA's sentence and the scene, every variant
                 gp = dataclasses.replace(p, prompt=MINIMAX_BLEND_PROMPT)
-            elif blend == "flat" and req.blend_blur:      # Fibo (G85): the sentence of the probe for every variant
+            elif blend == "flat" and req.fill.blend_blur:  # Fibo (G85): the sentence of the probe for every variant
                 gp = dataclasses.replace(p, prompt=BLEND_BLUR_PROMPT.format(shape=_shape(mask.crop(region.pil()))))
             elif blend == "flat":
-                gp = dataclasses.replace(p, prompt=blend_prompt(mask.crop(region.pil()), (getattr(self, "_variant_no", None) or (1, 1))[0] - 1))
+                gp = dataclasses.replace(
+                    p,
+                    prompt=blend_prompt(mask.crop(region.pil()), (getattr(self, "_variant_no", None) or (1, 1))[0] - 1),
+                )
             elif blend:
                 gp = dataclasses.replace(p, prompt=BLEND_PHOTO_PROMPT)
-            elif fill:    # marked area + fixed wrapper around the typed text; goes through the text model only when the
+            elif fill:  # marked area + fixed wrapper around the typed text; goes through the text model only when the
                 #           workflow has one and "Enhance" is on (live test: the same placement, ~25 s slower, fewer
                 #           doubled objects in 1 of 5 pictures), otherwise it is sent as it is
-                gp = dataclasses.replace(p, prompt=fill_k_caption(p.prompt, bbox, region) if job.fill_k
-                                         else fill_e1_prompt(p.prompt, wf) if job.fill_e1
-                                         else p.prompt if job.fill_plain
-                                         else box_fill_prompt(p.prompt) if fill_box
-                                         else fill_flat_prompt(p.prompt, bool(req.refs)) if job.fill_flat
-                                         else fill_ref_prompt(p.prompt, mask.crop(region.pil()), wf) if req.refs
-                                         else fill_prompt(p.prompt, mask.crop(region.pil()), wf))
-            if hint and wf and req.enhance and not removal and not fill and prompt_phase_nodes(workflows.load_template(wf)):
+                gp = dataclasses.replace(
+                    p,
+                    prompt=fill_k_caption(p.prompt, bbox, region)
+                    if job.fill_k
+                    else fill_e1_prompt(p.prompt, wf)
+                    if job.fill_e1
+                    else p.prompt
+                    if job.fill_plain
+                    else box_fill_prompt(p.prompt)
+                    if fill_box
+                    else fill_flat_prompt(p.prompt, bool(req.refs))
+                    if job.fill_flat
+                    else fill_ref_prompt(p.prompt, mask.crop(region.pil()), wf)
+                    if req.refs
+                    else fill_prompt(p.prompt, mask.crop(region.pil()), wf),
+                )
+            if (
+                hint
+                and wf
+                and req.enhance
+                and not removal
+                and not fill
+                and prompt_phase_nodes(workflows.load_template(wf))
+            ):
                 gp = dataclasses.replace(p, prompt=p.prompt.strip() + hint)  # text-model workflows only
             start, span = 0.15 + 0.75 * k / n_wf, 0.75 / n_wf
             # Fill with the red outline: a result with the outline still in it never goes into the picture (user 15.12.: "das
             # darf nicht auftreten"); one more try with a new seed, then a message
             outlined = bool(fill and marked and not removal)
             tries = max(1, int(req.remove_tries)) if removal == "remove" else FILL_OUTLINE_TRIES if outlined else 1
-            sel = mask.crop(region.pil()).resize((gw, gh), Image.NEAREST) if (removal or outlined) else None
-            best = None   # (score, images, seed): the try that changed the selection most
+            sel = mask.crop(region.pil()).resize((gw, gh), Image.Resampling.NEAREST) if (removal or outlined) else None
+            best = None  # (score, images, seed): the try that changed the selection most
             for attempt in range(tries):
-                if attempt and outlined:   # the red outline stayed: same picture and sentence, a new seed
+                if attempt and outlined:  # the red outline stayed: same picture and sentence, a new seed
                     gp = dataclasses.replace(gp, seed=(gp.seed + 7919 * attempt) % (2**31))
                     p.seed = gp.seed
-                elif attempt:   # the object is still there: same picture, new seed and the other wording
-                    gp = dataclasses.replace(gp, seed=(gp.seed + 7919 * attempt) % (2**31),
-                                             prompt=named or remove_prompt(mask.crop(region.pil()), attempt, req.remove_target))
+                elif attempt:  # the object is still there: same picture, new seed and the other wording
+                    gp = dataclasses.replace(
+                        gp,
+                        seed=(gp.seed + 7919 * attempt) % (2**31),
+                        prompt=named or remove_prompt(mask.crop(region.pil()), attempt, req.remove_target),
+                    )
                     p.seed = gp.seed
-                graph, out_node = self._graph(req, gp, image_name, mask_name, wf, ref_name, start_name=start_name, noise_name=noise_name, force_plain=bool(blend) or marked and not (fill and req.enhance and prompt_phase_nodes(workflows.load_template(wf))), layout=layout)
+                graph, out_node = self._graph(
+                    req,
+                    gp,
+                    image_name,
+                    mask_name,
+                    wf,
+                    ref_name,
+                    start_name=start_name,
+                    noise_name=noise_name,
+                    force_plain=bool(blend)
+                    or marked
+                    and not (fill and req.enhance and prompt_phase_nodes(workflows.load_template(wf))),
+                    layout=layout,
+                )
                 wkey = workflows.writer_key(graph, getattr(self.comfy, "upload_hashes", None)) if req.enhance else ""
                 kept = self._written.get(wkey) if wkey else None
-                if kept is None and wkey and (getattr(self, "_variant_no", None) or (1, 1))[0] > 1 and getattr(self, "_seq_written", ""):
+                if (
+                    kept is None
+                    and wkey
+                    and (getattr(self, "_variant_no", None) or (1, 1))[0] > 1
+                    and getattr(self, "_seq_written", "")
+                ):
                     # variant 2 and later of ×n (user 24.11.: "es soll nur 1x geschrieben werden"): the text variant 1's writer
                     # wrote, even when the key missed (the window test of 24.11. wrote three times)
                     kept = self._seq_written
                 if kept is None and wkey and getattr(self, "_retry_written", ""):
-                    kept = self._retry_written      # ↻ of a variant (user 28.11.): the text of its run, no new writing
-                if kept is not None:          # written before for the same key: no writing again (user 20.11.)
+                    kept = self._retry_written  # ↻ of a variant (user 28.11.): the text of its run, no new writing
+                if kept is not None:  # written before for the same key: no writing again (user 20.11.)
                     graph = workflows.use_written(graph, kept)
                 rkey = ""
-                if not attempt and k == 0:      # every run keeps its key; only a Generate click is checked (G30)
+                if not attempt and k == 0:  # every run keeps its key; only a Generate click is checked (G30)
                     rkey = self._same_run_check(graph, getattr(self, "_same_check_on", False))
                 self._save_graph(graph)
                 self._log_run(req, gp, wf, attempt)
                 if not attempt:
                     self._free_if_needed(req, (gw, gh), wf, graph, progress, start)
                 live = req.preview and self.on_preview is not None
+
                 # "taesd": the model's TAESD file when it is installed, else ComfyUI's coarse latent2rgb colours;
                 # "latent2rgb" for a model whose TAE file can break the run (MiniMax, models.Model.preview)
                 def send(graph=graph, gp=gp, attempt=attempt, wkey=wkey, kept=kept, start=start, span=span, live=live):
-                    ws = self.comfy.open_events()      # before the job is queued: no early message is lost
+                    ws = self.comfy.open_events()  # before the job is queued: no early message is lost
                     try:
                         # the number of pictures goes along: every queue window on the network shows it (18.11.)
                         info = getattr(self.comfy, "run_info", None)
-                        with (info(images=int(gp.batch or 1), variant=getattr(self, "_variant_no", None)) if info
-                              else contextlib.nullcontext()):
-                            prompt_id = self.comfy.queue(graph, preview=req.preview_method or "taesd") if live else self.comfy.queue(graph)
+                        with (
+                            info(images=int(gp.batch or 1), variant=getattr(self, "_variant_no", None))
+                            if info
+                            else contextlib.nullcontext()
+                        ):
+                            prompt_id = (
+                                self.comfy.queue(graph, preview=req.preview_method or "taesd")
+                                if live
+                                else self.comfy.queue(graph)
+                            )
                         self._last_models = graph_models(graph)
-                        progress(start, BLEND_STATUS if blend else f"Queued in ComfyUI ({self.pipeline}{suffix})" if not attempt
-                                 else f"Object still there, trying again ({attempt + 1}/{tries})", phase="prepare")
+                        progress(
+                            start,
+                            BLEND_STATUS
+                            if blend
+                            else f"Queued in ComfyUI ({self.pipeline}{suffix})"
+                            if not attempt
+                            else f"Object still there, trying again ({attempt + 1}/{tries})",
+                            phase="prepare",
+                        )
                         early: dict[str, str] = {}
                         vgl_ids = self._vgl_nodes(graph) if (wkey and kept is None) else set()
 
@@ -1936,9 +2464,18 @@ class Bridge(BridgeToolsMixin):
                                 early["vgl"] = "\n".join(str(t) for t in out["text"])
 
                         try:
-                            return self._wait(prompt_id, graph, wf, start, span, suffix, progress,
-                                              on_preview=self.on_preview if live else None, ws=ws,
-                                              on_output=on_output if vgl_ids else None)
+                            return self._wait(
+                                prompt_id,
+                                graph,
+                                wf,
+                                start,
+                                span,
+                                suffix,
+                                progress,
+                                on_preview=self.on_preview if live else None,
+                                ws=ws,
+                                on_output=on_output if vgl_ids else None,
+                            )
                         except Cancelled:
                             # stopped after the writer was done (user 25.11.): its text is kept all the same, so the
                             # next variant and a new run with the same picture and request do not write again
@@ -1967,7 +2504,7 @@ class Bridge(BridgeToolsMixin):
                 ims = self.comfy.output_images(hist, out_node)[: max(1, req.variants)]
                 self._tlog("output_images", t_out)
                 if rkey and ims:
-                    self.last_run_key = rkey      # G30: the next run with this key is "the same as the last run"
+                    self.last_run_key = rkey  # G30: the next run with this key is "the same as the last run"
                 if outlined and ims:
                     clean = [im for im in ims if not imaging.outline_left(im, sel, outline_width(gw, gh), crop_plain)]
                     if clean:
@@ -1983,7 +2520,7 @@ class Bridge(BridgeToolsMixin):
                     best = (score, ims, gp.seed)
                 if score >= imaging.REMOVAL_MIN:
                     break
-            if best is not None and best[1] is not ims:   # the last try was not the best one: keep the best
+            if best is not None and best[1] is not ims:  # the last try was not the best one: keep the best
                 ims, p.seed = best[1], best[2]
             results.append((label, ims))
 
@@ -1991,8 +2528,18 @@ class Bridge(BridgeToolsMixin):
             # tame an over-sharp result: mix it with the plainly (Lanczos) scaled original (Edit: Fibo Refine runs as one;
             # the window sends a mix only for Upscale and Refine)
             plain = imaging.to_rgb(crop_full)
-            results = [(lb, [Image.blend(plain.resize(im.size, Image.LANCZOS), im.convert("RGB"), max(0.0, req.detail)) for im in ims])
-                       for lb, ims in results]
+            results = [
+                (
+                    lb,
+                    [
+                        Image.blend(
+                            plain.resize(im.size, Image.Resampling.LANCZOS), im.convert("RGB"), max(0.0, req.detail)
+                        )
+                        for im in ims
+                    ],
+                )
+                for lb, ims in results
+            ]
         if job.strips is not None:
             results, crop_plain, job = cut_strips(job, results, crop_plain)
         if saves_at_run(req):
@@ -2011,14 +2558,16 @@ class Bridge(BridgeToolsMixin):
         ("die performance soll nicht leiden"). ``kept``: [(im, place, layer_mask, seed)]."""
         if not meta or src is None or not kept:
             return
+
         def work():
             pics = []
             for im, place, lm, seed in kept:
                 try:
                     pics.append((placed_picture(src, im, place, lm), seed))
-                except (OSError, ValueError):     # never lost: the layer's own picture instead
+                except (OSError, ValueError):  # never lost: the layer's own picture instead
                     pics.append((im, seed))
             self._autosave_files(meta, pics, progress)
+
         t = threading.Thread(target=work, name="pxc-autosave", daemon=True)
         self._autosave_threads = [x for x in getattr(self, "_autosave_threads", []) if x.is_alive()] + [t]
         t.start()
@@ -2032,13 +2581,20 @@ class Bridge(BridgeToolsMixin):
         """Write [(picture, seed)] into the save folder; a file that cannot be written never stops anything: the error goes
         to the status."""
         from . import savefile
+
         self.autosaved = getattr(self, "autosaved", [])
         for im, seed in pics:
             data = dict(meta, settings=dict(meta.get("settings") or {}, seed=seed))
             try:
-                path = savefile.save_image(im, name=str(meta.get("doc") or ""), seed=seed, meta={k: v for k, v in data.items() if k != "doc"},
-                                           function=savefile.function_label(meta.get("function")),
-                                           model=str(meta.get("model_label") or ""), suffix=savefile.AUTO_SUFFIX)
+                path = savefile.save_image(
+                    im,
+                    name=str(meta.get("doc") or ""),
+                    seed=seed,
+                    meta={k: v for k, v in data.items() if k != "doc"},
+                    function=savefile.function_label(meta.get("function")),
+                    model=str(meta.get("model_label") or ""),
+                    suffix=savefile.AUTO_SUFFIX,
+                )
                 self.autosaved.append(str(path))
             except OSError as e:
                 if progress:
@@ -2054,7 +2610,7 @@ class Bridge(BridgeToolsMixin):
         if key != getattr(self, "last_run_key", ""):
             self._same_once = ""
             return key
-        if getattr(self, "_same_once", "") == key:        # the second click: run it
+        if getattr(self, "_same_once", "") == key:  # the second click: run it
             self._same_once = ""
             return key
         self._same_once = key
@@ -2073,7 +2629,7 @@ class Bridge(BridgeToolsMixin):
             progress(start, OOM_RETRY, phase="prepare")
             try:
                 self.comfy.free_memory()
-            except Exception as f:      # noqa: BLE001 (no /free: the error of the run is the one to show)
+            except Exception as f:  # noqa: BLE001 (no /free: the error of the run is the one to show)
                 log("oom_free_failed", error=repr(f)[:160])
                 raise e from None
             log("oom_retry")
@@ -2086,18 +2642,20 @@ class Bridge(BridgeToolsMixin):
                 raise Cancelled() from None
             return send()
 
-    def _free_if_needed(self, req: Request, size: tuple[int, int], wf, graph: dict, progress: Progress, start: float) -> bool:
+    def _free_if_needed(
+        self, req: Request, size: tuple[int, int], wf, graph: dict, progress: Progress, start: float
+    ) -> bool:
         """Choice C of 2a (user 13.11.): before a Fibo run, ComfyUI's /free when other models may still be loaded AND the job
         is large (FREE_BEFORE). A failure only costs the freeing: the run goes on as before."""
         if not frees_memory(wf) or not big_job(req, size):
             return False
         last = self._last_models
         if last is not None and not (last - graph_models(graph)):
-            return False          # the run before loaded nothing this graph does not need
+            return False  # the run before loaded nothing this graph does not need
         progress(start, "Freeing GPU memory for Fibo", phase="prepare")
         try:
             self.comfy.free_memory()
-        except Exception as e:     # noqa: BLE001 (an old ComfyUI without /free, a hiccup): the run itself still tries
+        except Exception as e:  # noqa: BLE001 (an old ComfyUI without /free, a hiccup): the run itself still tries
             print(f"[pccomfy] /free failed: {e}", flush=True)
             return False
         self._last_models = frozenset()
@@ -2109,19 +2667,53 @@ class Bridge(BridgeToolsMixin):
             raise Cancelled()
         return True
 
-    def _place(self, req: Request, p: workflows.GenParams, out: "Processed", orig: int, orig_name: str, tag: str,
-               progress: Progress, seq: tuple | None = None) -> dict:
+    def _place(
+        self,
+        req: Request,
+        p: workflows.GenParams,
+        out: "Processed",
+        orig: int,
+        orig_name: str,
+        tag: str,
+        progress: Progress,
+        seq: tuple | None = None,
+    ) -> dict:
         """The last part of a run: the results of process_image into PhotoCraft (layers with their masks and a group, or
         new documents for Upscale and MiniMax at full size)."""
         job, results, crop_plain = out.job, out.results, out.crop_plain
-        src, mask, region, wf_paths, editor, has_sel = job.src, job.mask, job.region, job.wf_paths, job.editor, job.has_sel
-        (W, H), (gw, gh), keep, bbox, obj_box, found, fill_box = job.canvas, job.size, job.keep, job.bbox, job.obj_box, job.found, job.fill_box
+        src, mask, region, wf_paths, editor, has_sel = (
+            job.src,
+            job.mask,
+            job.region,
+            job.wf_paths,
+            job.editor,
+            job.has_sel,
+        )
+        (W, H), (gw, gh), keep, bbox, obj_box, found, fill_box = (
+            job.canvas,
+            job.size,
+            job.keep,
+            job.bbox,
+            job.obj_box,
+            job.found,
+            job.fill_box,
+        )
         progress(0.92, "Placing the result in PhotoCraft", phase="place")
         if req.mode == "upscale":
             return self._open_upscaled(results, orig, orig_name, region, p, tag, progress, req, seq)
-        if opens_new_document(req):   # MiniMax without "Downsize to canvas", the Hires fix: full size
-            return self._open_upscaled(results, orig, orig_name, region, p, tag, progress, req, seq,
-                                       word="generated" if req.mode == "txt2img" else "edited")
+        if opens_new_document(req):  # MiniMax without "Downsize to canvas", the Hires fix: full size
+            return self._open_upscaled(
+                results,
+                orig,
+                orig_name,
+                region,
+                p,
+                tag,
+                progress,
+                req,
+                seq,
+                word="generated" if req.mode == "txt2img" else "edited",
+            )
         orig = self._find_doc(orig, orig_name)
         base = (p.prompt.strip() or ("object" if req.remove else req.mode))[:40]
         mode_name = "remove" if req.remove else req.mode
@@ -2129,13 +2721,19 @@ class Bridge(BridgeToolsMixin):
         self._measure_drift(req, p, out)
         t0 = self._tlog("place_drift_start", t0)
         layer_mask = None
-        hard_sel = False        # "hard (from selection)": the run's mask stays exactly as it is (no object mask)
+        hard_sel = False  # "hard (from selection)": the run's mask stays exactly as it is (no object mask)
         lm_mode = effective_layer_mask(req.layer_mask, req.mode, editor, has_sel or obj_box is not None)
         if job.blend and req.layer_mask == "auto":
             lm_mode = "soft"
         if lm_mode == "soft" and job.fill_k and bbox is not None:
-            layer_mask = fill_k_mask(bbox, region)       # K: the box + 15 %, soft; fill_object makes it follow the object
-        elif lm_mode == "soft" and (job.blend == "flat" or job.fill_flat or job.fill_plain or req.remove or (job.blend and req.blend_outside)):
+            layer_mask = fill_k_mask(bbox, region)  # K: the box + 15 %, soft; fill_object makes it follow the object
+        elif lm_mode == "soft" and (
+            job.blend == "flat"
+            or job.fill_flat
+            or job.fill_plain
+            or req.remove
+            or (job.blend and req.fill.blend_outside)
+        ):
             # Remove (kanten-1B, user 8.12., test rounds 2 and 3 way C8): opaque over the selection, the soft edge outside it.
             # The variants of one ×n share the mask: made once (user 8.12.: 2.3 s each on a 2560 x 3840 crop)
             key = (id(mask), region.pil(), bbox.pil() if bbox else None, req.feather_pct)
@@ -2145,17 +2743,23 @@ class Bridge(BridgeToolsMixin):
             else:
                 layer_mask = flat_layer_mask(req, mask, region, bbox)
                 self._flat_mask = (key, mask, layer_mask)
-        elif lm_mode == "soft" and job.blend:    # Flux 3 with an empty field: 10 % soft, mostly inside the selection (user 7.12.)
+        elif (
+            lm_mode == "soft" and job.blend
+        ):  # Flux 3 with an empty field: 10 % soft, mostly inside the selection (user 7.12.)
             layer_mask = imaging.blend_mask(mask, region)
         elif lm_mode == "soft" and obj_box is not None:
             # BBOX: Flux 3 changes the rest of the picture a little; the result only counts inside the box plus a margin
-            layer_mask = imaging.box_margin_mask(obj_box, (W, H), BBOX_MARGIN, req.feather_pct, outside=True)   # soft edge outside (16.11.)
-        elif lm_mode == "soft" and fill_box and req.fill_mask == "qwen":     # probe 8.12.: Qwen's Fill mask for Flux 3
+            layer_mask = imaging.box_margin_mask(
+                obj_box, (W, H), BBOX_MARGIN, req.feather_pct, outside=True
+            )  # soft edge outside (16.11.)
+        elif lm_mode == "soft" and fill_box and req.fill.mask == "qwen":  # probe 8.12.: Qwen's Fill mask for Flux 3
             W0, H0 = mask.size
             inner = (region.x > 0, region.y > 0, region.x + region.w < W0, region.y + region.h < H0)
             sel0 = bbox or region
-            layer_mask = fillmask.crop_fade(mask.crop(region.pil()), imaging.feather_radius(sel0.w, sel0.h, req.feather_pct), inner)
-        elif lm_mode == "soft" and fill_box:     # Flux 3 Fill: like Insert reference, the box plus a margin (in the crop)
+            layer_mask = fillmask.crop_fade(
+                mask.crop(region.pil()), imaging.feather_radius(sel0.w, sel0.h, req.feather_pct), inner
+            )
+        elif lm_mode == "soft" and fill_box:  # Flux 3 Fill: like Insert reference, the box plus a margin (in the crop)
             layer_mask = imaging.box_margin_mask(bbox, (W, H), BBOX_MARGIN, req.feather_pct).crop(region.pil())
         elif lm_mode == "soft":
             layer_mask = soft_layer_mask(req, wf_paths, mask, region, bbox)
@@ -2165,39 +2769,53 @@ class Bridge(BridgeToolsMixin):
             # the run was on and the result got no layer mask; "auch in dem fall soll die ebenenmaske erzeugt werden!")
             lm_mode, layer_mask = "soft", mask.crop(region.pil()).point(lambda v: 255 if v >= 128 else 0)
             hard_sel = True
-        place = region      # where the layers go: the crop, or the whole canvas for Scribble on photo
-        if found is not None:   # the layer is the whole canvas with the crop in it; the mask fades out to the crop's sides
+        place = region  # where the layers go: the crop, or the whole canvas for Scribble on photo
+        if (
+            found is not None
+        ):  # the layer is the whole canvas with the crop in it; the mask fades out to the crop's sides
             place, lm_mode = imaging.Box(0, 0, W, H), "soft"
             layer_mask = scribble.fade_mask((W, H), found.box, region)
         mode = lm_mode
         n_results = sum(len(ims) for _label, ims in results)
         # (the window runs ×n one after the other: each _place then has one result of seq[1])
-        pick = bool(req.choose) and (n_results > 1 or bool(seq and seq[1] > 1)) and found is None     # the picker window places them later, one at a time
+        pick = (
+            bool(req.choose) and (n_results > 1 or bool(seq and seq[1] > 1)) and found is None
+        )  # the picker window places them later, one at a time
         if pick and mode == "selection" and mask is not None:
             # the document's selection may be another one when a variant is shown: the hard edge comes from the run's mask
             mode, layer_mask = "soft", mask.crop(region.pil()).point(lambda v: 255 if v >= 128 else 0)
         picks: list[dict] = []
-        stays: list = []     # the layers that stay, for an automatic save (user 13.12.)
+        stays: list = []  # the layers that stay, for an automatic save (user 13.12.)
         t0 = self._tlog("place_layer_mask", t0, mode=lm_mode)
         # every layer mask goes in at full density (user 8.12.: the Mask density slider is gone, "maskendichte entfernen")
-        outside_small = None   # BBOX: the part of the picture beyond the layer mask, in the size the model drew it (colour reference)
+        outside_small = None  # BBOX: the part of the picture beyond the layer mask, in the size the model drew it (colour reference)
         if obj_box is not None and results and results[0][1]:
             far = imaging.box_margin_mask(obj_box, (W, H), BBOX_MARGIN + 0.1, 0.0)
-            outside_small = far.resize(results[0][1][0].size, Image.NEAREST).point(lambda v: 255 if v < 128 else 0)
-        elif fill_box and results and results[0][1]:      # Flux 3 Fill redraws the crop with slightly other colours too
+            outside_small = far.resize(results[0][1][0].size, Image.Resampling.NEAREST).point(
+                lambda v: 255 if v < 128 else 0
+            )
+        elif fill_box and results and results[0][1]:  # Flux 3 Fill redraws the crop with slightly other colours too
             far = imaging.box_margin_mask(bbox, (W, H), BBOX_MARGIN + 0.1, 0.0).crop(region.pil())
-            outside_small = far.resize(results[0][1][0].size, Image.NEAREST).point(lambda v: 255 if v < 128 else 0)
-        seam_mask = None   # seam correction: the new area in the size the model drew it (white = new)
-        if (req.seam or req.seam_fixed) and req.mode in ("inpaint", "outpaint") and mask is not None and results and results[0][1]:
-            seam_mask = mask.crop(region.pil()).resize(results[0][1][0].size, Image.BILINEAR)
-        seam = None        # the tone jump at the seam of #1 in levels, before and after: (before, after)
+            outside_small = far.resize(results[0][1][0].size, Image.Resampling.NEAREST).point(
+                lambda v: 255 if v < 128 else 0
+            )
+        seam_mask = None  # seam correction: the new area in the size the model drew it (white = new)
+        if (
+            (req.seam or req.seam_fixed)
+            and req.mode in ("inpaint", "outpaint")
+            and mask is not None
+            and results
+            and results[0][1]
+        ):
+            seam_mask = mask.crop(region.pil()).resize(results[0][1][0].size, Image.Resampling.BILINEAR)
+        seam = None  # the tone jump at the seam of #1 in levels, before and after: (before, after)
         items = [(label, i, im, len(ims)) for label, ims in results for i, im in enumerate(ims)]
-        zoomed = []     # Insert reference: the variants (1-based) where the picture beyond the box moved (T1 N5, user 5.12.)
+        zoomed = []  # Insert reference: the variants (1-based) where the picture beyond the box moved (T1 N5, user 5.12.)
         if obj_box is not None and outside_small is not None:
             for g, (_label, _i, raw, _c) in enumerate(items):
                 if imaging.outside_changed(raw.convert("RGB"), crop_plain, outside_small) > imaging.ZOOM_LIMIT:
                     zoomed.append(seq[0] + 1 if seq else g + 1)
-        if seq:        # one variant of several: its number and the total in the names
+        if seq:  # one variant of several: its number and the total in the names
             items = [(label, seq[0], im, seq[1]) for label, _i, im, _c in items]
         layers = []
         # the new layers go on top of the stack, whichever layer was active (else they can sit under it); also with the hard
@@ -2206,7 +2824,7 @@ class Bridge(BridgeToolsMixin):
         above = None
         try:
             if pick:
-                raise KeyError      # the picker window places them later: no PhotoCraft call for each variant (user 8.12.)
+                raise KeyError  # the picker window places them later: no PhotoCraft call for each variant (user 8.12.)
             top = self.pc.document()["layers"][0]
             self._try("layer.select", {"layer": top["id"]})
             above = top["id"] if top.get("kind") == "Group" else None
@@ -2219,7 +2837,7 @@ class Bridge(BridgeToolsMixin):
                 # Edit keeps real transparency (issue pxc #10); the ways that blend with the photo below need RGB
                 clear_ok = req.mode == "edit" and found is None and outside_small is None
                 rgb = imaging.edit_result(raw) if clear_ok else raw.convert("RGB")
-                if outside_small is not None:     # BBOX: Flux 3 redraws the whole picture with slightly different colours
+                if outside_small is not None:  # BBOX: Flux 3 redraws the whole picture with slightly different colours
                     rgb = imaging.match_outside(rgb, crop_plain, outside_small)
                 # A/B: the raw result first (it ends up hidden below), then the corrected one on top of it;
                 # always on: only the corrected one, named as a plain result
@@ -2228,13 +2846,23 @@ class Bridge(BridgeToolsMixin):
                     fixed = imaging.seam_correct(rgb, crop_plain, seam_mask)
                     pairs = [("", fixed)] if req.seam_fixed else [("raw", rgb), ("seam fix", fixed)]
                     if g == 0:
-                        seam = (imaging.seam_jump(rgb, crop_plain, seam_mask), imaging.seam_jump(fixed, crop_plain, seam_mask))
+                        seam = (
+                            imaging.seam_jump(rgb, crop_plain, seam_mask),
+                            imaging.seam_jump(fixed, crop_plain, seam_mask),
+                        )
                 label = " ".join(x for x in (label, req.label) if x)
                 for k, (ab, out) in enumerate(pairs):
-                    im = out.resize((region.w, region.h), Image.LANCZOS)
+                    im = out.resize((region.w, region.h), Image.Resampling.LANCZOS)
                     # Qwen moves the picture a few px: back onto the photo (user 7.12.); Remove too (kanten-1B, 8.12.); way E1 too
                     # (user 14.12.: "die pixel verrutschen bei den bildern", probe F1 with Qwen, Flux 2, Flux 3)
-                    if (job.blend == "flat" or job.fill_flat or job.fill_plain or job.fill_e1 or (req.remove and req.remove_fix) or (req.mode == "inpaint" and req.fill_fix)) and mask is not None:
+                    if (
+                        job.blend == "flat"
+                        or job.fill_flat
+                        or job.fill_plain
+                        or job.fill_e1
+                        or (req.remove and req.fill.remove_fix)
+                        or (req.mode == "inpaint" and req.fill.fix)
+                    ) and mask is not None:
                         ref, new = imaging.to_rgb(src).crop(region.pil()), mask.crop(region.pil())
                         drift = imaging.outside_drift(out, ref, new)
                         if drift is not None:
@@ -2244,53 +2872,104 @@ class Bridge(BridgeToolsMixin):
                         if tone is not None and not (req.seam or req.seam_fixed):
                             im = imaging.add_tone(im, tone)
                     lm = layer_mask
-                    if found is not None:      # colour matched to the photo around the scribble, pasted into the canvas
+                    if found is not None:  # colour matched to the photo around the scribble, pasted into the canvas
                         im, _m = scribble.put_back(imaging.to_rgb(src), im, found, region)
                         # Reference at scribble (window test 15.11.) and MiniMax (user 21.11.: it draws larger than the
                         # scribble, the fade from the box left soft edges): the mask follows the object
                         if req.refs or req.scribble_object:
                             lm = scribble.object_mask(imaging.to_rgb(src), im, found, region)
-                    elif req.fill_object and lm is not None and bbox is not None and mode == "soft" and not hard_sel:
+                    elif (
+                        req.fill.follow_object
+                        and lm is not None
+                        and bbox is not None
+                        and mode == "soft"
+                        and not hard_sel
+                    ):
                         # Qwen Fill (user 21.11.): it often draws the object larger than the selection; the mask follows it
                         lm = scribble.change_mask(imaging.to_rgb(src).crop(region.pil()), im, bbox, region, (W, H), lm)
                     lab = " ".join(x for x in (label, ab) if x)
                     if req.preset:
-                        name = f"{req.preset} #{req.run_no}" + (f".{i + 1}" if count > 1 else "") + (f" [{lab}]" if lab else "")
+                        name = (
+                            f"{req.preset} #{req.run_no}"
+                            + (f".{i + 1}" if count > 1 else "")
+                            + (f" [{lab}]" if lab else "")
+                        )
                     else:
-                        name = (f"AI {mode_name}" + (f" [{lab}]" if lab else "") + f": {base} [{p.seed}]"
-                                + (f" #{i + 1}" if count > 1 else ""))
-                    top_one = k == len(pairs) - 1     # the corrected one (or the only one) of this result
+                        name = (
+                            f"AI {mode_name}"
+                            + (f" [{lab}]" if lab else "")
+                            + f": {base} [{p.seed}]"
+                            + (f" #{i + 1}" if count > 1 else "")
+                        )
+                    top_one = k == len(pairs) - 1  # the corrected one (or the only one) of this result
                     t0 = self._tlog("place_result", t0, n=g)
-                    if pick:       # kept for the picker window, no layer yet (user 5.12.: "davor keine ebenen einfügen")
+                    if pick:  # kept for the picker window, no layer yet (user 5.12.: "davor keine ebenen einfügen")
                         if top_one:
                             picks.append({"i": i if seq else g, "name": name, "im": im, "lm": lm, "seed": p.seed})
                         continue
                     if top_one:
                         stays.append((im, place, lm if mode == "soft" else None, p.seed))
                     first = n == 0 and k == 0
-                    layers.insert(0, self._import(orig, im, place, mode, name, tag, g * 2 + k, first=first,
-                                                  hidden=(g > 0 or not top_one), layer_mask=lm,
-                                                  above=above if first else None))
+                    layers.insert(
+                        0,
+                        self._import(
+                            orig,
+                            im,
+                            place,
+                            mode,
+                            name,
+                            tag,
+                            g * 2 + k,
+                            first=first,
+                            hidden=(g > 0 or not top_one),
+                            layer_mask=lm,
+                            above=above if first else None,
+                        ),
+                    )
         if pick:
             picks.sort(key=lambda d: d["i"])
             if seq and getattr(self, "_choice", None):
                 picks = self._choice["items"] + picks
-            self._choice = {"doc": orig_name, "orig": orig, "place": place, "mode": mode, "items": picks,
-                         "shown": None, "size": (W, H), "title": group_title(req, f"AI {mode_name} variants"),
-                         "autosave": None if saves_at_run(req) else req.autosave, "src": src}
+            self._choice = {
+                "doc": orig_name,
+                "orig": orig,
+                "place": place,
+                "mode": mode,
+                "items": picks,
+                "shown": None,
+                "size": (W, H),
+                "title": group_title(req, f"AI {mode_name} variants"),
+                "autosave": None if saves_at_run(req) else req.autosave,
+                "src": src,
+            }
             progress(1.0, f"Done (seed {p.seed})" + ("" if seq else ": pick a variant"), phase="place")
-            return {"seed": p.seed, "vgl": self.last_vgl, "layers": [], "region": region.__dict__, "size": [gw, gh],
-                    "pipeline": self.pipeline, "group": None, "seam": None, "scribble": "", "scribble_layer": None,
-                    "choose": len(picks), "zoomed": zoomed}
+            return {
+                "seed": p.seed,
+                "vgl": self.last_vgl,
+                "layers": [],
+                "region": region.__dict__,
+                "size": [gw, gh],
+                "pipeline": self.pipeline,
+                "group": None,
+                "seam": None,
+                "scribble": "",
+                "scribble_layer": None,
+                "choose": len(picks),
+                "zoomed": zoomed,
+            }
         group = self._group(layers, group_title(req, f"AI {mode_name} variants")) if len(layers) > 1 else None
         if not saves_at_run(req):
             self._autosave_kept(req.autosave, src, stays, progress)
         if req.mode == "outpaint":
             self._last_expand = {"doc": orig_name, "size": (W, H), "keep": keep, "layers": list(layers)}
-            if self.pc.document().get("hasSelection"):    # (PhotoCraft prints "no selection" in its status bar otherwise)
-                self._try("select.deselect")   # the new-area selection is not needed any more; a rerun finds the area again
+            if self.pc.document().get("hasSelection"):  # (PhotoCraft prints "no selection" in its status bar otherwise)
+                self._try(
+                    "select.deselect"
+                )  # the new-area selection is not needed any more; a rerun finds the area again
         elif has_sel and not kept and mode == "selection":
-            self._try("select.reselect")  # the layer mask used the selection up: it comes back, ready for another generation
+            self._try(
+                "select.reselect"
+            )  # the layer mask used the selection up: it comes back, ready for another generation
         if seam is not None:
             self._log_seam(req, p.seed, seam)
         if found is not None and found.how == "layer" and self._scribble_layer is not None:
@@ -2299,11 +2978,20 @@ class Bridge(BridgeToolsMixin):
             if self._layer_states(self.pc.document().get("layers")).get(self._scribble_layer) is not False:
                 self._try("layer.hideLayers", {"layer": self._scribble_layer})
         progress(1.0, f"Done (seed {p.seed})", phase="place")
-        return {"seed": p.seed, "vgl": self.last_vgl, "layers": layers, "region": region.__dict__, "size": [gw, gh], "pipeline": self.pipeline,
-                "group": group, "seam": None if req.seam_fixed else seam, "scribble": found.how if found is not None else "",   # always on: the number only in runs.jsonl
-                # the scribble layer hidden above: the window's Undo of this result shows it again (user 23.11.)
-                "scribble_layer": self._scribble_layer if found is not None and found.how == "layer" else None,
-                "zoomed": zoomed}
+        return {
+            "seed": p.seed,
+            "vgl": self.last_vgl,
+            "layers": layers,
+            "region": region.__dict__,
+            "size": [gw, gh],
+            "pipeline": self.pipeline,
+            "group": group,
+            "seam": None if req.seam_fixed else seam,
+            "scribble": found.how if found is not None else "",  # always on: the number only in runs.jsonl
+            # the scribble layer hidden above: the window's Undo of this result shows it again (user 23.11.)
+            "scribble_layer": self._scribble_layer if found is not None and found.how == "layer" else None,
+            "zoomed": zoomed,
+        }
 
     # ---------- ComfyUI ----------
 
@@ -2320,8 +3008,13 @@ class Bridge(BridgeToolsMixin):
     def _vgl_nodes(graph: dict) -> list[str]:
         """The ids of the nodes titled pc:vgl (the preview of what the prompt writer wrote), in graph order."""
         import re
-        return [str(nid) for nid, n in graph.items() if isinstance(n, dict)
-                and "vgl" in re.findall(r"pc:\s*([a-z]+)", n.get("_meta", {}).get("title", "").lower())]
+
+        return [
+            str(nid)
+            for nid, n in graph.items()
+            if isinstance(n, dict)
+            and "vgl" in re.findall(r"pc:\s*([a-z]+)", n.get("_meta", {}).get("title", "").lower())
+        ]
 
     @staticmethod
     def _wrote_nothing(graph: dict, hist: dict) -> bool:
@@ -2348,19 +3041,32 @@ class Bridge(BridgeToolsMixin):
             return tpl
         if not available:
             return tpl
-        links = config.model_map()       # a LoRA the user linked in the settings window (another file name) counts as there
+        links = config.model_map()  # a LoRA the user linked in the settings window (another file name) counts as there
 
         def find(name, avail):
             f = manifest.FILES.get(name)
             return inventory.resolve(name, list(avail), links, f.aliases if f else ())
+
         tpl, missing = workflows.fix_lora_names(tpl, available, find)
         if missing:
-            raise BridgeError("ComfyUI does not know this LoRA: " + ", ".join(missing) + ". Restart ComfyUI, or switch the LoRA off.")
+            raise BridgeError(
+                "ComfyUI does not know this LoRA: " + ", ".join(missing) + ". Restart ComfyUI, or switch the LoRA off."
+            )
         return tpl
 
-    def _graph(self, req: Request, p, image_name, mask_name, wf: str | None = None, ref_name: "str | list[str] | None" = None,
-               force_plain: bool = False, layout: tuple | None = None, start_name: str | None = None,
-               noise_name: str | None = None):
+    def _graph(
+        self,
+        req: Request,
+        p,
+        image_name,
+        mask_name,
+        wf: str | None = None,
+        ref_name: "str | list[str] | None" = None,
+        force_plain: bool = False,
+        layout: tuple | None = None,
+        start_name: str | None = None,
+        noise_name: str | None = None,
+    ):
         if wf:
             tpl = workflows.load_template(wf)
             suffix = ""
@@ -2368,7 +3074,9 @@ class Bridge(BridgeToolsMixin):
                 # Reference at scribble: the sentence with the reference's tag goes past the prompt writer (user 15.11.)
                 request, suffix = ref_scribble_split(p.prompt)
                 writer = req.enhance and not force_plain and bool(workflows.prompt_writers(tpl))
-                p = dataclasses.replace(p, prompt=request if (writer and suffix) else " ".join(x for x in (request, suffix) if x))
+                p = dataclasses.replace(
+                    p, prompt=request if (writer and suffix) else " ".join(x for x in (request, suffix) if x)
+                )
                 if not writer:
                     suffix = ""
             if not req.enhance or force_plain:
@@ -2376,8 +3084,8 @@ class Bridge(BridgeToolsMixin):
                 tpl = workflows.bypass_prompt_writer(tpl, workflows.tagged_for_writer_off(tpl, p.prompt))
             variant = variants.get(req.variant)
             if variant is not None and variant.base not in variants.unet_names(tpl):
-                variant = None           # a variant of another model's file (the window switched models): not this workflow
-            if variant is not None and variant.negative:      # Z-Image Base: a real negative instead of the empty one
+                variant = None  # a variant of another model's file (the window switched models): not this workflow
+            if variant is not None and variant.negative:  # Z-Image Base: a real negative instead of the empty one
                 tpl = json.loads(json.dumps(tpl))
                 workflows.real_negative(tpl)
             # no speed LoRA in the workflow (Fibo): the Turbo tick means nothing, the variant runs with its own values, as
@@ -2396,18 +3104,28 @@ class Bridge(BridgeToolsMixin):
                     off.append(first)
             if off:
                 tpl = workflows.bypass_stage(tpl, off)
-            if variant is not None:      # the variant's own values first (they stand in the window's fields too)
+            if variant is not None:  # the variant's own values first (they stand in the window's fields too)
                 tpl = workflows.set_sampler(tpl, **variants.sampler_values(variant, speed))
             if req.sampler_override:
-                tpl = workflows.set_sampler(tpl, **{k: v for k, v in req.sampler_override.items() if k in ("steps", "cfg", "denoise", "sampler", "scheduler")})
-            if req.custom and custom_model.is_custom(tpl):     # Custom model (CM4): the loaders fitted to the file
+                tpl = workflows.set_sampler(
+                    tpl,
+                    **{
+                        k: v
+                        for k, v in req.sampler_override.items()
+                        if k in ("steps", "cfg", "denoise", "sampler", "scheduler")
+                    },
+                )
+            if req.custom and custom_model.is_custom(tpl):  # Custom model (CM4): the loaders fitted to the file
                 c = req.custom
                 info = custom_model.Info(str(c.get("family", "")), bool(c.get("encoders")), bool(c.get("vae")))
-                tpl = custom_model.fill_loaders(tpl, str(c.get("folder", "checkpoints")), str(c.get("name", "")), info,
-                                                c.get("parts") or {})
+                tpl = custom_model.fill_loaders(
+                    tpl, str(c.get("folder", "checkpoints")), str(c.get("name", "")), info, c.get("parts") or {}
+                )
                 if c.get("guidance"):
                     tpl = custom_model.set_guidance(tpl, float(c["guidance"]))
-            if workflows.is_sdxl(tpl):      # SDXL (SX1): clip skip, prediction, the LoRAs as a LoraLoader chain (model + CLIP)
+            if workflows.is_sdxl(
+                tpl
+            ):  # SDXL (SX1): clip skip, prediction, the LoRAs as a LoraLoader chain (model + CLIP)
                 tpl = workflows.fill_sdxl(tpl, req.clip_skip, req.prediction, req.loras, rescale=req.rescale)
             elif req.loras:
                 tpl = workflows.add_loras(tpl, req.loras)
@@ -2422,9 +3140,14 @@ class Bridge(BridgeToolsMixin):
             if suffix:
                 workflows.append_to_writer(graph, suffix)
                 first = ref_name[0] if isinstance(ref_name, list) else ref_name
-                ref_ids = [nid for nid, n in graph.items() if isinstance(n, dict) and n.get("class_type") == "LoadImage"
-                           and n.get("inputs", {}).get("image") == first]
-                if ref_ids:      # the writer gets a description of the reference (user 15.11., "A: Referenz beschreiben")
+                ref_ids = [
+                    nid
+                    for nid, n in graph.items()
+                    if isinstance(n, dict)
+                    and n.get("class_type") == "LoadImage"
+                    and n.get("inputs", {}).get("image") == first
+                ]
+                if ref_ids:  # the writer gets a description of the reference (user 15.11., "A: Referenz beschreiben")
                     workflows.describe_reference(graph, ref_ids[0], ref_scribble_object(request) or "object")
             if layout:
                 workflows.add_layout(graph, *layout)
@@ -2433,20 +3156,29 @@ class Bridge(BridgeToolsMixin):
                     raise BridgeError(NO_LAYOUT_GRAPH)
             sigmas = variants.sigmas_for(variant, req.mode)
             if sigmas and "steps" not in req.sampler_override:
-                nid = workflows.main_sampler(graph)        # a fixed sigma schedule (Qwen Turbo), only at full denoise
+                nid = workflows.main_sampler(graph)  # a fixed sigma schedule (Qwen Turbo), only at full denoise
                 if nid is not None:
                     variants.use_manual_sigmas(graph, nid, sigmas)
-            if start_name and noise_name and req.blend_grey:   # way M3 (MiniMax): the noise mask alone, full denoise
+            if (
+                start_name and noise_name and req.fill.blend_grey
+            ):  # way M3 (MiniMax): the noise mask alone, full denoise
                 if not workflows.noise_mask_start(graph, start_name, noise_name):
                     raise BridgeError(NO_START_GRAPH)
-            elif start_name and noise_name:      # Fill with an empty field (Flux 3): from the photo, only the selection
+            elif start_name and noise_name:  # Fill with an empty field (Flux 3): from the photo, only the selection
                 if not workflows.inpaint_from_image(graph, start_name, noise_name, BLEND_DENOISE):
                     raise BridgeError(NO_START_GRAPH)
-            elif start_name:     # image to image (user 26.11.): after the sigma schedule, which it then cuts to the denoise
-                if not workflows.start_from_image(graph, start_name, req.start_denoise, batch=int(gp_batch(p)),
-                                                  shift=workflows.I2I_SHIFT.get(Path(wf).name)):
+            elif (
+                start_name
+            ):  # image to image (user 26.11.): after the sigma schedule, which it then cuts to the denoise
+                if not workflows.start_from_image(
+                    graph,
+                    start_name,
+                    req.start_denoise,
+                    batch=int(gp_batch(p)),
+                    shift=workflows.I2I_SHIFT.get(Path(wf).name),
+                ):
                     raise BridgeError(NO_START_GRAPH)
-            if hires_on(req) and workflows.is_sdxl(tpl):     # SD 1.5 / SDXL: a second pass, larger (user 9.12.)
+            if hires_on(req) and workflows.is_sdxl(tpl):  # SD 1.5 / SDXL: a second pass, larger (user 9.12.)
                 workflows.add_hires(graph, req.hires, req.hires_denoise, req.hires_method)
             workflows.set_writer_seed(graph, p.writer_seed if p.writer_seed is not None and p.writer_seed >= 0 else 0)
             return graph, out
@@ -2467,14 +3199,37 @@ class Bridge(BridgeToolsMixin):
         try:
             f = self.exchange / "runs.jsonl"
             old = f.read_text(encoding="utf-8").splitlines()[-99:] if f.exists() else []
-            rec = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "version": __version__, "mode": ("remove" if req.remove else req.mode), "attempt": attempt,
-                   "workflow": Path(wf).name if wf else "builtin", "seed": gp.seed, "writer_seed": gp.writer_seed, "size": [gp.width, gp.height],
-                   "turbo": req.turbo, "enhance": req.enhance, "layer_mask": req.layer_mask, "base_res": req.base_res,
-                   "native": req.native, "native_mp": req.native_mp, "start_denoise": req.start_denoise, "gen_mp": req.gen_mp, "new_document": req.new_document, "hires": [req.hires, req.hires_denoise, req.hires_method] if hires_on(req) else None,
-                   "ref_native": req.ref_native, "ref_mp": req.ref_mp, "ref_side": req.ref_side,
-                   "context": req.context, "sampler": req.sampler_override, "variant": req.variant, "prompt": (gp.prompt or "")[:600]}
-            if wf and (req.custom or workflows.is_sdxl(workflows.load_template(wf))):     # which file and its settings
-                rec.update(checkpoint=gp.checkpoint, clip_skip=req.clip_skip, prediction=req.prediction, rescale=req.rescale)
+            rec = {
+                "time": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "version": __version__,
+                "mode": ("remove" if req.remove else req.mode),
+                "attempt": attempt,
+                "workflow": Path(wf).name if wf else "builtin",
+                "seed": gp.seed,
+                "writer_seed": gp.writer_seed,
+                "size": [gp.width, gp.height],
+                "turbo": req.turbo,
+                "enhance": req.enhance,
+                "layer_mask": req.layer_mask,
+                "base_res": req.base_res,
+                "native": req.native,
+                "native_mp": req.native_mp,
+                "start_denoise": req.start_denoise,
+                "gen_mp": req.gen_mp,
+                "new_document": req.new_document,
+                "hires": [req.hires, req.hires_denoise, req.hires_method] if hires_on(req) else None,
+                "ref_native": req.ref_native,
+                "ref_mp": req.ref_mp,
+                "ref_side": req.ref_side,
+                "context": req.context,
+                "sampler": req.sampler_override,
+                "variant": req.variant,
+                "prompt": (gp.prompt or "")[:600],
+            }
+            if wf and (req.custom or workflows.is_sdxl(workflows.load_template(wf))):  # which file and its settings
+                rec.update(
+                    checkpoint=gp.checkpoint, clip_skip=req.clip_skip, prediction=req.prediction, rescale=req.rescale
+                )
                 if req.custom:
                     rec.update(family=req.custom.get("family", ""), guidance=req.custom.get("guidance", 0.0))
             f.write_text("\n".join(old + [json.dumps(rec, ensure_ascii=False)]) + "\n", encoding="utf-8")
@@ -2486,8 +3241,14 @@ class Bridge(BridgeToolsMixin):
         try:
             f = self.exchange / "runs.jsonl"
             old = f.read_text(encoding="utf-8").splitlines()[-99:] if f.exists() else []
-            rec = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "mode": ("remove" if req.remove else req.mode), "seed": seed,
-                   "seam": "on" if req.seam_fixed else "ab", "seam_before": round(seam[0], 1), "seam_after": round(seam[1], 1)}
+            rec = {
+                "time": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "mode": ("remove" if req.remove else req.mode),
+                "seed": seed,
+                "seam": "on" if req.seam_fixed else "ab",
+                "seam_before": round(seam[0], 1),
+                "seam_after": round(seam[1], 1),
+            }
             f.write_text("\n".join(old + [json.dumps(rec, ensure_ascii=False)]) + "\n", encoding="utf-8")
         except (OSError, TypeError, ValueError):
             pass
@@ -2499,14 +3260,23 @@ class Bridge(BridgeToolsMixin):
         job, ref = out.job, out.crop_plain
         if ref is None or not drift_wanted():
             return None
-        fn = ("insert" if job.obj_box is not None else "scribble" if job.found is not None else "remove" if req.remove
-              else req.mode if req.mode in ("inpaint", "remove", "outpaint") else "")
+        fn = (
+            "insert"
+            if job.obj_box is not None
+            else "scribble"
+            if job.found is not None
+            else "remove"
+            if req.remove
+            else req.mode
+            if req.mode in ("inpaint", "remove", "outpaint")
+            else ""
+        )
         box = job.obj_box or (job.found.box if job.found is not None else None)
         if not fn or (box is None and job.mask is None):
             return None
         region, mask, canvas = job.region, job.mask, job.canvas
         seed, pictures = p.seed, [im for _label, ims in out.results for im in ims]
-        for im in pictures:      # ComfyUI's pictures are read lazily: two threads reading one at once broke the run (7.12.)
+        for im in pictures:  # ComfyUI's pictures are read lazily: two threads reading one at once broke the run (7.12.)
             im.load()
         name = Path(job.wf_paths[0]).name if job.wf_paths and job.wf_paths[0] else "builtin"
 
@@ -2520,18 +3290,31 @@ class Bridge(BridgeToolsMixin):
                 lines = []
                 for im in pictures:
                     fit = imaging.drift_fit(im.convert("RGB"), ref, new)
-                    rec = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "fn": fn, "workflow": name, "empty": job.blend, "seed": seed,
-                           "size": list(im.size), "crop": [region.w, region.h], "state": fit["state"], "tiles": fit["tiles"]}
+                    rec = {
+                        "time": time.strftime("%Y-%m-%d %H:%M:%S"),
+                        "fn": fn,
+                        "workflow": name,
+                        "empty": job.blend,
+                        "seed": seed,
+                        "size": list(im.size),
+                        "crop": [region.w, region.h],
+                        "state": fit["state"],
+                        "tiles": fit["tiles"],
+                    }
                     if "px" in fit:
-                        rec.update(px=round(fit["px"], 2), left=round(fit["left"], 2),
-                                   move=[round(float(v), 5) for v in (*fit["cx"], *fit["cy"])])
+                        rec.update(
+                            px=round(fit["px"], 2),
+                            left=round(fit["left"], 2),
+                            move=[round(float(v), 5) for v in (*fit["cx"], *fit["cy"])],
+                        )
                     lines.append(json.dumps(rec))
                 with _DRIFT_LOCK:
                     f = self.exchange / "drift.jsonl"
                     old = f.read_text(encoding="utf-8").splitlines() if f.exists() else []
                     f.write_text("\n".join((old + lines)[-500:]) + "\n", encoding="utf-8")
-            except Exception as e:     # noqa: BLE001 (only a measurement: never in the way of a run)
+            except Exception as e:  # noqa: BLE001 (only a measurement: never in the way of a run)
                 print(f"[pccomfy] drift not measured: {e}", flush=True)
+
         t = threading.Thread(target=work, daemon=True)
         t.start()
         return t
@@ -2539,7 +3322,9 @@ class Bridge(BridgeToolsMixin):
     def _save_graph(self, graph: dict):
         """The last workflow sent to ComfyUI (exchange folder, last-graph.json): what it really got - prompt, LoRAs, steps."""
         try:
-            (self.exchange / "last-graph.json").write_text(json.dumps(graph, indent=1, ensure_ascii=False), encoding="utf-8")
+            (self.exchange / "last-graph.json").write_text(
+                json.dumps(graph, indent=1, ensure_ascii=False), encoding="utf-8"
+            )
         except (OSError, TypeError, ValueError):
             pass
 
@@ -2556,12 +3341,14 @@ class Bridge(BridgeToolsMixin):
             time.sleep(0.1)
         if not full.exists():
             raise BridgeError(f"PhotoCraft did not save the picture within {timeout:.0f} s. Start again.")
-        for attempt in range(2):        # a file still being written fails to load once: try again shortly after (issue pxc #7)
+        for attempt in range(
+            2
+        ):  # a file still being written fails to load once: try again shortly after (issue pxc #7)
             try:
                 im = Image.open(full)
                 im.load()
                 return im
-            except (OSError, SyntaxError) as e:      # PIL raises OSError (truncated) or SyntaxError (broken header)
+            except (OSError, SyntaxError) as e:  # PIL raises OSError (truncated) or SyntaxError (broken header)
                 if attempt:
                     raise BridgeError(f"PhotoCraft saved a picture that cannot be read ({e}). Start again.") from e
                 time.sleep(0.5)
@@ -2610,7 +3397,9 @@ class Bridge(BridgeToolsMixin):
             self._try("select.editInQuickMaskMode", {"on": False})
         return on
 
-    def _export(self, orig: int, tag: str, need_mask: bool, skip_top: bool = False) -> tuple[Image.Image, Image.Image | None]:
+    def _export(
+        self, orig: int, tag: str, need_mask: bool, skip_top: bool = False
+    ) -> tuple[Image.Image, Image.Image | None]:
         """The picture (and the selection as a mask) from a throw-away duplicate."""
         pc = self.pc
         doc0 = pc.document()
@@ -2641,7 +3430,7 @@ class Bridge(BridgeToolsMixin):
                 dup = [l for l in pc.document().get("layers", []) if isinstance(l, dict)]
                 if len(dup) == len(layers0):
                     ids = [dup[i]["id"] for i in hidden_at if "id" in dup[i]]
-                else:   # the stack differs (should not happen): by name
+                else:  # the stack differs (should not happen): by name
                     names = {layers0[i].get("name") for i in hidden_at}
                     ids = [l["id"] for l in dup if l.get("name") in names and "id" in l]
                 for lid in ids:
@@ -2656,10 +3445,14 @@ class Bridge(BridgeToolsMixin):
             if need_mask:
                 self._to_copy(tag)
                 bottom = pc.document()["layers"][-1]["id"]
-                for command, params in (("layer.new.layer", {"name": "mask"}), ("edit.fill", {"contents": "white"}),
-                                        ("select.deselect", None), ("layer.select", {"layer": bottom}),
-                                        ("edit.fill", {"contents": "black"}),
-                                        ("layer.flattenImage", None)):   # avoids the "layers flattened" warning on PNG save
+                for command, params in (
+                    ("layer.new.layer", {"name": "mask"}),
+                    ("edit.fill", {"contents": "white"}),
+                    ("select.deselect", None),
+                    ("layer.select", {"layer": bottom}),
+                    ("edit.fill", {"contents": "black"}),
+                    ("layer.flattenImage", None),
+                ):  # avoids the "layers flattened" warning on PNG save
                     self._to_copy(tag)
                     pc.execute(command, params)
                 mask_name, mask_full = self._path(tag, "mask")
@@ -2675,7 +3468,7 @@ class Bridge(BridgeToolsMixin):
         finally:
             if ok:
                 self._close_copy(orig, tag)
-            else:       # the error on its way out stays the one reported: nothing here may replace it
+            else:  # the error on its way out stays the one reported: nothing here may replace it
                 for step in (lambda: self._close_copy(orig, tag), lambda: self._export_undo(orig, doc0, chan)):
                     try:
                         step()
@@ -2711,8 +3504,9 @@ class Bridge(BridgeToolsMixin):
         if state is None:
             return
         if state[1] is None:
-            raise BridgeError("The copy of the picture that PxC was reading is no longer open in PhotoCraft. "
-                              "Press Generate again.")
+            raise BridgeError(
+                "The copy of the picture that PxC was reading is no longer open in PhotoCraft. Press Generate again."
+            )
         if state[0] != state[1]:
             self.pc.activate(state[1])
 
@@ -2776,7 +3570,7 @@ class Bridge(BridgeToolsMixin):
         carry the channel, the full copy does, flattened."""
         pc = self.pc
         state = self._copy_state(tag)
-        if state is not None and state[0] != orig:      # image.duplicate copies the active document
+        if state is not None and state[0] != orig:  # image.duplicate copies the active document
             pc.activate(orig)
         pc.execute("image.duplicate", {"name": f"pccomfy-{tag}", "mergedOnly": merged})
         self._copy_opened(tag)
@@ -2791,9 +3585,11 @@ class Bridge(BridgeToolsMixin):
             return
         except PhotoCraftError:
             if not merged:
-                raise BridgeError("PhotoCraft lost the selection in the copy of the picture. Please report this "
-                                  "(PhotoCraft version, function).") from None
-        self._close_copy(orig, tag)       # the flat copy has no channels: the full copy, flattened
+                raise BridgeError(
+                    "PhotoCraft lost the selection in the copy of the picture. Please report this "
+                    "(PhotoCraft version, function)."
+                ) from None
+        self._close_copy(orig, tag)  # the flat copy has no channels: the full copy, flattened
         pc.execute("image.duplicate", {"name": f"pccomfy-{tag}", "mergedOnly": False})
         self._copy_opened(tag)
         self._to_copy(tag)
@@ -2802,8 +3598,10 @@ class Bridge(BridgeToolsMixin):
             self._to_copy(tag)
             pc.execute("select.loadSelection", {"channel": chan})
         except PhotoCraftError:
-            raise BridgeError("PhotoCraft lost the selection in the copy of the picture. Please report this "
-                              "(PhotoCraft version, function).") from None
+            raise BridgeError(
+                "PhotoCraft lost the selection in the copy of the picture. Please report this "
+                "(PhotoCraft version, function)."
+            ) from None
 
     def _place_png(self, orig: int, im: Image.Image, region: imaging.Box, tag: str, suffix: str) -> int:
         """Image → a new layer in document `orig`, its top left corner at the region's: save PNG, open it, copy its layer
@@ -2814,7 +3612,9 @@ class Bridge(BridgeToolsMixin):
         is closed; a plain close would have closed the user's picture."""
         pc = self.pc
         name, full = self._path(tag, suffix)
-        im.save(full, compress_level=1)     # a file PhotoCraft opens once: fast over small (user 8.12.: 0.6 → 0.2 s at 9.8 MP)
+        im.save(
+            full, compress_level=1
+        )  # a file PhotoCraft opens once: fast over small (user 8.12.: 0.6 → 0.2 s at 9.8 MP)
         pc.open(name)
         src = pc.session().get("active")
         if src is None or src == orig:
@@ -2828,17 +3628,31 @@ class Bridge(BridgeToolsMixin):
         try:
             return res["layers"][0]
         except (KeyError, IndexError, TypeError):
-            raise BridgeError(f"PhotoCraft gave no layer for the result (answer: {json.dumps(res, default=str)[:200]})") from None
+            raise BridgeError(
+                f"PhotoCraft gave no layer for the result (answer: {json.dumps(res, default=str)[:200]})"
+            ) from None
 
-    def _import(self, orig: int, im: Image.Image, region: imaging.Box, mode: str, layer_name: str, tag: str, i: int,
-                first: bool = True, hidden: bool = False, layer_mask: Image.Image | None = None, above: "int | None" = None) -> int:
+    def _import(
+        self,
+        orig: int,
+        im: Image.Image,
+        region: imaging.Box,
+        mode: str,
+        layer_name: str,
+        tag: str,
+        i: int,
+        first: bool = True,
+        hidden: bool = False,
+        layer_mask: Image.Image | None = None,
+        above: "int | None" = None,
+    ) -> int:
         pc = self.pc
-        if mode == "selection" and not first:   # the mask of the variant before used the selection up: bring it back
+        if mode == "selection" and not first:  # the mask of the variant before used the selection up: bring it back
             pc.execute("select.reselect")
         t0 = time.monotonic()
         layer = self._place_png(orig, im, region, tag, f"result{i}")
         t0 = self._tlog("import_layer", t0, px=im.size[0] * im.size[1])
-        if above is not None:   # it went into a group (see _run): out of it, above it
+        if above is not None:  # it went into a group (see _run): out of it, above it
             self._try("layer.moveTo", {"layer": layer, "target": above, "position": "above"})
         if mode == "selection":
             pc.execute("layer.layerMask.revealSelection", {"layer": layer})
@@ -2855,7 +3669,7 @@ class Bridge(BridgeToolsMixin):
                 self._try("layer.delete", {"layer": helper})
             pc.execute("layer.layerMask.revealSelection", {"layer": layer})
         t0 = self._tlog("import_mask", t0, mode=mode)
-        self._try("layer.select", {"layer": layer})     # the next variant goes on top of this one, not on the layer below
+        self._try("layer.select", {"layer": layer})  # the next variant goes on top of this one, not on the layer below
         self._try("layer.renameLayer", {"layer": layer, "name": layer_name})
         if hidden:
             self._try("layer.hideLayers", {"layer": layer})
@@ -2866,29 +3680,29 @@ class Bridge(BridgeToolsMixin):
 
     def variant_items(self) -> list:
         """The variants of the last Fill / Remove run that wait for the picker: [{"i", "name", "im"}, ...]; [] when none."""
-        pk = getattr(self, "_choice", None)
+        pk = self.__dict__.get("_choice")
         return list(pk["items"]) if pk else []
 
     def variant_shown(self) -> "int | None":
         """The number (from 0) of the variant that is in PhotoCraft now, or None."""
-        pk = getattr(self, "_choice", None)
+        pk = self.__dict__.get("_choice")
         return pk["shown"][0] if pk and pk["shown"] else None
 
     def variant_show(self, k: int) -> int:
         """Variant k as the only visible one in its document. The first time it becomes a layer on top; after that its
         layer is only shown and the others hidden (user 7.12.: "es springt viel herum": placing opens two files as
         documents). The one shown before goes last, so the picture without a variant never flashes up."""
-        pk = getattr(self, "_choice", None)
+        pk = self.__dict__.get("_choice")
         if not pk or not 0 <= k < len(pk["items"]):
             raise BridgeError("There is no variant to show.")
         placed = pk.setdefault("placed", {})
         with self._pc_lock():
             orig = self._find_doc(pk["orig"], pk["doc"])
             pk["orig"] = orig
-            if self.pc.session().get("active") != orig:     # the layer ids below belong to this document
+            if self.pc.session().get("active") != orig:  # the layer ids below belong to this document
                 self.pc.activate(orig)
             there = self._layer_states(self.pc.document().get("layers"))
-            for i in [i for i, lid in placed.items() if lid not in there]:       # deleted by hand meanwhile
+            for i in [i for i, lid in placed.items() if lid not in there]:  # deleted by hand meanwhile
                 del placed[i]
             if pk["shown"] is not None and pk["shown"][0] not in placed:
                 pk["shown"] = None
@@ -2907,11 +3721,28 @@ class Bridge(BridgeToolsMixin):
             pk["shown"] = (k, layer)
             return layer
 
+    def variant_hide(self) -> None:
+        """No variant visible (a second click on the shown one): the picture looks as before the run. The layers stay,
+        hidden, for the next click."""
+        pk = self.__dict__.get("_choice")
+        if not pk or not pk["shown"]:
+            return
+        with self._pc_lock():
+            orig = pk["orig"] = self._find_doc(pk["orig"], pk["doc"])
+            if self.pc.session().get("active") != orig:
+                self.pc.activate(orig)
+            try:
+                if not self._set_visible(self.pc, pk["shown"][1], False):
+                    raise BridgeError(f"PhotoCraft did not hide variant {pk['shown'][0] + 1}.")
+            except PhotoCraftError as e:
+                raise BridgeError(str(e)) from None
+            pk["shown"] = None
+
     def variant_place_all(self) -> int:
         """Every variant as a layer at once, #1 on top and visible, the others hidden below it (user 7.12.: "füge gleich alle
         ebenen in photocraft ein": afterwards a click only shows and hides). Returns how many there are."""
         with self._pc_lock():
-            pk = getattr(self, "_choice", None)
+            pk = self.__dict__.get("_choice")
             if not pk:
                 raise BridgeError("There is no variant to show.")
             placed = pk.setdefault("placed", {})
@@ -2945,7 +3776,7 @@ class Bridge(BridgeToolsMixin):
             pk["sel"] = name
             self.pc.execute("select.deselect")
         except PhotoCraftError:
-            pass              # it stays visible: no reason to stop the choice
+            pass  # it stays visible: no reason to stop the choice
 
     def _variant_selection_back(self, name: "str | None") -> None:
         """The selection of _variant_hide_selection, in its document (the active one); one drawn meanwhile stays instead."""
@@ -2955,14 +3786,14 @@ class Bridge(BridgeToolsMixin):
             if not self.pc.document().get("hasSelection"):
                 self.pc.execute("select.loadSelection", {"channel": name})
         except PhotoCraftError:
-            return            # (the channel stays: the selection is not lost)
+            return  # (the channel stays: the selection is not lost)
         self._try("channel.delete", {"channel": name})
 
     def variant_keep_all(self) -> "int | None":
         """Keep every variant as a layer, in one group as without the window; the shown one stays the visible one. Returns the
         group (or #1 when PhotoCraft did not group them)."""
         with self._pc_lock():
-            pk = getattr(self, "_choice", None)
+            pk = self.__dict__.get("_choice")
             if not pk or not pk["shown"]:
                 return None
             shown = pk["shown"][0]
@@ -2970,7 +3801,7 @@ class Bridge(BridgeToolsMixin):
             orig = self._find_doc(pk["orig"], pk["doc"])
             if self.pc.session().get("active") != orig:
                 self.pc.activate(orig)
-            for k in range(len(pk["items"])):        # one that was never placed, or was deleted by hand
+            for k in range(len(pk["items"])):  # one that was never placed, or was deleted by hand
                 self.variant_show(k)
             self.variant_show(shown)
             layers = [placed[k] for k in sorted(placed)]
@@ -3000,8 +3831,19 @@ class Bridge(BridgeToolsMixin):
             pass
         try:
             with self._keep_selection(tag, on=(keep and pk["mode"] == "soft" and it["lm"] is not None)):
-                return self._import(orig, it["im"], pk["place"], pk["mode"], it["name"], tag, k, first=True, hidden=hidden,
-                                    layer_mask=it["lm"], above=above)
+                return self._import(
+                    orig,
+                    it["im"],
+                    pk["place"],
+                    pk["mode"],
+                    it["name"],
+                    tag,
+                    k,
+                    first=True,
+                    hidden=hidden,
+                    layer_mask=it["lm"],
+                    above=above,
+                )
         finally:
             self._cleanup()
 
@@ -3017,7 +3859,7 @@ class Bridge(BridgeToolsMixin):
     def variant_apply(self) -> "int | None":
         """Keep the variant that is shown (it stays as a normal layer); the others are dropped. Returns its layer. The
         hidden layers of the others wait for variant_tidy (PhotoCraft may be slow or busy with a run)."""
-        pk, self._choice = getattr(self, "_choice", None), None
+        pk, self._choice = self.__dict__.get("_choice"), None
         if not pk or not pk["shown"]:
             return None
         k, layer = pk["shown"]
@@ -3029,14 +3871,19 @@ class Bridge(BridgeToolsMixin):
         """The variants kept in the picker window (Apply: one, Keep all: every one) saved like any kept layer; Discard all
         saves none (user 13.12.)."""
         items = pk["items"]
-        self._autosave_kept(pk.get("autosave"), pk.get("src"),
-                            [(items[k]["im"], pk["place"], items[k]["lm"] if pk["mode"] == "soft" else None, items[k].get("seed"))
-                             for k in ks])
+        self._autosave_kept(
+            pk.get("autosave"),
+            pk.get("src"),
+            [
+                (items[k]["im"], pk["place"], items[k]["lm"] if pk["mode"] == "soft" else None, items[k].get("seed"))
+                for k in ks
+            ],
+        )
 
     def variant_discard(self) -> None:
         """No variant wanted: the layers of all that were looked at are deleted again."""
-        with self._pc_lock():         # (variant_place_all may still be at it: its layers go too)
-            pk, self._choice = getattr(self, "_choice", None), None
+        with self._pc_lock():  # (variant_place_all may still be at it: its layers go too)
+            pk, self._choice = self.__dict__.get("_choice"), None
             if pk:
                 self._leave_variants(pk, list(pk.get("placed", {}).values()))
                 self.variant_tidy()
@@ -3054,7 +3901,7 @@ class Bridge(BridgeToolsMixin):
                 try:
                     orig = self._find_doc(index, name)
                 except BridgeError:
-                    continue          # its document is closed: nothing to take away
+                    continue  # its document is closed: nothing to take away
                 active = self.pc.session().get("active")
                 if active != orig:
                     self.pc.activate(orig)
@@ -3089,7 +3936,7 @@ class Bridge(BridgeToolsMixin):
         name = f"pccomfy-sel-{tag}"
         t0 = time.monotonic()
         saved = bool(on and self.pc.document().get("hasSelection"))
-        if saved:   # no _try: without the saved copy the user's selection would be lost, better stop here
+        if saved:  # no _try: without the saved copy the user's selection would be lost, better stop here
             self.pc.execute("select.saveSelection", {"name": name})
         self._tlog("selection_save", t0, saved=saved)
         try:
@@ -3101,13 +3948,25 @@ class Bridge(BridgeToolsMixin):
                 self._try("channel.delete", {"channel": name})
                 self._tlog("selection_back", t0)
 
-    def _open_upscaled(self, results, orig: int, orig_name: str, region: "imaging.Box", p, tag: str, progress, req: Request | None = None, seq: tuple | None = None,
-                       word: str = "upscaled") -> dict:
+    def _open_upscaled(
+        self,
+        results,
+        orig: int,
+        orig_name: str,
+        region: "imaging.Box",
+        p,
+        tag: str,
+        progress,
+        req: Request | None = None,
+        seq: tuple | None = None,
+        word: str = "upscaled",
+    ) -> dict:
         """Upscale: every result becomes a new document (like Photoshop's Image Size into a new file); the original
         stays as it is. The first result is opened last, so it is the active one. seq = (k, n): variant k of n, opened as
         soon as it is done (the numbering follows it). MiniMax Text to image without "Downsize to canvas" opens its
         results the same way, named "<document> generated WxH" (`word`)."""
         import re
+
         pc = self.pc
         stem = re.sub(r"[^\w .()+-]", "_", Path(orig_name).stem).strip() or "image"
         items = [im for _, ims in results for im in ims]
@@ -3116,15 +3975,26 @@ class Bridge(BridgeToolsMixin):
             k = seq[0] + 1 if seq else len(items) - n
             w, h = im.size
             tag_txt = re.sub(r"[^\w .()+-]", "_", req.doc_tag if req else "").strip()
-            name = f"{stem} {tag_txt + ' ' if tag_txt else ''}{word} {w}x{h}" + (f" #{k}" if (seq[1] if seq else len(items)) > 1 else "") + ".png"
+            name = (
+                f"{stem} {tag_txt + ' ' if tag_txt else ''}{word} {w}x{h}"
+                + (f" #{k}" if (seq[1] if seq else len(items)) > 1 else "")
+                + ".png"
+            )
             full = self.exchange / name
             self._tmp.append(full)
             im.convert("RGB").save(full)
             pc.open(name)
             sizes.append([w, h])
         progress(1.0, f"Done: opened as a new document (seed {p.seed})", phase="place")
-        return {"seed": p.seed, "vgl": self.last_vgl, "layers": [], "region": region.__dict__, "size": sizes[-1],
-                "pipeline": self.pipeline, "documents": len(items)}
+        return {
+            "seed": p.seed,
+            "vgl": self.last_vgl,
+            "layers": [],
+            "region": region.__dict__,
+            "size": sizes[-1],
+            "pipeline": self.pipeline,
+            "documents": len(items),
+        }
 
     def _select_new_area(self, req: Request, orig: int, tag: str) -> "imaging.Box":
         """Outpaint: select the empty (transparent or white) canvas plus an overlap onto the existing image.
@@ -3139,10 +4009,12 @@ class Bridge(BridgeToolsMixin):
             src, _ = self._export(orig, f"{tag}-probe", need_mask=False)
             keep = imaging.content_box(src)
             if keep is None:
-                keep = self._rerun_expand(orig)   # the last result fills the margin: run the same expand again
+                keep = self._rerun_expand(orig)  # the last result fills the margin: run the same expand again
             if keep is None:
-                raise BridgeError("No empty canvas area found. Extend the canvas first (Crop tool, confirm with Enter), "
-                                  "then generate again.")
+                raise BridgeError(
+                    "No empty canvas area found. Extend the canvas first (Crop tool, confirm with Enter), "
+                    "then generate again."
+                )
         doc = self.pc.document()
         x0, y0, x1, y1 = imaging.new_area_rect(keep, (doc["width"], doc["height"]), req.overlap)
         self.pc.execute("select.all")
@@ -3150,8 +4022,17 @@ class Bridge(BridgeToolsMixin):
             # feather only the edge against the original (feathering the whole selection would round the canvas corners).
             # The mask that goes on is built by imaging.outpaint_mask: PhotoCraft cuts the rectangle at the canvas edge
             # before feathering, which half-selected the original's edges where no canvas was added.
-            self.pc.execute("select.rect", {"x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0,
-                                            "mode": "subtract", "feather": max(0, int(req.overlap) // 2)})
+            self.pc.execute(
+                "select.rect",
+                {
+                    "x": x0,
+                    "y": y0,
+                    "width": x1 - x0,
+                    "height": y1 - y0,
+                    "mode": "subtract",
+                    "feather": max(0, int(req.overlap) // 2),
+                },
+            )
         return keep
 
     @staticmethod
@@ -3163,7 +4044,7 @@ class Bridge(BridgeToolsMixin):
             for key in ("id", "snapshot", "snapshotId", "snapshot_id", "index"):
                 if isinstance(res.get(key), (int, str)) and not isinstance(res.get(key), bool):
                     return res[key]
-            for v in res.values():   # one level deeper, e.g. {"snapshot": {"id": 3}}
+            for v in res.values():  # one level deeper, e.g. {"snapshot": {"id": 3}}
                 if isinstance(v, dict):
                     found = Bridge._snapshot_id(v)
                     if found is not None:
@@ -3179,7 +4060,7 @@ class Bridge(BridgeToolsMixin):
         if self._snap and self._snap.get("id") is not None:
             self._try("history.deleteSnapshot", {"snapshot": self._snap["id"]})
         self._snap = None
-        self._drop_redo()   # a new run ends the redo chain
+        self._drop_redo()  # a new run ends the redo chain
         try:
             res = self.pc.execute("history.newSnapshot", {"name": stamp})
         except PhotoCraftError as e:
@@ -3190,7 +4071,7 @@ class Bridge(BridgeToolsMixin):
             self._snap_error = f"history.newSnapshot gave no id (answer: {json.dumps(res, default=str)[:200]})"
             return
         self._snap, self._snap_error = {"name": stamp, "doc": doc_name, "id": sid}, ""
-        self._snap_tick = self._tick()   # newer or older than a batch snapshot of the same document (_undo_target)
+        self._snap_tick = self._tick()  # newer or older than a batch snapshot of the same document (_undo_target)
 
     def _tick(self) -> int:
         """A counter that orders the run snapshot and the batch snapshots by when they were taken."""
@@ -3199,7 +4080,7 @@ class Bridge(BridgeToolsMixin):
 
     def _batch_snap_map(self) -> dict:
         snaps = getattr(self, "_batch_snaps", None)
-        if snaps is None:          # a Bridge made without __init__ (tests)
+        if snaps is None:  # a Bridge made without __init__ (tests)
             snaps = self._batch_snaps = {}
         return snaps
 
@@ -3247,7 +4128,9 @@ class Bridge(BridgeToolsMixin):
             return self._snap
         try:
             sess = self.pc.connect().session()
-            active = next((d.get("name") for d in sess.get("documents") or [] if d.get("index") == sess.get("active")), None)
+            active = next(
+                (d.get("name") for d in sess.get("documents") or [] if d.get("index") == sess.get("active")), None
+            )
         except PhotoCraftError:
             active = None
         bs = snaps.get(active) if active is not None else None
@@ -3258,7 +4141,7 @@ class Bridge(BridgeToolsMixin):
         return bs
 
     def _drop_redo(self) -> None:
-        redo, self._redo = getattr(self, "_redo", None), None
+        redo, self._redo = self.__dict__.get("_redo"), None
         if redo and redo.get("id") is not None:
             self._try("history.deleteSnapshot", {"snapshot": redo["id"]})
 
@@ -3277,11 +4160,14 @@ class Bridge(BridgeToolsMixin):
         active document decides (_undo_target): one that got a batch result goes back to its state before the batch."""
         snap = self._undo_target()
         if not snap:
-            raise BridgeError("Nothing to undo yet." + (f" (No snapshot could be made: {self._snap_error})" if self._snap_error else ""))
+            raise BridgeError(
+                "Nothing to undo yet."
+                + (f" (No snapshot could be made: {self._snap_error})" if self._snap_error else "")
+            )
         pc = self._activate_doc(snap["doc"])
         self._drop_redo()
         stamp = time.strftime("After AI %H:%M:%S")
-        try:   # best effort: without it undo still works, redo does not
+        try:  # best effort: without it undo still works, redo does not
             sid = self._snapshot_id(pc.execute("history.newSnapshot", {"name": stamp}))
             if sid is not None:
                 self._redo = {"name": stamp, "doc": snap["doc"], "id": sid}
@@ -3335,13 +4221,19 @@ class Bridge(BridgeToolsMixin):
             if states[lid] == visible:
                 return "already"
             if not self._set_visible(pc, lid, visible):
-                raise BridgeError("PhotoCraft did not " + ("show" if visible else "hide") + f" the layer “{entry.get('name') or lid}”.")
-            sl = entry.get("scribble")      # Scribble on photo: its scribble layer the other way round (shown again on Undo)
+                raise BridgeError(
+                    "PhotoCraft did not "
+                    + ("show" if visible else "hide")
+                    + f" the layer “{entry.get('name') or lid}”."
+                )
+            sl = entry.get(
+                "scribble"
+            )  # Scribble on photo: its scribble layer the other way round (shown again on Undo)
             if sl is not None and sl in self._layer_states(pc.document().get("layers")):
                 try:
                     self._set_visible(pc, sl, not visible)
                 except PhotoCraftError:
-                    pass                    # the result is done; the scribble layer is a courtesy
+                    pass  # the result is done; the scribble layer is a courtesy
             return "ok"
 
     def _set_visible(self, pc, lid, visible: bool) -> bool:
@@ -3349,7 +4241,7 @@ class Bridge(BridgeToolsMixin):
         is as wanted (also when it was already)."""
         if self._layer_states(pc.document().get("layers")).get(lid) == visible:
             return True
-        for cmd in (("layer.showLayers", "layer.hideLayers") if visible else ("layer.hideLayers",)):
+        for cmd in ("layer.showLayers", "layer.hideLayers") if visible else ("layer.hideLayers",):
             self._try(cmd, {"layer": lid})
             if self._layer_states(pc.document().get("layers")).get(lid) == visible:
                 return True
@@ -3375,8 +4267,12 @@ class Bridge(BridgeToolsMixin):
         left, top, right, bottom = (max(0, int(v)) for v in req.outpaint)
         doc = self.pc.document()
         W0, H0 = doc["width"], doc["height"]
-        for amount, size, anchor in ((left, "width", "right"), (right, "width", "left"),
-                                     (top, "height", "bottom"), (bottom, "height", "top")):
+        for amount, size, anchor in (
+            (left, "width", "right"),
+            (right, "width", "left"),
+            (top, "height", "bottom"),
+            (bottom, "height", "top"),
+        ):
             if amount:
                 params = {"width": 0, "height": 0, "relative": True, "anchor": anchor, "extensionColor": "transparent"}
                 params[size] = amount

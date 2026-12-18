@@ -16,12 +16,13 @@ source that names one:
 
 A value is a factor ("1.5") or a percent ("150", "150%"). Nothing found: Tk's own value stays.
 """
+
 from __future__ import annotations
 
 import re
 import subprocess
 
-TK_BASE = 96 / 72          # Tk's scaling (pixels per point) at a scale of 1
+TK_BASE = 96 / 72  # Tk's scaling (pixels per point) at a scale of 1
 MIN_SCALE, MAX_SCALE = 0.5, 4.0
 
 
@@ -119,8 +120,12 @@ def pick_scale(*values) -> float | None:
 
 def _read_gsettings() -> str:
     try:
-        return subprocess.run(["gsettings", "get", "org.gnome.desktop.interface", "text-scaling-factor"],
-                              capture_output=True, text=True, timeout=2).stdout
+        return subprocess.run(
+            ["gsettings", "get", "org.gnome.desktop.interface", "text-scaling-factor"],
+            capture_output=True,
+            text=True,
+            timeout=2,
+        ).stdout
     except (OSError, subprocess.SubprocessError):
         return ""
 
@@ -159,7 +164,9 @@ def sources(env: dict, cfg: dict, pc, setting=None) -> list[tuple[str, float | N
 def detect(env: dict, cfg: dict, pc, current_dpi: float, setting=None) -> float | None:
     """The scale to set, or None to leave Tk's own value. ``current_dpi`` is what Tk reports now (``winfo_fpixels("1i")``).
     ``setting``: the Interface scale of Other settings (``ui_scale`` in settings.json)."""
-    picked = pick_scale(env.get("PCCOMFY_SCALE"), setting, (cfg.get("window") or {}).get("scale"), _photocraft_scale(pc))
+    picked = pick_scale(
+        env.get("PCCOMFY_SCALE"), setting, (cfg.get("window") or {}).get("scale"), _photocraft_scale(pc)
+    )
     if picked:
         return picked
     ds, _name = desktop_scale(env)

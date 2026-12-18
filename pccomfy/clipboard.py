@@ -10,6 +10,7 @@ Writing puts two formats on the clipboard: "PNG" (keeps transparency; Photoshop,
 CF_DIB (flat, understood by every Windows program; transparent areas become white). Reading prefers PNG, then DIB, then
 whatever Pillow's ImageGrab finds (a picture, or files copied in Explorer).
 """
+
 from __future__ import annotations
 
 import io
@@ -25,7 +26,7 @@ from PIL import Image
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff")
 CF_DIB = 8
 GMEM_MOVEABLE = 0x0002
-PNG_FORMAT = "PNG"          # the registered clipboard format name that carries real PNG files
+PNG_FORMAT = "PNG"  # the registered clipboard format name that carries real PNG files
 DEFAULT_FORMATS = ("png", "dib")
 
 
@@ -38,11 +39,15 @@ def available() -> bool:
 
 
 # What the window says when there is no clipboard to talk to.
-UNAVAILABLE_TEXT = ("Pasting from the clipboard needs wl-clipboard (Wayland) or xclip (X11); install one of them."
-                    if sys.platform.startswith("linux") else "Pasting from the clipboard works on Windows only.")
+UNAVAILABLE_TEXT = (
+    "Pasting from the clipboard needs wl-clipboard (Wayland) or xclip (X11); install one of them."
+    if sys.platform.startswith("linux")
+    else "Pasting from the clipboard works on Windows only."
+)
 
 
 # ---------- pure helpers ----------
+
 
 def pick_image_file(paths) -> Path | None:
     """The first path that looks like a picture (files copied in Explorer arrive as a list of paths)."""
@@ -101,16 +106,35 @@ def _api():
     if _API is None:
         import ctypes
         from ctypes import wintypes
+
         user32, kernel32, vp = ctypes.windll.user32, ctypes.windll.kernel32, ctypes.c_void_p
         user32.OpenClipboard.argtypes, user32.OpenClipboard.restype = [vp], wintypes.BOOL
         user32.CloseClipboard.argtypes, user32.CloseClipboard.restype = [], wintypes.BOOL
         user32.EmptyClipboard.argtypes, user32.EmptyClipboard.restype = [], wintypes.BOOL
         user32.SetClipboardData.argtypes, user32.SetClipboardData.restype = [wintypes.UINT, vp], vp
         user32.GetClipboardData.argtypes, user32.GetClipboardData.restype = [wintypes.UINT], vp
-        user32.IsClipboardFormatAvailable.argtypes, user32.IsClipboardFormatAvailable.restype = [wintypes.UINT], wintypes.BOOL
-        user32.RegisterClipboardFormatW.argtypes, user32.RegisterClipboardFormatW.restype = [wintypes.LPCWSTR], wintypes.UINT
-        user32.CreateWindowExA.argtypes = [wintypes.DWORD, wintypes.LPCSTR, wintypes.LPCSTR, wintypes.DWORD, ctypes.c_int, ctypes.c_int,
-                                           ctypes.c_int, ctypes.c_int, vp, vp, vp, vp]
+        user32.IsClipboardFormatAvailable.argtypes, user32.IsClipboardFormatAvailable.restype = (
+            [wintypes.UINT],
+            wintypes.BOOL,
+        )
+        user32.RegisterClipboardFormatW.argtypes, user32.RegisterClipboardFormatW.restype = (
+            [wintypes.LPCWSTR],
+            wintypes.UINT,
+        )
+        user32.CreateWindowExA.argtypes = [
+            wintypes.DWORD,
+            wintypes.LPCSTR,
+            wintypes.LPCSTR,
+            wintypes.DWORD,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_int,
+            vp,
+            vp,
+            vp,
+            vp,
+        ]
         user32.CreateWindowExA.restype = vp
         user32.DestroyWindow.argtypes, user32.DestroyWindow.restype = [vp], wintypes.BOOL
         kernel32.GlobalAlloc.argtypes, kernel32.GlobalAlloc.restype = [wintypes.UINT, ctypes.c_size_t], vp
@@ -123,7 +147,7 @@ def _api():
 
 
 def _open(user32, hwnd) -> bool:
-    for _ in range(10):         # another program may hold the clipboard for a moment
+    for _ in range(10):  # another program may hold the clipboard for a moment
         if user32.OpenClipboard(hwnd or None):
             return True
         time.sleep(0.02)
@@ -180,7 +204,7 @@ def _win_write(items, hwnd=0) -> bool:
                 ctypes.memmove(ptr, data, len(data))
                 kernel32.GlobalUnlock(handle)
                 if user32.SetClipboardData(fid, handle):
-                    ok = True                       # the clipboard owns the memory now
+                    ok = True  # the clipboard owns the memory now
                 else:
                     kernel32.GlobalFree(handle)
             return ok
@@ -194,13 +218,14 @@ def _win_write(items, hwnd=0) -> bool:
 def _pillow_grab():
     """Fallback: Pillow's own reader. An Image, a list of file paths (copied in Explorer) or None."""
     from PIL import ImageGrab
+
     return ImageGrab.grabclipboard()
 
 
 # ---------- the Linux part: wl-clipboard (Wayland) or xclip (X11), run as programs ----------
 
 LINUX_TIMEOUT = 5
-FILE_TARGETS = ("text/uri-list", "x-special/gnome-copied-files")      # files copied in a file manager
+FILE_TARGETS = ("text/uri-list", "x-special/gnome-copied-files")  # files copied in a file manager
 
 
 def _linux_backends() -> list[str]:
@@ -211,7 +236,7 @@ def _linux_backends() -> list[str]:
         return []
     out = []
     if not sys.platform.startswith("linux"):
-        return out                        # macOS with XQuartz has a DISPLAY too, but PxC's Tk window is not an X11 client there
+        return out  # macOS with XQuartz has a DISPLAY too, but PxC's Tk window is not an X11 client there
     if os.environ.get("DISPLAY") and shutil.which("xclip"):
         out.append("xclip")
     if os.environ.get("WAYLAND_DISPLAY") and shutil.which("wl-paste") and shutil.which("wl-copy"):
@@ -240,6 +265,7 @@ def pick_target(targets) -> tuple[str, str] | None:
 def paths_from_uri_list(text: str) -> list[Path]:
     """Paths from a text/uri-list (file:// lines; '#' comments and the 'copy'/'cut' line of gnome-copied-files are skipped)."""
     from urllib.parse import unquote, urlsplit
+
     out = []
     for line in (text or "").splitlines():
         line = line.strip()
@@ -258,25 +284,32 @@ def _linux_run(args, data: bytes | None = None) -> bytes | None:
         if data is None:
             done = subprocess.run(args, capture_output=True, timeout=LINUX_TIMEOUT)
             return done.stdout if done.returncode == 0 else None
-        done = subprocess.run(args, input=data, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=LINUX_TIMEOUT)
+        done = subprocess.run(
+            args, input=data, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=LINUX_TIMEOUT
+        )
         return b"" if done.returncode == 0 else None
     except (OSError, subprocess.SubprocessError):
         return None
 
 
 def _linux_targets(backend: str) -> list[str]:
-    cmd = ["wl-paste", "--list-types"] if backend == "wl" else ["xclip", "-selection", "clipboard", "-t", "TARGETS", "-o"]
+    cmd = (
+        ["wl-paste", "--list-types"] if backend == "wl" else ["xclip", "-selection", "clipboard", "-t", "TARGETS", "-o"]
+    )
     out = _linux_run(cmd)
     return out.decode(errors="replace").split() if out else []
 
 
 def _linux_read_raw(backend: str, mime: str) -> bytes | None:
-    cmd = (["wl-paste", "--no-newline", "--type", mime] if backend == "wl"
-           else ["xclip", "-selection", "clipboard", "-t", mime, "-o"])
+    cmd = (
+        ["wl-paste", "--no-newline", "--type", mime]
+        if backend == "wl"
+        else ["xclip", "-selection", "clipboard", "-t", mime, "-o"]
+    )
     return _linux_run(cmd)
 
 
-X11CLIP = Path(__file__).with_name("x11clip.py")      # our own X11 clipboard owner (decision 19.11., choice A)
+X11CLIP = Path(__file__).with_name("x11clip.py")  # our own X11 clipboard owner (decision 19.11., choice A)
 
 
 def _linux_write_backends() -> list[str]:
@@ -292,9 +325,15 @@ def _x11_own(png: bytes) -> bool:
     """Start x11clip.py with the PNG; True once it holds the clipboard (it says "ready" and keeps serving on its own until
     another program takes the clipboard)."""
     import threading
+
     try:
-        proc = subprocess.Popen([sys.executable, str(X11CLIP)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=subprocess.DEVNULL, start_new_session=True)
+        proc = subprocess.Popen(
+            [sys.executable, str(X11CLIP)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
     except (OSError, ValueError):
         return False
     said: list[bytes] = []
@@ -319,7 +358,11 @@ def _x11_own(png: bytes) -> bool:
 def _linux_write(backend: str, png: bytes) -> bool:
     if backend == "x11":
         return _x11_own(png)
-    cmd = ["wl-copy", "--type", "image/png"] if backend == "wl" else ["xclip", "-selection", "clipboard", "-t", "image/png", "-i"]
+    cmd = (
+        ["wl-copy", "--type", "image/png"]
+        if backend == "wl"
+        else ["xclip", "-selection", "clipboard", "-t", "image/png", "-i"]
+    )
     return _linux_run(cmd, png) is not None
 
 
@@ -382,11 +425,14 @@ def _mac_read_image() -> Image.Image | None:
 def _mac_write(png: bytes) -> bool:
     """The PNG on the clipboard as «class PNGf» (keeps transparency), from a temp file that AppleScript reads."""
     import tempfile
+
     fd, name = tempfile.mkstemp(suffix=".png", prefix="pxc-clip-")
     try:
         with os.fdopen(fd, "wb") as fh:
             fh.write(png)
-        return _mac_run(f"set the clipboard to (read (POSIX file {_applescript_str(name)}) as «class PNGf»)") is not None
+        return (
+            _mac_run(f"set the clipboard to (read (POSIX file {_applescript_str(name)}) as «class PNGf»)") is not None
+        )
     finally:
         try:
             os.unlink(name)
@@ -395,6 +441,7 @@ def _mac_write(png: bytes) -> bool:
 
 
 # ---------- what the window calls ----------
+
 
 def read_image(hwnd=0) -> Image.Image | None:
     """The picture on the clipboard (a copied image, a screenshot, or the first picture file copied in Explorer), else None."""
@@ -409,7 +456,7 @@ def read_image(hwnd=0) -> Image.Image | None:
         return None
     backends = _linux_backends()
     if backends:
-        for backend in backends:          # the next one when the first finds nothing or fails (choice A 19.11.)
+        for backend in backends:  # the next one when the first finds nothing or fails (choice A 19.11.)
             try:
                 img = _linux_read_image(backend)
             except Exception:
@@ -438,7 +485,7 @@ def read_image(hwnd=0) -> Image.Image | None:
 
 def write_image(img: Image.Image, formats=DEFAULT_FORMATS, hwnd=0) -> bool:
     """Put the picture on the clipboard as "png" and/or "dib". False if there is no clipboard or nothing could be set."""
-    if _mac():                           # macOS: PNG only, like Linux
+    if _mac():  # macOS: PNG only, like Linux
         if not shutil.which("osascript"):
             return False
         try:
@@ -448,12 +495,12 @@ def write_image(img: Image.Image, formats=DEFAULT_FORMATS, hwnd=0) -> bool:
     backends = _linux_write_backends()
     if not backends and not available():
         return False
-    if backends:                         # Linux: PNG only (keeps transparency; there is no flat DIB there)
+    if backends:  # Linux: PNG only (keeps transparency; there is no flat DIB there)
         try:
             png = png_from_image(img)
         except Exception:
             return False
-        for backend in backends:          # the next one when one fails (choices A 19.11.: own X11 owner, xclip, wl-clipboard)
+        for backend in backends:  # the next one when one fails (choices A 19.11.: own X11 owner, xclip, wl-clipboard)
             try:
                 if _linux_write(backend, png):
                     return True

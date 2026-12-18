@@ -8,6 +8,7 @@ Finetunes that are technically SDXL are found too (wanted). A pickle file (.ckpt
 In network mode (ComfyUI on another computer, no folder) there is nothing to read: every checkpoint ComfyUI lists is offered.
 No Tk here.
 """
+
 from __future__ import annotations
 
 import os
@@ -16,13 +17,17 @@ from pathlib import Path
 
 from . import comfydir, manifest, sthead
 
-SDXL_KEY = "conditioner.embedders.1."       # the second text encoder (OpenCLIP ViT-bigG) of SDXL
+SDXL_KEY = "conditioner.embedders.1."  # the second text encoder (OpenCLIP ViT-bigG) of SDXL
 FOLDER = "checkpoints"
 # what a locked SDXL model misses (status line, tooltip): no file of models.json, any SDXL checkpoint will do
-ANY_FILE = manifest.File("an SDXL checkpoint (any)", "checkpoint", note="any SDXL checkpoint in ComfyUI's checkpoints folder")
+ANY_FILE = manifest.File(
+    "an SDXL checkpoint (any)", "checkpoint", note="any SDXL checkpoint in ComfyUI's checkpoints folder"
+)
 
-VPRED_KEY = "v_pred"                # the mark ComfyUI reads for a v-prediction checkpoint (an empty tensor of this name)
-_CACHE: dict[str, tuple[int, int, bool, bool]] = {}    # path -> (mtime_ns, size, is SDXL, v_pred mark): read once until it changes
+VPRED_KEY = "v_pred"  # the mark ComfyUI reads for a v-prediction checkpoint (an empty tensor of this name)
+_CACHE: dict[
+    str, tuple[int, int, bool, bool]
+] = {}  # path -> (mtime_ns, size, is SDXL, v_pred mark): read once until it changes
 
 
 def is_sdxl_header(head: dict | None) -> bool:
@@ -96,10 +101,12 @@ def detect(names, models_dir: str | Path | None) -> list[str]:
 # ---------- which checkpoint PxC uses, and its own settings (SX3; the window parts are SX4 and SX5) ----------
 # The gear window (SX4: one row per checkpoint with "Hide in PxC") and the main window (SX5: the checkpoint dropdown,
 # "Save settings" per checkpoint, choice 3B) read and write them only through these.
-HIDDEN_KEY = "sdxl_hidden"          # settings.json: the checkpoints ticked "Hide in PxC" (a list of names as ComfyUI lists them)
-CHOSEN_KEY = "sdxl_checkpoint"      # settings.json: the checkpoint picked in the main window ("" / missing = the first one)
-SETTINGS_KEY = "sdxl_settings"      # settings.json: {checkpoint: {saved settings}} ("Save settings" per checkpoint, 3B)
-START = {"clip_skip": -1, "prediction": "auto"}      # the settings of a checkpoint with none saved (user 30.11.)
+HIDDEN_KEY = (
+    "sdxl_hidden"  # settings.json: the checkpoints ticked "Hide in PxC" (a list of names as ComfyUI lists them)
+)
+CHOSEN_KEY = "sdxl_checkpoint"  # settings.json: the checkpoint picked in the main window ("" / missing = the first one)
+SETTINGS_KEY = "sdxl_settings"  # settings.json: {checkpoint: {saved settings}} ("Save settings" per checkpoint, 3B)
+START = {"clip_skip": -1, "prediction": "auto"}  # the settings of a checkpoint with none saved (user 30.11.)
 # the Hires fix of an SD 1.5 / SDXL file (user 9.12.): off, factor 1.5, 4x-UltraSharp, denoise 0.5 (user 9.12. after the
 # forest test: "nehmen wir 4x-UltraSharp, Denoise 0,5 als standard"); saved per checkpoint like Clip skip
 HIRES_START = {"hires": False, "hires_factor": 1.5, "hires_method": "model", "hires_denoise": 0.5}
@@ -108,6 +115,7 @@ EXTENSIONS = (".safetensors",)
 
 def _config():
     from . import config
+
     return config
 
 
@@ -124,8 +132,8 @@ def set_hidden(name: str, hide: bool) -> None:
 
 # The rows of SDXL in the gear window (SX4, user 30.11.): one row per checkpoint; every SDXL checkpoint found is entered
 # automatically once (SEEN_KEY remembers it), so a row the user deleted with x stays deleted; "+" adds an empty row ("").
-ENTRIES_KEY = "sdxl_entries"        # settings.json: the names of the rows, in their order ("" = a row with no checkpoint yet)
-SEEN_KEY = "sdxl_seen"              # settings.json: every checkpoint entered automatically once
+ENTRIES_KEY = "sdxl_entries"  # settings.json: the names of the rows, in their order ("" = a row with no checkpoint yet)
+SEEN_KEY = "sdxl_seen"  # settings.json: every checkpoint entered automatically once
 
 
 def _names(key: str) -> list[str]:
@@ -228,8 +236,8 @@ def set_saved_settings(name: str, values: dict | None) -> None:
     _config().set_setting(SETTINGS_KEY, s or None)
 
 
-NEGATIVE_KEY = "sdxl_negative"      # settings.json: {checkpoint: negative prompt}, kept as typed (user 3.12.: "muss je sdxl
-                                    # model gespeichert bleiben"), without "Save settings"
+NEGATIVE_KEY = "sdxl_negative"  # settings.json: {checkpoint: negative prompt}, kept as typed (user 3.12.: "muss je sdxl
+# model gespeichert bleiben"), without "Save settings"
 
 
 def negative(name: str) -> str:
@@ -256,9 +264,12 @@ def set_negative(name: str, text: str) -> None:
 # Custom model file now: what was kept for the model goes to the Anima file once ComfyUI lists it (take_over_anima), the
 # window that was on Anima opens on Custom model with that file (old_anima_state). Nothing kept for the file is overwritten.
 OLD_ANIMA = "anima"
-ANIMA_FILES = ("anima-turbo-v1.2b.safetensors", "anima-turbo-v1.2.safetensors")    # the files the model used, preferred first
-MODEL_NEGATIVE_KEY = "model_negative"     # settings.json until CM5: {"anima": negative prompt}
-ANIMA_PICK_KEY = "anima_pick"             # settings.json: the window was on Anima, pick its file when it is found
+ANIMA_FILES = (
+    "anima-turbo-v1.2b.safetensors",
+    "anima-turbo-v1.2.safetensors",
+)  # the files the model used, preferred first
+MODEL_NEGATIVE_KEY = "model_negative"  # settings.json until CM5: {"anima": negative prompt}
+ANIMA_PICK_KEY = "anima_pick"  # settings.json: the window was on Anima, pick its file when it is found
 
 
 def old_anima_state(state: dict) -> dict:
@@ -323,27 +334,60 @@ def run_settings(name: str, models_dir: str | Path | None = None) -> dict:
 # values, his own ones saved in the Advanced settings). Without a pick, PxC suggests one from the file name and the header's
 # marks only (c); the gear window shows the suggestion with a hint that it may not fit. The values are proposals from the
 # research (3.12.), the GPU probe SX6 checks them (docs/archiv/sdxl-varianten.md).
-PRESET_KEY = "sdxl_preset"          # settings.json: {checkpoint: preset key} the user picked in the gear window
+PRESET_KEY = "sdxl_preset"  # settings.json: {checkpoint: preset key} the user picked in the gear window
 STANDARD, FAST, ILLUSTRATION, ILLUSTRATION_V, CUSTOM = "standard", "fast", "illustration", "illustration_v", "custom"
-PRESETS = {         # proposals (3.12.), checked by SX6
-    STANDARD: {"sampler": "dpmpp_2m", "scheduler": "karras", "steps": 30, "cfg": 5.0, "clip_skip": -1, "prediction": "auto"},
-    FAST: {"sampler": "dpmpp_sde", "scheduler": "karras", "steps": 6, "cfg": 2.0, "clip_skip": -1, "prediction": "auto"},
-    ILLUSTRATION: {"sampler": "euler_ancestral", "scheduler": "normal", "steps": 28, "cfg": 5.5, "clip_skip": -2,
-                   "prediction": "auto"},
+PRESETS = {  # proposals (3.12.), checked by SX6
+    STANDARD: {
+        "sampler": "dpmpp_2m",
+        "scheduler": "karras",
+        "steps": 30,
+        "cfg": 5.0,
+        "clip_skip": -1,
+        "prediction": "auto",
+    },
+    FAST: {
+        "sampler": "dpmpp_sde",
+        "scheduler": "karras",
+        "steps": 6,
+        "cfg": 2.0,
+        "clip_skip": -1,
+        "prediction": "auto",
+    },
+    ILLUSTRATION: {
+        "sampler": "euler_ancestral",
+        "scheduler": "normal",
+        "steps": 28,
+        "cfg": 5.5,
+        "clip_skip": -2,
+        "prediction": "auto",
+    },
     # v-prediction: euler, CFG 4.5 and RescaleCFG 0.7 drew best in the probe (tests/live_sdxl_probe.py, user 3.12. "alle drei")
-    ILLUSTRATION_V: {"sampler": "euler", "scheduler": "normal", "steps": 28, "cfg": 4.5, "clip_skip": -2,
-                     "prediction": "v-prediction", "rescale": 0.7},
+    ILLUSTRATION_V: {
+        "sampler": "euler",
+        "scheduler": "normal",
+        "steps": 28,
+        "cfg": 4.5,
+        "clip_skip": -2,
+        "prediction": "v-prediction",
+        "rescale": 0.7,
+    },
 }
-PRESETS[CUSTOM] = dict(PRESETS[STANDARD])     # Custom: the standard values; the user's own come with Save settings
-PRESET_LABELS = {STANDARD: "Standard", FAST: "Fast (few steps)", ILLUSTRATION: "Illustration",
-                 ILLUSTRATION_V: "Illustration (v-prediction)", CUSTOM: "Custom"}
-FAST_WORDS = ("lightning", "turbo", "hyper", "lcm")    # few-step checkpoints name themselves so (c)
+PRESETS[CUSTOM] = dict(PRESETS[STANDARD])  # Custom: the standard values; the user's own come with Save settings
+PRESET_LABELS = {
+    STANDARD: "Standard",
+    FAST: "Fast (few steps)",
+    ILLUSTRATION: "Illustration",
+    ILLUSTRATION_V: "Illustration (v-prediction)",
+    CUSTOM: "Custom",
+}
+FAST_WORDS = ("lightning", "turbo", "hyper", "lcm")  # few-step checkpoints name themselves so (c)
 # a word on its own (not "hyperreal"), "xl" / "sdxl" may stick to it ("turboxl")
 _FAST_RE = re.compile(r"(?<![a-z])(?:" + "|".join(FAST_WORDS) + r")(?:sdxl|xl)?(?![a-z])")
 
 
 def _cm():
     from . import custom_model
+
     return custom_model
 
 
@@ -373,7 +417,7 @@ def suggest(name: str, models_dir: str | Path | None = None) -> str:
     return _cm().suggest(name, info(name, models_dir)) if name else ""
 
 
-_OLD_KEYS = {STANDARD, FAST, ILLUSTRATION, ILLUSTRATION_V, CUSTOM}     # picks saved before CM4 (SX8): SDXL presets
+_OLD_KEYS = {STANDARD, FAST, ILLUSTRATION, ILLUSTRATION_V, CUSTOM}  # picks saved before CM4 (SX8): SDXL presets
 
 
 def picked_preset(name: str) -> str:

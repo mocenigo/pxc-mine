@@ -8,6 +8,7 @@ A layout is {"meta": "tags, of the whole picture", "boxes": [...]} (no canvas ki
 a box is the KJNodes editor's format: {"x", "y", "w", "h"} as shares of the picture (0..1, top left), "type"
 ("object", "character", "text"), "desc" (what it is), "text" (the exact words of a text box), "tags" (comma separated
 keywords) and "palette" (colours as "#rrggbb"). The order of the boxes is the drawing order: the background first."""
+
 from __future__ import annotations
 
 import json
@@ -19,18 +20,25 @@ TYPE_LABELS = {"object": "Object", "character": "Character", "text": "Text"}
 # the builder's canvas kind: always none (round 2 of the probe: 1 of 8 pairs better, 7 the same; user 30.11.: "Raus")
 BUILDER_CANVAS = "none"
 # the box types each model knows (a type that is not here is greyed out in the window) and its KJNodes prompt builder
-MODEL_TYPES = {"moss": ("object", "character", "text"), "ideogram": ("object", "text"),    # Ideogram: obj and text only
-               "ideogram46": ("object", "text"),     # Ideogram 4.6 (user 9.12.): the same caption JSON as Ideogram 4
-               "flux3": ("object", "text")}       # Flux 3 Klein (LB2b): no types in its table, a text box is a description
+MODEL_TYPES = {
+    "moss": ("object", "character", "text"),
+    "ideogram": ("object", "text"),  # Ideogram: obj and text only
+    "ideogram46": ("object", "text"),  # Ideogram 4.6 (user 9.12.): the same caption JSON as Ideogram 4
+    "flux3": ("object", "text"),
+}  # Flux 3 Klein (LB2b): no types in its table, a text box is a description
 # Ideogram 4 (LB3): its builder is always in its graph (the model reads only JSON); add_box_layout fills that one
-FLUX3_BUILDER = "Flux3PromptBuilderKJ"    # Flux 3 Klein (LB2b, probe LB2a variant A): scene text + box table, no writer
-BUILDERS = {"moss": "MossImagePromptBuilderKJ", "ideogram": "Ideogram4PromptBuilderKJ", "ideogram46": "Ideogram4PromptBuilderKJ",
-            "flux3": FLUX3_BUILDER}
-MIN_SIDE = 0.01          # a box is never smaller than this share of the picture (a click without a drag draws none)
-MAX_COLORS = 5           # colours per box
+FLUX3_BUILDER = "Flux3PromptBuilderKJ"  # Flux 3 Klein (LB2b, probe LB2a variant A): scene text + box table, no writer
+BUILDERS = {
+    "moss": "MossImagePromptBuilderKJ",
+    "ideogram": "Ideogram4PromptBuilderKJ",
+    "ideogram46": "Ideogram4PromptBuilderKJ",
+    "flux3": FLUX3_BUILDER,
+}
+MIN_SIDE = 0.01  # a box is never smaller than this share of the picture (a click without a drag draws none)
+MAX_COLORS = 5  # colours per box
 HANDLES = ("nw", "n", "ne", "e", "se", "s", "sw", "w")
-SETTING_LAST = "layout_last"      # the layout in use (kept until it is cleared, user 30.11.: 6C)
-SETTING_SAVED = "layout_saved"    # {name: layout}: layouts saved under a name
+SETTING_LAST = "layout_last"  # the layout in use (kept until it is cleared, user 30.11.: 6C)
+SETTING_SAVED = "layout_saved"  # {name: layout}: layouts saved under a name
 
 
 def color(i: int) -> str:
@@ -58,7 +66,7 @@ def next_neon(boxes: list, start: int = 0) -> int:
 def ink_on(fill: str) -> str:
     """Black or white, whichever reads on `fill` (#rrggbb)."""
     try:
-        r, g, b = (int(fill[i:i + 2], 16) for i in (1, 3, 5))
+        r, g, b = (int(fill[i : i + 2], 16) for i in (1, 3, 5))
     except (ValueError, TypeError, IndexError):
         return "#000000"
     return "#000000" if 0.299 * r + 0.587 * g + 0.114 * b > 120 else "#ffffff"
@@ -188,6 +196,7 @@ def label(box: dict, i: int) -> str:
     """How the list names a box: its number, type and what it is ("2  Text  “SUMMER 1962”")."""
     kind = TYPE_LABELS.get(box.get("type"), "Object")
     what = f"“{box['text']}”" if box.get("type") == "text" and box.get("text") else box.get("desc", "")
+    what = " ".join(what.split())  # an Enter in the box field would leave an empty row in the list
     return f"{i + 1}  {kind}" + (f"  {what}" if what else "")
 
 
@@ -196,8 +205,12 @@ def summary(layout: dict | None) -> str:
     boxes = (layout or {}).get("boxes") or []
     if not boxes:
         return "No boxes yet"
-    names = [f"“{b['text']}”" if b.get("type") == "text" and b.get("text") else (b.get("desc") or TYPE_LABELS.get(b.get("type"), "Object").lower())
-             for b in boxes]
+    names = [
+        f"“{b['text']}”"
+        if b.get("type") == "text" and b.get("text")
+        else (b.get("desc") or TYPE_LABELS.get(b.get("type"), "Object").lower())
+        for b in boxes
+    ]
     text = ", ".join(names[:3]) + (", …" if len(names) > 3 else "")
     return f"{len(boxes)} box{'es' if len(boxes) != 1 else ''}: {text}"
 
@@ -216,16 +229,20 @@ def _clean_box(raw) -> dict:
         raise ValueError("Every box needs x, y, w and h as numbers from 0 to 1.") from None
     kind = raw.get("type", "object")
     if kind not in TYPES:
-        raise ValueError(f"Unknown box type \"{kind}\": use {', '.join(TYPES)}.")
+        raise ValueError(f'Unknown box type "{kind}": use {", ".join(TYPES)}.')
     pal = raw.get("palette") or []
     if isinstance(pal, str):
         pal = [p.strip() for p in pal.split(",") if p.strip()]
     if not isinstance(pal, list):
-        raise ValueError("A palette is a list of colours like \"#ff0000\".")
+        raise ValueError('A palette is a list of colours like "#ff0000".')
     box = new_box(x, y, w, h, kind)
-    box.update(desc=str(raw.get("desc", "") or ""), text=str(raw.get("text", "") or ""),
-               tags=str(raw.get("tags", "") or ""), palette=[str(p) for p in pal][:MAX_COLORS])
-    neon = raw.get("neon")          # the window's own colour of the box: kept, never sent to the builder
+    box.update(
+        desc=str(raw.get("desc", "") or ""),
+        text=str(raw.get("text", "") or ""),
+        tags=str(raw.get("tags", "") or ""),
+        palette=[str(p) for p in pal][:MAX_COLORS],
+    )
+    neon = raw.get("neon")  # the window's own colour of the box: kept, never sent to the builder
     if isinstance(neon, int) and not isinstance(neon, bool) and 0 <= neon < len(NEON):
         box["neon"] = neon
     return box
@@ -236,12 +253,12 @@ def clean(raw) -> dict:
     if isinstance(raw, list):
         raw = {"boxes": raw}
     if not isinstance(raw, dict):
-        raise ValueError("The layout must be a JSON object with \"boxes\".")
+        raise ValueError('The layout must be a JSON object with "boxes".')
     boxes = raw.get("boxes", [])
     if not isinstance(boxes, list):
-        raise ValueError("\"boxes\" must be a list.")
+        raise ValueError('"boxes" must be a list.')
     out = [_clean_box(b) for b in boxes]
-    for i, b in enumerate(out):        # a box without its neon colour (new, older saved data) gets a free one
+    for i, b in enumerate(out):  # a box without its neon colour (new, older saved data) gets a free one
         if "neon" not in b:
             b["neon"] = next_neon(out, i)
     return {"meta": str(raw.get("meta", "") or ""), "boxes": out}
@@ -278,9 +295,44 @@ def elements_data(layout: dict) -> str:
 # of a text box go in quotes into its description.
 
 # words after which a description stops naming its thing ("young woman with red hair" -> woman)
-_ID_STOP = {"with", "over", "under", "on", "in", "at", "of", "holding", "reading", "wearing", "and", "behind", "near",
-            "next", "beside", "above", "below", "from", "for", "against", "by", "that", "which", "who", "while", "to",
-            "into", "across", "along", "around", "between", "inside", "outside", "made", "showing", "saying"}
+_ID_STOP = {
+    "with",
+    "over",
+    "under",
+    "on",
+    "in",
+    "at",
+    "of",
+    "holding",
+    "reading",
+    "wearing",
+    "and",
+    "behind",
+    "near",
+    "next",
+    "beside",
+    "above",
+    "below",
+    "from",
+    "for",
+    "against",
+    "by",
+    "that",
+    "which",
+    "who",
+    "while",
+    "to",
+    "into",
+    "across",
+    "along",
+    "around",
+    "between",
+    "inside",
+    "outside",
+    "made",
+    "showing",
+    "saying",
+}
 
 
 def _id_noun(desc: str) -> str:
@@ -288,6 +340,7 @@ def _id_noun(desc: str) -> str:
     ("glossy amber glass bottle with a black cap" -> "bottle"); "obj" when there is none."""
     import re
     import unicodedata
+
     plain = unicodedata.normalize("NFKD", str(desc or "")).encode("ascii", "ignore").decode("ascii").lower()
     head = re.split(r"[,;:.()\-]", plain, maxsplit=1)[0]
     words = []
@@ -315,8 +368,17 @@ def flux3_boxes(layout: dict) -> list[dict]:
     for b in clean(layout)["boxes"]:
         noun = "En_Text" if b["type"] == "text" else _id_noun(b["desc"])
         count[noun] = count.get(noun, 0) + 1
-        out.append({"x": b["x"], "y": b["y"], "w": b["w"], "h": b["h"], "id": f"{noun}_{count[noun]}",
-                    "desc": flux3_desc(b), "view": 0})
+        out.append(
+            {
+                "x": b["x"],
+                "y": b["y"],
+                "w": b["w"],
+                "h": b["h"],
+                "id": f"{noun}_{count[noun]}",
+                "desc": flux3_desc(b),
+                "view": 0,
+            }
+        )
     return out
 
 
@@ -326,6 +388,7 @@ def flux3_elements(layout: dict) -> str:
 
 
 # ---------- kept in the settings ----------
+
 
 def load_last(get_setting) -> dict:
     try:
@@ -351,7 +414,7 @@ def saved(get_setting) -> dict:
     """{name: template} of the layouts saved under a name, each with its "prompt" (a broken one is left out)."""
     out = {}
     raw = get_setting(SETTING_SAVED, {}) or {}
-    for name, lay in (raw.items() if isinstance(raw, dict) else ()):
+    for name, lay in raw.items() if isinstance(raw, dict) else ():
         try:
             out[str(name)] = clean_template(lay)
         except ValueError:

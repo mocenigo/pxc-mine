@@ -15,6 +15,7 @@ clipboard.
 In every tk.Text (G97, user 14.12.): a double-click selects a word without spaces or the line break around it, and Copy and
 Cut never take the line break a Text widget keeps after its last line.
 """
+
 from __future__ import annotations
 
 import tkinter as tk
@@ -22,9 +23,34 @@ import tkinter as tk
 from . import hostos
 
 # X11 key codes of the letter keys (evdev, every PC keyboard on Linux)
-_X11 = {38: "a", 56: "b", 54: "c", 40: "d", 26: "e", 41: "f", 42: "g", 43: "h", 31: "i", 44: "j", 45: "k", 46: "l",
-        58: "m", 57: "n", 32: "o", 33: "p", 24: "q", 27: "r", 39: "s", 28: "t", 30: "u", 55: "v", 25: "w", 53: "x",
-        29: "y", 52: "z"}
+_X11 = {
+    38: "a",
+    56: "b",
+    54: "c",
+    40: "d",
+    26: "e",
+    41: "f",
+    42: "g",
+    43: "h",
+    31: "i",
+    44: "j",
+    45: "k",
+    46: "l",
+    58: "m",
+    57: "n",
+    32: "o",
+    33: "p",
+    24: "q",
+    27: "r",
+    39: "s",
+    28: "t",
+    30: "u",
+    55: "v",
+    25: "w",
+    53: "x",
+    29: "y",
+    52: "z",
+}
 SHIFT = 0x1
 FIELD_CLASSES = ("Entry", "TEntry", "Text", "Spinbox", "TSpinbox", "TCombobox")
 
@@ -33,14 +59,14 @@ def latin_letter(keysym: str, keycode: int, char: str, windowing: str) -> str | 
     """The Latin letter (lower case) of a Ctrl+key press whose layout gives another keysym; None when Tk's own keysym is
     already a Latin letter, when the key typed a character (AltGr) or when the key is no letter key."""
     if len(keysym) == 1 and keysym.isascii() and keysym.isalpha():
-        return None                         # English, German, French …: the bindings fire by themselves
+        return None  # English, German, French …: the bindings fire by themselves
     if char and ord(char[0]) >= 32:
-        return None                         # AltGr+key typed a character: let it be typed
+        return None  # AltGr+key typed a character: let it be typed
     if windowing == "win32":
         return chr(keycode).lower() if 65 <= keycode <= 90 else None
     if windowing == "x11":
         return _X11.get(keycode)
-    return None                             # macOS: the Cmd twins of hostos.bind_shortcut; its key codes wait for a real Mac (mac.md M2)
+    return None  # macOS: the Cmd twins of hostos.bind_shortcut; its key codes wait for a real Mac (mac.md M2)
 
 
 def translate(e, windowing: str):
@@ -64,13 +90,13 @@ def install(root: tk.Misc, menu_factory) -> None:
     try:
         windowing = str(root.tk.call("tk", "windowingsystem"))
     except (AttributeError, tk.TclError):
-        return                              # a stand-in window of a test
+        return  # a stand-in window of a test
     root.bind_all("<Control-KeyPress>", lambda e: translate(e, windowing), add="+")
-    for cls in FIELD_CLASSES + ("Label",):      # Label: the grey placeholder that lies over an empty field (G86)
+    for cls in FIELD_CLASSES + ("Label",):  # Label: the grey placeholder that lies over an empty field (G86)
         hostos.bind_right_click(root, lambda e: field_menu(e, menu_factory), add="+", cls=cls)
-    root.bind_class("Text", "<Double-Button-1>", trim_word_selection, add="+")      # after Tk's own word selection
+    root.bind_class("Text", "<Double-Button-1>", trim_word_selection, add="+")  # after Tk's own word selection
     root.bind_class("Text", "<B1-Motion>", _trim_word_drag, add="+")
-    root.bind_class("Text", "<<Copy>>", copy_text)                                  # in place of tk_textCopy / tk_textCut
+    root.bind_class("Text", "<<Copy>>", copy_text)  # in place of tk_textCopy / tk_textCut
     root.bind_class("Text", "<<Cut>>", cut_text)
 
 
@@ -119,7 +145,7 @@ def _to_clipboard(w) -> bool:
     data = w.get("sel.first", "sel.last")
     if w.compare("sel.last", "==", "end") and data.endswith("\n"):
         data = data[:-1]
-    if data:                                # only that line break selected: the clipboard stays as it is
+    if data:  # only that line break selected: the clipboard stays as it is
         w.clipboard_clear()
         w.clipboard_append(data)
     return True
@@ -154,13 +180,14 @@ def cut_text(e) -> None:
 # A triple click always selects the paragraph, also right after the click that brought the focus into the field (user
 # 2.12. evening, G7 "Immer Absatz"; replaces the G2 rule of the same afternoon): Tk's own bindings stay.
 
+
 def _editable(w) -> bool:
     try:
         if str(w.cget("state")) in ("disabled", "readonly"):
             return False
     except tk.TclError:
         pass
-    try:                                    # ttk widgets keep it in their state flags
+    try:  # ttk widgets keep it in their state flags
         return not (w.instate(["disabled"]) or w.instate(["readonly"]))
     except (tk.TclError, AttributeError):
         return True
@@ -204,7 +231,7 @@ def field_menu(event, menu_factory):
             return None
         w = parent
     if isinstance(w, tk.Misc) and w.winfo_class() == "TCombobox" and not _editable(w):
-        return None                         # a pick list: nothing to type, its own click opens it
+        return None  # a pick list: nothing to type, its own click opens it
     try:
         w.focus_set()
     except tk.TclError:
@@ -214,9 +241,12 @@ def field_menu(event, menu_factory):
 
     def do(virtual):
         return lambda: w.event_generate(virtual)
-    for label, acc, cmd, on in (("Cut", hostos.key_label("Ctrl+X"), do("<<Cut>>"), edit and sel),
-                                ("Copy", hostos.key_label("Ctrl+C"), do("<<Copy>>"), sel),
-                                ("Paste", hostos.key_label("Ctrl+V"), do("<<Paste>>"), edit and _clipboard_text(w))):
+
+    for label, acc, cmd, on in (
+        ("Cut", hostos.key_label("Ctrl+X"), do("<<Cut>>"), edit and sel),
+        ("Copy", hostos.key_label("Ctrl+C"), do("<<Copy>>"), sel),
+        ("Paste", hostos.key_label("Ctrl+V"), do("<<Paste>>"), edit and _clipboard_text(w)),
+    ):
         menu.add_command(label=label, accelerator=acc, command=cmd, state="normal" if on else "disabled")
     menu.add_separator()
     menu.add_command(label="Select all", accelerator=hostos.key_label("Ctrl+A"), command=lambda: select_all(w))

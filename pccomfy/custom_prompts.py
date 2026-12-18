@@ -5,6 +5,7 @@ function and tab, user 15.11.). No Tk.
 The file is data/custom_prompts.json (PCCOMFY_HOME respected, on Linux the folder of the other user data): a list of
 {"name", "text", "model", "function", "model_key", "mode", "tab"} (the last three since 15.11.: the keys behind
 the two labels and the tab under Edit or Fill; older entries have none). A file that cannot be read is renamed to custom_prompts.json.bad, never lost."""
+
 from __future__ import annotations
 
 import json
@@ -15,8 +16,8 @@ from . import config as cfgmod
 MAX_ENTRIES = 100
 MAX_NAME = 40
 EMPTY_LABEL = "No saved prompts yet"
-CONTEXT_KEYS = ("model_key", "mode", "tab")    # what "Use" switches back to (user 15.11.)
-_LOAD_NOTE = ""         # set by load() when it had to rename a broken file ("" = all fine)
+CONTEXT_KEYS = ("model_key", "mode", "tab")  # what "Use" switches back to (user 15.11.)
+_LOAD_NOTE = ""  # set by load() when it had to rename a broken file ("" = all fine)
 
 
 def path() -> Path:
@@ -39,8 +40,12 @@ def _clean(entry) -> dict | None:
     name, text = entry.get("name"), entry.get("text")
     if not isinstance(name, str) or not isinstance(text, str) or not name.strip():
         return None
-    out = {"name": name.strip()[:MAX_NAME], "text": text,
-           "model": str(entry.get("model") or ""), "function": str(entry.get("function") or "")}
+    out = {
+        "name": name.strip()[:MAX_NAME],
+        "text": text,
+        "model": str(entry.get("model") or ""),
+        "function": str(entry.get("function") or ""),
+    }
     for k in CONTEXT_KEYS:
         out[k] = str(entry.get(k) or "")
     return out
@@ -99,8 +104,15 @@ def find(entries: list[dict], name: str) -> int:
     return -1
 
 
-def add(entries: list[dict], name: str, text: str, model: str = "", function: str = "", replace: bool = False,
-        context: dict | None = None) -> str:
+def add(
+    entries: list[dict],
+    name: str,
+    text: str,
+    model: str = "",
+    function: str = "",
+    replace: bool = False,
+    context: dict | None = None,
+) -> str:
     """Adds an entry in place; `context` holds the keys of CONTEXT_KEYS (model_key, mode, tab). Returns "" when done, "name" (empty name), "text" (empty text), "exists" (name taken and
     replace is False) or "full" (100 entries)."""
     name = name.strip()[:MAX_NAME].strip()
