@@ -2,7 +2,7 @@
 
 <h1><img src="readme-images/logo.png" alt="PxC" width="418"></h1>
 
-**Version 1.3.8**
+**Version 1.3.9**
 
 [![License: MIT or Apache-2.0](https://img.shields.io/badge/license-MIT%20%7C%20Apache--2.0-blue)](#license)
 [![Platform: Windows, Linux Mint and macOS (beta)](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20Mint%20%7C%20macOS%20%28beta%29-lightgrey)](docs/install-windows.md)
@@ -41,6 +41,7 @@ Many test rounds went into PxC, written with the help of Claude Code. Coming fro
   - **Choose a variant:** click the shown variant again to see your picture as it was before the run.
   - **Draw layout:** drag the corner to make the window any size; a tidier box list.
   - **Sharper icons** on a Mac with a Retina screen and at every display scaling.
+- **1.3.9:** a [list of every model file with its folder](docs/models-map.md) for your own model folders; on Linux the window has no title bar of its own; Generate says at once when ComfyUI is not running.
 
 Bug fixes and all older versions: [Changelog](CHANGELOG.md).
 

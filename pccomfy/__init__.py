@@ -1,3 +1,3 @@
 """PxC: ComfyUI generations inside PhotoCraft (inpaint, outpaint, img2img and txt2img as new layers)."""
 
-__version__ = "1.3.8"  # set by the release export from the tag
+__version__ = "1.3.9"  # set by the release export from the tag

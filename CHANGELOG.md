@@ -6,6 +6,19 @@ entry here.
 
 ## [Unreleased]
 
+## [1.3.9] - 2026-12-18
+
+A list of every model file with its folder for your own model folders, no title bar on Linux, and a quicker message when ComfyUI is not running.
+
+### Updating from 1.3.8
+- **Installed with git:** press **Update now** in gear ▸ Other settings, then restart PxC.
+- **Installed from the ZIP:** download **Source code (zip)** below, open it, go into its folder `pxc-<version>` and copy
+  everything in it over your PxC folder (replace the files), then restart PxC. Your settings stay; the setup script
+  need not run again.
+- **Portable ZIP** (`pxc-1.3.9-windows-portable.zip`): copy what is in its folder `PxC` over your PxC folder. New
+  installs on Windows can take it too; it starts with its own, fresh settings.
+- **macOS (beta):** download `pxc-1.3.9-macos.zip` below and copy what is in its folder `pxc` over your PxC folder.
+
 ### Added
 
 - [Model files and their folders](docs/models-map.md): every model file with its path inside ComfyUI, size and SHA-256 (also as plain text), and how to link files you keep elsewhere.
