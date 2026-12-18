@@ -8,6 +8,7 @@ entry here.
 
 ### Changed
 
+- Linux: the PxC window has no title bar of its own any more, like on Windows and macOS; drag it by its header. `PCCOMFY_TITLEBAR=1` brings the title bar back.
 - When a new version is out, the blue dot is on the gear and also on "Other settings" in the settings window, where the update line is.
 
 ## [1.3.8] - 2026-12-18

@@ -84,7 +84,7 @@ def stack_height(root) -> int:
 
 class ThemeMixin:
     def _focus_frame(self):
-        """The window's 1 px frame (only without title bar, Windows): blue (ACCENT) while a widget of the plugin has the
+        """The window's 1 px frame (only without title bar): blue (ACCENT) while a widget of the plugin has the
         focus, grey (WINDOW_BORDER) when another program has it (user 18.11.)."""
         if not getattr(self, "_frameless", False):
             return

@@ -124,15 +124,17 @@ class App(
         spacing.install(self.ui / spacing.REF)  # the gaps keep the proportion to the text at every scale (spacing.py)
         self.root.resizable(False, False)  # a fixed width; the height is set from the content (_fit_height)
         self._sized = False
-        # no title bar (user 31.10.): the header is the handle (drag, minimise, close). PCCOMFY_TITLEBAR=1 brings the
-        # Windows title bar back. Linux always has the window manager's title bar (PLAN.md 18c, A).
-        # macOS (user 8.12., probe A): a normal window without the title bar (-stylemask), not overrideredirect, which
-        # would get no keys there; the same header handle, close button and blue frame as on Windows
-        self._frameless = (hostos.IS_WINDOWS or hostos.IS_MAC) and not os.environ.get("PCCOMFY_TITLEBAR")
+        # no title bar: the header is the handle (drag, minimise, close). PCCOMFY_TITLEBAR=1 brings the title bar back.
+        # macOS: a normal window with an empty -stylemask, not overrideredirect, which would get no keys there.
+        # Linux (X11, also XWayland): a managed window that asks the window manager for no decoration (_MOTIF_WM_HINTS),
+        # not overrideredirect, so focus, task bar and the transient link to PhotoCraft keep working
+        self._frameless = not os.environ.get("PCCOMFY_TITLEBAR")
         if self._frameless and hostos.IS_MAC:
             self._frameless = hostos.mac_no_titlebar(self.root)
-        elif self._frameless:
+        elif self._frameless and hostos.IS_WINDOWS:
             self.root.wm_overrideredirect(True)
+        elif self._frameless:
+            self._frameless = x11link.undecorate_on_map(self.root)
         if self._frameless:
             self.root.configure(highlightthickness=1, highlightbackground=WINDOW_BORDER, highlightcolor=WINDOW_BORDER)
             # the 1 px frame turns blue while the plugin has the focus (user 18.11.); a popup of the plugin counts as focus

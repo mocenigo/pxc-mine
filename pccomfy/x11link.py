@@ -12,12 +12,21 @@ libX11 through ctypes: no new dependency (every X11 desktop has the library). Wa
 
 from __future__ import annotations
 
+import ctypes
+import ctypes.util
 import os
 import sys
 
 BUTTON1_MASK = 1 << 8
 XK_ESCAPE = 0xFF1B
 VK_LBUTTON, VK_ESCAPE = 0x01, 0x1B  # the Windows key codes winlink.guard_menus asks for
+MWM_HINTS_DECORATIONS = 1 << 1
+PROP_MODE_REPLACE = 0
+
+
+def mwm_hints_no_decorations() -> tuple[int, int, int, int, int]:
+    """_MOTIF_WM_HINTS (flags, functions, decorations, input mode, status): only the decorations field counts: none."""
+    return (MWM_HINTS_DECORATIONS, 0, 0, 0, 0)
 
 
 def available() -> bool:
@@ -36,9 +45,6 @@ class X11Api:
     """The part of winlink.Win32Api that winlink's link and menu rules need, on X11. Window ids are X window ids."""
 
     def __init__(self):
-        import ctypes
-        import ctypes.util
-
         self.c = ctypes
         path = ctypes.util.find_library("X11") or "libX11.so.6"
         x = ctypes.CDLL(path)
@@ -66,6 +72,7 @@ class X11Api:
         x.XSetTransientForHint.argtypes = [vp, ul, ul]
         x.XDeleteProperty.argtypes = [vp, ul, ul]
         x.XFlush.argtypes = [vp]
+        x.XChangeProperty.argtypes = [vp, ul, ul, ul, c_int, c_int, vp, c_int]
         x.XQueryPointer.restype = c_int
         x.XQueryPointer.argtypes = [
             vp,
@@ -245,6 +252,14 @@ class X11Api:
             self.x.XDeleteProperty(self.d, win, self.atom("WM_TRANSIENT_FOR"))
         self.x.XFlush(self.d)
 
+    def no_decorations(self, win: int) -> None:
+        """Asks the window manager for no frame or title bar around `win` (_MOTIF_WM_HINTS, decorations 0). Honoured by
+        Muffin, Mutter, KWin, Xfwm and Openbox, also under XWayland; a manager that ignores it keeps its title bar."""
+        hints = (self.c.c_ulong * 5)(*mwm_hints_no_decorations())
+        name = self.atom("_MOTIF_WM_HINTS")
+        self.x.XChangeProperty(self.d, win, name, name, 32, PROP_MODE_REPLACE, self.c.cast(hints, self.c.c_void_p), 5)
+        self.x.XFlush(self.d)
+
     def cursor(self) -> tuple[int, int]:
         x, y = self._pointer()[:2]
         return x, y
@@ -316,3 +331,25 @@ def api():
                 made = None
         _API.append(made)
     return _API[0]
+
+
+def undecorate_on_map(root) -> bool:
+    """The main window without the window manager's title bar: the hint goes onto Tk's wrapper each time the root is
+    mapped (the wrapper exists only from the first map on; the window is still invisible then, gui._hide_until_placed).
+    False without X11, then the title bar stays and PxC keeps its own close button out."""
+    x11 = api()
+    if x11 is None:
+        return False
+
+    def on_map(e):
+        if e.widget is not root:
+            return
+        try:
+            top = x11.toplevel(root)
+            if top:
+                x11.no_decorations(top)
+        except (OSError, ctypes.ArgumentError) as err:  # the title bar simply stays
+            print(f"PxC: no undecorated window ({type(err).__name__}: {err})", file=sys.stderr)
+
+    root.bind("<Map>", on_map, add="+")
+    return True
