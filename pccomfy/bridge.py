@@ -1690,7 +1690,7 @@ class Bridge(BridgeToolsMixin):
         if not req.remove_writer:
             return remove_named_prompt(sel, remove_user_name(typed), split_remove_text(typed)[1]) if typed else ""
         say = lambda f, m, **kw: progress(
-            0.12, "Writing the removal instruction" if typed else "Naming the object", phase="prepare"
+            0.0, "Writing the removal instruction" if typed else "Naming the object", phase="prepare"
         )
         if typed:  # E
             text = clean_remove_writing(
@@ -1921,7 +1921,7 @@ class Bridge(BridgeToolsMixin):
         if req.mode == "outpaint" and later:
             keep = self._seq_take["keep"]  # variant 1's result covers the empty area now
         elif req.mode == "outpaint":
-            progress(0.02, "Finding the empty canvas area", phase="prepare")
+            progress(0.0, "Finding the empty canvas area", phase="prepare")
             keep = self._select_new_area(req, orig, tag)
             doc = pc.document()
 
@@ -1948,7 +1948,7 @@ class Bridge(BridgeToolsMixin):
                     :2
                 ]  # variant 2 and later: the picture of variant 1, not one with its result in it
             else:
-                progress(0.05, "Exporting the image from PhotoCraft", phase="prepare")
+                progress(0.0, "Exporting the image from PhotoCraft", phase="prepare")
                 src, mask = self._export(orig, tag, need_mask=has_sel or box_sel)
                 self._seq_src = (src, mask) if seq else None
                 taken, self.on_taken = getattr(self, "on_taken", None), None
@@ -1961,7 +1961,7 @@ class Bridge(BridgeToolsMixin):
                 found = self._seq_src[2]  # variant 2 and later: variant 1's result is on top now, not the scribble
                 self._scribble_layer = self._seq_src[3]
             elif req.scribble:
-                progress(0.07, "Finding the scribble", phase="prepare")
+                progress(0.0, "Finding the scribble", phase="prepare")
                 found = self._find_scribble(orig, tag, src)
                 if found is None:
                     raise BridgeError(models.NO_SCRIBBLE)
@@ -2246,7 +2246,7 @@ class Bridge(BridgeToolsMixin):
         (W, H), (gw, gh), keep, bbox, layout = job.canvas, job.size, job.keep, job.bbox, job.layout
         removal, fill, fill_box, marked = job.removal, job.fill, job.fill_box, job.marked
         blend = job.blend
-        progress(0.1, BLEND_STATUS if blend else f"Sending to ComfyUI ({gw}×{gh})", phase="prepare")
+        progress(0.0, BLEND_STATUS if blend else f"Sending to ComfyUI ({gw}×{gh})", phase="prepare")
 
         image_name = mask_name = None
         if req.mode == "txt2img" and wf_paths[0] and any(has_tag(workflows.read_graph(w), "image") for w in wf_paths):
@@ -2381,7 +2381,8 @@ class Bridge(BridgeToolsMixin):
                 and prompt_phase_nodes(workflows.load_template(wf))
             ):
                 gp = dataclasses.replace(p, prompt=p.prompt.strip() + hint)  # text-model workflows only
-            start, span = 0.15 + 0.75 * k / n_wf, 0.75 / n_wf
+            # the bar grows only with real work: nothing for the preparation, the steps fill it up to the placing (0.92)
+            start, span = 0.9 * k / n_wf, 0.9 / n_wf
             # Fill with the red outline: a result with the outline still in it never goes into the picture (user 15.12.: "das
             # darf nicht auftreten"); one more try with a new seed, then a message
             outlined = bool(fill and marked and not removal)

@@ -14,6 +14,7 @@ entry here.
 ### Fixed
 
 - Generate while ComfyUI is not running now says so at once ("No connection to ComfyUI …") instead of showing "Preparing" for a long time.
+- The progress bar stays empty while a run is prepared and grows only with the real steps; it no longer jumps to about a fifth right after Generate.
 
 ## [1.3.8] - 2026-12-18
 
