@@ -145,6 +145,8 @@ ComfyUI can also run on another computer in your network (Windows, Linux and mac
 
 Then follow [Install on Windows](docs/install-windows.md), [Install on Linux](docs/install-linux.md) or [Install on macOS (beta)](docs/install-macos.md).
 
+**Tip:** install with git (`git clone https://github.com/phil-haderer/pxc.git`, then the setup) and every later update is one button: **Update now** in gear ▸ Other settings.
+
 ## More pages
 
 - Install: [Windows](docs/install-windows.md) · [Linux](docs/install-linux.md) · [macOS (beta)](docs/install-macos.md)

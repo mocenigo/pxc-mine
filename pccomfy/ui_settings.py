@@ -839,6 +839,8 @@ class SettingsMixin(DownloadMixin, UpdateMixin, SettingsDataMixin, OtherSettings
             except (tk.TclError, AttributeError, TypeError):
                 pass
             self.set_tab_chips.append(c)
+        # the update dot of the gear also on the chip Other settings, where the update line is
+        self.lbl_update_chip_dot = tk.Label(chips, text="●", bg=BG, fg=ACCENT, font=font(7), bd=0, padx=0, pady=0)
         self._other_page = self._scroll_box(
             tab_other, "other", pad=False
         )  # scrolls only if it is ever higher than the cap
@@ -866,8 +868,10 @@ class SettingsMixin(DownloadMixin, UpdateMixin, SettingsDataMixin, OtherSettings
             except tk.TclError:
                 pass
             self._settings_fit_soon()  # each page as high as its content (user 3.12.)
+            self._update_dot_sync()
 
         nb.bind("<<NotebookTabChanged>>", tab_changed, add="+")
+        self._update_dot_sync()
         tab_changed()
 
         # which models the plugin shows (user 29.10.): after installing, all are shown; untick to hide one (the right-click

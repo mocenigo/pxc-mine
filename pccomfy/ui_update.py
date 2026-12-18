@@ -8,7 +8,7 @@ from __future__ import annotations
 import tkinter.font as tkfont
 import webbrowser
 
-from . import hostos, update
+from . import hostos, spacing, update
 from .gui_common import *  # noqa: F401,F403
 
 CHECK_TEXT = "Check for updates"
@@ -106,6 +106,23 @@ class UpdateMixin:
                 self._update_dot_tip.text = (
                     f"PxC {self._update_found['version']} is available: Settings › Other settings."
                 )
+            else:
+                dot.place_forget()
+        except tk.TclError:
+            pass
+        self._update_chip_dot_sync()
+
+    def _update_chip_dot_sync(self):
+        """The same dot on the chip Other settings of the settings window, while that page is not open (open, its
+        update line shows at the top)."""
+        dot = getattr(self, "lbl_update_chip_dot", None)
+        chips = getattr(self, "set_tab_chips", None)
+        if dot is None or not chips:
+            return
+        try:
+            if self._update_found and self._set_tab.get() != 1:
+                dot.place(in_=chips[1], relx=1.0, rely=0.0, anchor="ne", x=-spacing.scale(3), y=spacing.scale(2))
+                dot.lift()
             else:
                 dot.place_forget()
         except tk.TclError:

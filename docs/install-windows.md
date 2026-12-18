@@ -6,9 +6,9 @@ There are three ways to get PxC. They differ in what you need and in how you [up
 
 | Way | You need | Update later |
 |---|---|---|
-| **A. Portable ZIP** (easiest) | nothing else: it brings its own Python | copy the new portable ZIP over it |
+| **A. Portable ZIP** (easiest to start) | nothing else: it brings its own Python | copy the new portable ZIP over it |
 | **B. ZIP and setup** | Python 3.10 or newer (the setup offers to install it) | copy the new ZIP over it |
-| **C. git and setup** (best for updates) | Python 3.10 or newer and [Git](https://git-scm.com/downloads/win) | one button: **Update now** |
+| **C. git and setup** (recommended, easy updates) | Python 3.10 or newer and [Git](https://git-scm.com/downloads/win) | one button: **Update now** |
 
 > [!IMPORTANT]
 > **Some models need a node pack in ComfyUI, and “Download missing files” does not install it.** Install it on the computer that runs ComfyUI, then restart ComfyUI:
