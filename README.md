@@ -2,7 +2,7 @@
 
 <h1><img src="readme-images/logo.png" alt="PxC" width="418"></h1>
 
-**Version 1.3.9**
+**Version 1.3.10**
 
 [![License: MIT or Apache-2.0](https://img.shields.io/badge/license-MIT%20%7C%20Apache--2.0-blue)](#license)
 [![Platform: Windows, Linux Mint and macOS (beta)](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20Mint%20%7C%20macOS%20%28beta%29-lightgrey)](docs/install-windows.md)
@@ -42,11 +42,12 @@ Many test rounds went into PxC, written with the help of Claude Code. Coming fro
   - **Draw layout:** drag the corner to make the window any size; a tidier box list.
   - **Sharper icons** on a Mac with a Retina screen and at every display scaling.
 - **1.3.9:** a [list of every model file with its folder](docs/models-map.md) for your own model folders; on Linux the window has no title bar of its own; Generate says at once when ComfyUI is not running.
+- **1.3.10:** Kandinsky ImageSR now works with the normal version of its ComfyUI add-on (0.2.2 or newer, no more "nightly"), and PxC explains it more clearly when the add-on does not load.
 
 Bug fixes and all older versions: [Changelog](CHANGELOG.md).
 
 > [!IMPORTANT]
-> **Kandinsky ImageSR: install its node pack `kandinsky-imagesr` as "nightly"** (ComfyUI Manager, or with git). The numbered version 0.1.2 cannot load the model file PxC downloads. [How to install](docs/model-downloads.md#kandinsky)
+> **Using Kandinsky ImageSR?** It needs the ComfyUI add-on `kandinsky-imagesr`, version 0.2.2 or newer. In ComfyUI Manager, search for `kandinsky-imagesr` and press **Install** (already installed: press **Update**), then restart ComfyUI. If you installed "nightly" earlier, it keeps working. No Manager? [Install it with git](docs/model-downloads.md#kandinsky).
 
 <!-- examples:start -->
 <a id="examples"></a>
@@ -138,7 +139,7 @@ You need:
 
 - **Windows 10/11, Linux or macOS (beta)** with a GPU with at least 8 GB VRAM (only tested on NVIDIA).
 - **[PhotoCraft](https://github.com/storytold/photocraft/releases) 0.23.1 or newer**: the image editor where you work.
-- **[ComfyUI](https://github.com/comfyanonymous/ComfyUI#installing)**: runs the AI models; leave it running while you work. Flux 2, Ideogram 4 and 4.6, Layout to Image, Upscale with Flux 3 and the tiles option of Upscale with Fibo also need the add-on [ComfyUI-KJNodes](https://github.com/kijai/ComfyUI-KJNodes) ([ComfyUI Easy Install](https://github.com/Tavris1/ComfyUI-Easy-Install) recommended, it includes that). **Kandinsky ImageSR needs the node pack [kandinsky-imagesr](https://github.com/kandinskylab/kandinsky-image-sr)**, in the ComfyUI Manager the version **nightly** ([details](docs/model-downloads.md)); “Download missing files” does not install node packs.
+- **[ComfyUI](https://github.com/comfyanonymous/ComfyUI#installing)**: runs the AI models; leave it running while you work. Flux 2, Ideogram 4 and 4.6, Layout to Image, Upscale with Flux 3 and the tiles option of Upscale with Fibo also need the add-on [ComfyUI-KJNodes](https://github.com/kijai/ComfyUI-KJNodes) ([ComfyUI Easy Install](https://github.com/Tavris1/ComfyUI-Easy-Install) recommended, it includes that). **Kandinsky ImageSR needs the ComfyUI add-on [kandinsky-imagesr](https://github.com/kandinskylab/kandinsky-image-sr)**, version 0.2.2 or newer: install it in ComfyUI Manager (no Manager? [with git](docs/model-downloads.md#kandinsky)); “Download missing files” does not install add-ons.
 - **[Python](https://www.python.org/downloads/windows/) 3.10 or newer**. No Python yet? On Windows the setup offers to install it for you, or take the portable ZIP, which brings its own.
 - **About 12 to 20 GB of free disk space** for most models; the exact size of each one is in [Model downloads](docs/model-downloads.md).
 

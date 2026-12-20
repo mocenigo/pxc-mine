@@ -6,6 +6,25 @@ entry here.
 
 ## [Unreleased]
 
+## [1.3.10] - 2026-12-20
+
+Kandinsky ImageSR works with the normal version of its ComfyUI add-on (0.2.2 or newer) instead of "nightly", and PxC explains it more clearly when the add-on does not load.
+
+### Updating from 1.3.9
+- **Installed with git:** press **Update now** in gear ▸ Other settings, then restart PxC.
+- **Installed from the ZIP:** download **Source code (zip)** below, open it, go into its folder `pxc-<version>` and copy
+  everything in it over your PxC folder (replace the files), then restart PxC. Your settings stay; the setup script
+  need not run again.
+- **Portable ZIP** (`pxc-1.3.10-windows-portable.zip`): copy what is in its folder `PxC` over your PxC folder. New
+  installs on Windows can take it too; it starts with its own, fresh settings.
+- **macOS (beta):** download `pxc-1.3.10-macos.zip` below and copy what is in its folder `pxc` over your PxC folder.
+- **Kandinsky ImageSR:** in ComfyUI Manager, press **Update** for `kandinsky-imagesr` (0.2.2 or newer), then restart
+  ComfyUI. If you installed "nightly", you can stay on it.
+
+### Fixed
+- Kandinsky ImageSR: PxC now asks for version 0.2.2 or newer of its ComfyUI add-on `kandinsky-imagesr` instead of "nightly"; the normal versions from 0.2.1 on load the model file PxC downloads. On 0.1.2: update the add-on in ComfyUI Manager, then restart ComfyUI.
+- Kandinsky ImageSR: a "PyInit__C" error when the add-on loads now gets a short message with the link to the add-on's troubleshooting steps.
+
 ## [1.3.9] - 2026-12-18
 
 A list of every model file with its folder for your own model folders, no title bar on Linux, and a quicker message when ComfyUI is not running.

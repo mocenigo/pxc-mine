@@ -6,7 +6,7 @@ macOS support is new and has been tested on few Macs so far: please tell us in t
 
 > [!IMPORTANT]
 > **Some models need a node pack in ComfyUI, and “Download missing files” does not install it.** Install it on the computer that runs ComfyUI, then restart ComfyUI:
-> - **Kandinsky ImageSR:** `kandinsky-imagesr`. In the ComfyUI Manager choose the version **nightly** (or use git, see [Model downloads](model-downloads.md)).
+> - **Kandinsky ImageSR:** `kandinsky-imagesr`, version 0.2.2 or newer: install it in ComfyUI Manager (or with git, see [Model downloads](model-downloads.md#kandinsky)).
 > - **Flux 2, Ideogram 4 and 4.6, Layout to Image, Upscale with Flux 3, the tiles of Upscale with Fibo:** [ComfyUI-KJNodes](https://github.com/kijai/ComfyUI-KJNodes) ([ComfyUI Easy Install](https://github.com/Tavris1/ComfyUI-Easy-Install) includes it).
 
 1. **Python 3.13:** install it from [python.org](https://www.python.org/downloads/macos/) ("macOS 64-bit universal2"); it brings Tk.

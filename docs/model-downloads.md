@@ -23,11 +23,11 @@ ImageSR 2.0). Install them from the ComfyUI Manager or the link, then restart Co
 <a id="kandinsky"></a>
 
 > [!IMPORTANT]
-> **Kandinsky ImageSR: install its node pack `kandinsky-imagesr` as "nightly".** The numbered version 0.1.2 cannot load the model file PxC downloads, and runs fail with "INT8 ConvRot tensor names do not match". There are two ways to get nightly.
+> **Kandinsky ImageSR needs the ComfyUI add-on `kandinsky-imagesr`, version 0.2.2 or newer.** Older versions (0.1.2) cannot load the model file PxC downloads; runs then fail with "INT8 ConvRot tensor names do not match".
 >
-> **With ComfyUI Manager:** choose the version **nightly** for `kandinsky-imagesr` (already installed: "Switch Ver"), then restart ComfyUI.
+> **In ComfyUI Manager:** search for `kandinsky-imagesr` and press **Install** (already installed: **Update**), then restart ComfyUI. If you installed "nightly" earlier, it keeps working.
 >
-> **With git:** this gives you the same as "nightly", the newest state from GitHub. Run this in `ComfyUI/custom_nodes` with ComfyUI's Python (portable and Easy Install: `..\..\..\python_embeded\python.exe`), then restart ComfyUI. If 0.1.2 is already there, delete the folder `kandinsky-imagesr` first.
+> **Without the Manager (git):** run this in `ComfyUI/custom_nodes` with ComfyUI's Python (portable and Easy Install: `..\..\..\python_embeded\python.exe`), then restart ComfyUI. If an older version is there, delete the folder `kandinsky-imagesr` first.
 >
 > ```
 > git clone https://github.com/kandinskylab/kandinsky-image-sr.git kandinsky-imagesr
@@ -35,7 +35,7 @@ ImageSR 2.0). Install them from the ComfyUI Manager or the link, then restart Co
 > python -m pip install -r requirements.txt
 > ```
 >
-> **If you would rather keep 0.1.2:** put the [INT8 ConvRot file](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0-INT8-ConvRot) (about 4 GB, slower on 8 GB cards) into `ComfyUI/models/diffusion_models`, restart ComfyUI and choose it in PxC under Settings → Model Links → Kandinsky ImageSR.
+> **If ComfyUI shows "PyInit__C" when it starts:** one of the Python packages in ComfyUI does not fit its Python or PyTorch. Update the add-on, restart ComfyUI and follow the add-on's [troubleshooting steps](https://github.com/kandinskylab/kandinsky-image-sr/tree/main/comfyui#troubleshooting).
 
 <details>
 <summary><b>Fibo 2.0</b>: about 13.7 GB needed</summary>

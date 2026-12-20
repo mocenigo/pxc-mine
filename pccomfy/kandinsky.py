@@ -22,8 +22,10 @@ from pathlib import Path
 
 KEY = "kandinsky"
 LABEL = "Kandinsky ImageSR"  # without "2.0": with it the name is wider than the model chip
-# nightly: the Manager's release 0.1.2 (1.12.) is older than the W4A8 support (2.12.), a user ran into it on 16.12.
-PACK = ("kandinsky-imagesr (version nightly)", "https://github.com/kandinskylab/kandinsky-image-sr")
+# 0.2.2: 0.1.2 and older cannot load the W4A8 file; 0.2.2 also names the Python on an import error (issue pxc#14)
+PACK = ("kandinsky-imagesr (version 0.2.2 or newer)", "https://github.com/kandinskylab/kandinsky-image-sr")
+
+TROUBLESHOOTING = "https://github.com/kandinskylab/kandinsky-image-sr/tree/main/comfyui#troubleshooting"
 
 LOADER, UPSCALER = "LoadKandinskyImageSR", "KandinskyImageSRUpscale"
 IN_BUNDLE, IN_WEIGHTS = "model", "transformer_weights"  # the loader's inputs
@@ -73,14 +75,20 @@ def explain(error: str) -> str:
     """The pack's own error as a short PxC message; any other error as it is. The pack can be installed, and its nodes listed,
     although a run cannot work: it checks the Python packages it needs only when it loads the model, and its node description
     (/object_info) says nothing about them. No advice to update Python packages: that may clash with other packages of ComfyUI (15.12.).
-    A pack too old for W4A8 is named with the way out: the version of the pack to choose."""
+    A pack too old for W4A8 is named with the way out: the version of the pack to choose.
+    A compiled package that does not fit ComfyUI's Python (PyInit__C) gets the pack's troubleshooting page."""
     text = str(error or "")
     if m := re.search(r"Kandinsky ImageSR requires Diffusers (\S+) or newer \(found ([^)]+)\)", text):
         return f"{LABEL} needs diffusers {m[1]} or newer in ComfyUI's Python; installed is {m[2]}."
     if "INT8 ConvRot tensor names do not match" in text:  # only a pack without W4A8 words it like this
         return (
             f"{LABEL}: the node pack is too old for this model file. In ComfyUI Manager, switch kandinsky-imagesr "
-            "to version nightly, then restart ComfyUI."
+            "to version 0.2.2 or newer, then restart ComfyUI."
+        )
+    if "PyInit__C" in text:
+        return (
+            f"{LABEL}: a compiled package in ComfyUI's Python does not fit that Python or PyTorch (PyInit__C). "
+            f"Update kandinsky-imagesr to 0.2.2 or newer, restart ComfyUI, then see {TROUBLESHOOTING}"
         )
     if "ImageSR ConvRot requires comfy-kitchen" in text:
         return f"{LABEL} needs comfy-kitchen in ComfyUI's Python; it is not installed."
