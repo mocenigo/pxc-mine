@@ -50,14 +50,15 @@ On this page: [Functions at a glance](#functions-at-a-glance) (every function an
 - **With a prompt** it puts a new object into the selection. Describe only what should appear in the selection, not the whole picture: "a red bicycle", not "a street with a red bicycle".
 - Draw the selection about the size the new object should have.
 - **With a reference image** (Ideogram 4.6, Qwen Image 2.1, Flux 2, Flux 3, MiniMax H3 Image; experimental with Flux 3): put one image into the slot under the prompt and say what to do with it, e.g. "place the cup from image 2 on the table" (type @ to pick its name).
-- A new object that casts a shadow or gives off light changes more of the picture than the selection. Is its shadow or light cut off? Raise **Context** (it stands right under Generate here) or select a larger area.
+- **Context matters most here**, so it stands right under Generate: the new object is not in the picture yet, and the model judges its size, light and shadow only from the surroundings it sees around your selection. A new object that casts a shadow or gives off light changes more of the picture than the selection. Is its shadow or light cut off? Raise **Context** or select a larger area.
 - Ideogram 4.6 sends the area around your selection and tells the model the place itself, so "Enable Magic Prompt" stays off (grey) here.
 
 #### Edit what's there
 
 - Changes only what is already in the selection, e.g. "make the table marble". It needs a prompt and sends it as you wrote it.
 - The result may reach past the selection where the new object is larger.
-- **With a reference image** (Ideogram 4.6, Qwen Image 2.1, Flux 2, Flux 3, MiniMax H3 Image): name both images, e.g. "make the jacket in image 1 the pattern of image 2" or "replace the tree in image 1 with the baobab tree from image 2". Context stays in the Advanced settings.
+- **With a reference image** (Ideogram 4.6, Qwen Image 2.1, Flux 2, Flux 3, MiniMax H3 Image): name both images, e.g. "make the jacket in image 1 the pattern of image 2" or "replace the tree in image 1 with the baobab tree from image 2".
+- **Context matters less here**, so it stays in the Advanced settings: what you change is already in the selection and shows the model its size, light and place. More Context only spreads the model's pixels over a larger area, which makes a large selection softer and the run slower.
 - Ideogram 4.6 runs Magic Prompt here unless you untick "Enable Magic Prompt": it usually helps, but can change more than you asked for. Unticked, some edits fail.
 
 ### Remove Selection
