@@ -17,11 +17,16 @@ Tested: Windows 11 · macOS (VM) · Linux Mint · PhotoCraft 0.24.6 and 0.23.1 �
 
 <img src="readme-images/plugin-window.webp" alt="The PxC window on PhotoCraft: Text to Image with MOSS Image, two sparrows in Christmas hats on a fir branch" width="900">
 
-[New in 1.3.6](#new-in-136) · [Examples](#examples) · [Features](#features) · [Usage Tips](docs/usage-tips.md) · [Before you start](#before-you-start) · [Install on Windows](docs/install-windows.md) · [Install on Linux](docs/install-linux.md) · [Install on macOS](docs/install-macos.md) · [Update](docs/update.md) · [Model downloads](docs/model-downloads.md) · [Help](docs/help.md) · [Manual install](docs/manual-install.md)
+[Coming next](#coming-next) · [New in 1.3.6](#new-in-136) · [Examples](#examples) · [Features](#features) · [Usage Tips](docs/usage-tips.md) · [Before you start](#before-you-start) · [Install on Windows](docs/install-windows.md) · [Install on Linux](docs/install-linux.md) · [Install on macOS](docs/install-macos.md) · [Update](docs/update.md) · [Model downloads](docs/model-downloads.md) · [Help](docs/help.md) · [Manual install](docs/manual-install.md)
 
 </div>
 
 Many test rounds went into PxC, written with the help of Claude Code. Coming from graphic design, I built it for real work: it is already in professional use as a local stand-in for Photoshop's generative functions. Bug reports and ideas go straight into the next versions.
+
+## Coming next
+
+- **Better Remove with Qwen Image 2.1:** with an optional remove LoRA, Remove runs in 8 steps and removes more cleanly.
+- **Ideogram 4.6:** Sketch to image and Scribble on photo are new, and Remove is improved.
 
 ## New in 1.3.6
 
