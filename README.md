@@ -27,7 +27,7 @@ Many test rounds went into PxC, written with the help of Claude Code. Coming fro
 
 - **Better Remove with Qwen Image 2.1:** with an optional remove LoRA, Remove runs in 8 steps and removes more cleanly.
 - **Ideogram 4.6:** Sketch to image and Scribble on photo are new, and Remove is improved.
-- **Replace Background** (Flux 3 and Ideogram 4.6): a new background behind your subject, as two layers with an editable mask.
+- **Replace Background** (Ideogram 4.6): a new background behind your subject, as two layers with an editable mask.
 - **Vary Image** (Ideogram 4.6 and Qwen Image 2.1): variations of your picture with one click.
 - **Upscale with Ideogram 4.6** for small, blurry or compressed pictures.
 - **True colors** for photos in Adobe RGB and Display P3.
